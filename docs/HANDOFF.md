@@ -11,6 +11,21 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-11-29 19:10 IST — Claude — Live News bulletin produced + GLOBAL FUNN AI connector fixes deployed
+- Done:
+  - GLOBAL FUNN AI (separate app, /home/claude/global-funn-ai, Vercel project prj_YxBgxFsirdslm7p3kzFg0WRjFv8s): fixed dead NVIDIA/DeepSeek model IDs and added a Groq rate-limit fallback in lib/llm.ts; replaced the hardcoded "connected" Connectors page with a live `/api/connectors/status` check. Deployed to production, confirmed READY at ai.globalfunn.in (deployment dpl_2upDD1BMydMbCyVDSSQHwzCzmG9q).
+  - Re-scanned the GLOBAL FUNN YouTube/Live News side on request. vidIQ has only 4 credits left (renews 2026-12-09) so deep channel analytics are blocked; `vidiq_user_channels` confirms only the main @niteshkumar0326 channel is linked there, not a separate Live News channel.
+  - Found this repo already has a working, config-driven video pipeline at `tools/video_factory/` (Hindi Kokoro TTS + ffmpeg + PIL + editorial gate). Used it instead of building anything new.
+  - Wrote and rendered `tools/video_factory/queue/2026-11-29-live-news-sunday.json` (3 stories, each with a named source + source_waiver since only one source could be confirmed per story given noisy/mis-dated search results that day — RBI Oct MPC repo rate hike to 5.50%, 26 Nov trade-union protests against new labour codes [Reuters], IMD Bay of Bengal cyclone alert for AP/Odisha coast). `review.status` left as `"draft"` so the editorial gate forces **private** only — no human sign-off was obtained this session.
+  - Rendered both formats successfully: `out/live_news/2026-11-29-live-news-sunday/2026-11-29-live-news-sunday_{short,wide}.mp4` (+ .hi.srt captions, .thumb.jpg, .upload.json with title/description/tags). Sent both mp4s to the user directly in-chat.
+- Branch / PR: no new commit to this repo's tracked files besides this HANDOFF entry — the queue/out folders are gitignored by design (media + unreviewed specs never committed). `global-funn-ai` changes were deployed directly to Vercel (separate repo/project, not this one).
+- Next:
+  - Get the user's sign-off on the 3 stories in the queue spec (or route it through `/verification` + human review per AGENTS.md), flip `review.status` to `"approved"`, and the next render will be upload-eligible.
+  - No Google OAuth client exists anywhere in this workspace (`secrets/client_secret.json` missing, `doctor` confirms `token=no` for every channel) — uploading to YouTube from here needs either (a) the user runs `python -m factory auth --channel live_news` on their own machine with a browser, then copies `secrets/live_news.token.json` to wherever renders happen, or (b) upload manually via YouTube Studio using the .upload.json title/description/tags.
+  - GLOBAL FUNN AI still needs user action: a valid/fresh GEMINI_API_KEY, billing credits on ANTHROPIC_API_KEY/OPENAI_API_KEY, a free OPENROUTER_API_KEY, and a Google Cloud OAuth client (GOOGLE_CLIENT_ID/SECRET) for Gmail/Drive/Calendar/Sheets — none of these can be created by an agent.
+  - 24x7 Live channel automation health could not be inspected this session — the Hostinger Connector MCP only exposes VPS lifecycle operations (start/stop/backup/restore), not shell/log access, so whether the VPS's own Ollama+Qwen cron pipeline is currently healthy is still unverified.
+- Blocked / needs user: YouTube OAuth/token for any upload; vidIQ credit top-up for deeper analytics; API keys/billing above; human review of today's 3 stories before public/scheduled publish. 1 active strike (expires 4 Jan 2027): avoid mass/duplicate AI content — today's bulletin uses distinct, dated, sourced stories for this reason.
+
 ### 2026-11-23 — Claude — Multi-AI sync + Nord 6 review video
 - Done: GEMINI.md and this log added; OnePlus Nord 6 review spec (tools/video_factory/explainers/oneplus_nord_6.json) rendering.
 - Next: upload Vivo X500 + Nord 6 videos manually (UPLOAD_PACKAGE.txt in each out/ folder); decide upload automation (Google OAuth or VPS uploader).
