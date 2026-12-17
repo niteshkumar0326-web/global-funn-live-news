@@ -1,0 +1,25 @@
+OUTNAME = "gf_google_account_safe"; VOICE = "hm_psi"; SPEED = 1.05; THEME = "dark"; ACC = (66, 133, 244); NRULES = 5; TITLE_N = 4
+META = {"id": "google", "topic": "Google account hack se kaise bachayein",
+ "title": "Google अकाउंट हैक होने से कैसे बचाएं? 4 ज़रूरी सेटिंग्स | 2-Step, Passkey, Devices",
+ "desc": "आपका Gmail, फ़ोटो, कॉन्टैक्ट्स और पासवर्ड सब Google अकाउंट में हैं। इस वीडियो में 4 ज़रूरी सेटिंग्स: 2-Step Verification, Passkey, अनजान डिवाइस हटाना, और कोड किसी को न देना। हैक हो जाए तो g.co/recover और 1930।\nयह वीडियो AI आवाज़ से बनाया गया है।\n#GoogleSecurity #CyberSafety #GlobalFunn",
+ "tags": "google account hack, gmail hack kaise bachaye, google 2 step verification, google passkey, google security checkup, account recovery, cyber safety hindi, GLOBAL FUNN",
+ "short_title": "Google अकाउंट सुरक्षित करें: 2 मिनट में 🔐 #Shorts",
+ "short_desc": "2-Step Verification ON करें, अनजान डिवाइस हटाएं, कोड किसी को न दें। पूरा वीडियो चैनल पर।\nयह वीडियो AI आवाज़ से बनाया गया है।\n#GoogleSecurity #Shorts",
+ "engine": "phone_ui", "reel": "r_google", "reel_engine": "phone_ui",
+ "thumb": {"l1": "Google अकाउंट", "l2": "हैक से बचाएं", "box": "4 सेटिंग्स", "screen": "twostep", "theme": "dark", "col": [66, 133, 244]}}
+S = [
+ ("आपका Gmail, फ़ोटो, कॉन्टैक्ट्स, सेव किए पासवर्ड, सब एक Google अकाउंट में। ये हैक हुआ, तो सब गया। आज चार सेटिंग्स, बस दो मिनट।",
+  "hook", {"kick": "सावधान!", "head": "Google अकाउंट\nहैक से बचाएं", "screen": "code", "app": "Google"}),
+ ("Google अकाउंट सुरक्षा, चार सेटिंग्स।", "title", {"t1": "GOOGLE SAFE", "t2": "4 सेटिंग्स, 2 मिनट"}),
+ ("पहला, 2-Step Verification चालू कीजिए। फ़ोन की सेटिंग्स में Google, फिर Manage your Google Account, फिर Security। इसके बाद पासवर्ड चोरी हो जाए, तब भी अकाउंट नहीं खुलेगा।",
+  "tip", {"n": 1, "head": "2-Step Verification ON", "sub": "पासवर्ड चोरी हो, तब भी सुरक्षित", "path": "Google Account > Security", "screen": "twostep", "verdict": "safe"}),
+ ("दूसरा, Passkey बनाइए। फिर लॉगिन आपके फ़ोन के फ़िंगरप्रिंट या स्क्रीन लॉक से होगा, और दूर बैठा ठग पासवर्ड से अंदर नहीं आ पाएगा।",
+  "tip", {"n": 2, "head": "Passkey बनाइए", "sub": "फ़िंगरप्रिंट / स्क्रीन लॉक से लॉगिन", "path": "Security > Passkeys", "screen": "passkey", "verdict": "safe"}),
+ ("तीसरा, Your devices वाला हिस्सा देखिए। जहाँ जहाँ आपका अकाउंट खुला है, सब दिखेगा। कोई अनजान डिवाइस हो, तो साइन आउट कीजिए।",
+  "tip", {"n": 3, "head": "अनजान डिवाइस हटाएं", "sub": "Your devices > Sign out", "path": "Security > Your devices", "screen": "linked", "verdict": "safe"}),
+ ("चौथा, Google का वेरिफ़िकेशन कोड, किसी को मत बताइए। Google का कोई कर्मचारी आपको फ़ोन करके कोड नहीं मांगता।",
+  "tip", {"n": 4, "head": "कोड किसी को नहीं", "sub": "कोई फ़ोन करके माँगे = धोखा", "screen": "code", "app": "Google", "verdict": "scam"}),
+ ("और अगर अकाउंट हैक हो जाए, तो g डॉट co स्लैश recover पर जाकर रिकवरी कीजिए। पैसे का नुकसान हो, तो एक नौ तीन शून्य पर भी कॉल कीजिए।",
+  "sos", {"n": 5, "lab": "हैक हो गया?", "head": "हैक हुआ? तुरंत रिकवरी", "sub": "g.co/recover • 1930"}),
+ ("ये चार सेटिंग्स आज ही कर लीजिए, और परिवार को भी बताइए। ग्लोबल फ़न को सब्सक्राइब कीजिए।", "outro", {"q": "आज ही ये 4 सेटिंग्स करें!"}),
+]

@@ -12,3 +12,4 @@ out
 # Generated locally by install/build (not source)
 next-env.d.ts
 package-lock.json
+__pycache__/

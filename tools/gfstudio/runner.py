@@ -1,0 +1,159 @@
+"""GLOBAL FUNN Video Studio runner (VPS, free, no AI keys).
+- Topic bank: /app/topics/t_*.py (long video) with META; META['reel'] names the Short module.
+- Makes long video + Short + thumbnail + meta.json into /data/out/<topic_id>/.
+- Daily auto: at AUTO_HOUR (IST) makes the next topic not yet made.
+- HTTP API on PORT (default 8090), CORS open for the GLOBAL FUNN AI app:
+    GET  /api/status            topics, queue, finished videos
+    POST /api/make {"id": ..., "pin": ...}   queue a topic (pin = STUDIO_PIN env, if set)
+    GET  /out/<id>/<file>       download files
+"""
+import os, sys, json, time, glob, shutil, threading, subprocess, importlib, datetime, traceback
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+
+APP = os.environ.get("GF_APP", "/app"); TOP = os.environ.get("GF_TOPICS", APP + "/topics")
+DATA = os.environ.get("GF_DATA", "/data"); OUT = DATA + "/out"; WORK = DATA + "/work"
+PORT = int(os.environ.get("PORT", "8090")); PIN = os.environ.get("STUDIO_PIN", "").strip()
+AUTO_HOUR = int(os.environ.get("AUTO_HOUR", "21")); NICE = os.environ.get("NICE", "10")
+os.environ.update(GF_OUT=WORK + "/render", GF_WORK=WORK, GF_MODELS=DATA + "/models")
+for d in (OUT, WORK + "/render"): os.makedirs(d, exist_ok=True)
+sys.path.insert(0, APP); sys.path.insert(0, TOP)
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+LOCK = threading.Lock(); STATE_F = DATA + "/studio_state.json"
+
+
+def now(): return datetime.datetime.now(IST)
+def log(*a): print(now().strftime("%d %b %H:%M:%S"), *a, flush=True)
+
+
+def load_state():
+    try: return json.load(open(STATE_F))
+    except Exception: return {"queue": [], "running": None, "last_auto": "", "errors": {}}
+
+
+def save_state(s):
+    tmp = STATE_F + ".tmp"; json.dump(s, open(tmp, "w"), ensure_ascii=False, indent=1); os.replace(tmp, STATE_F)
+
+
+STATE = load_state(); STATE["running"] = None
+
+
+def topics():
+    out = []
+    for f in sorted(glob.glob(TOP + "/t_*.py")):
+        name = os.path.basename(f)[:-3]
+        try:
+            m = importlib.import_module(name); importlib.reload(m)
+            meta = dict(m.META); meta["module"] = name; meta.setdefault("id", name[2:]); out.append(meta)
+        except Exception as e:
+            log("topic load fail", name, e)
+    return out
+
+
+def made(tid): return os.path.exists(f"{OUT}/{tid}/meta.json")
+
+
+def run(cmd, tag):
+    log("RUN", tag, " ".join(cmd[-2:]))
+    p = subprocess.run(["nice", "-n", NICE] + cmd, cwd=APP, capture_output=True, text=True, timeout=3 * 3600)
+    if p.returncode != 0:
+        raise RuntimeError(f"{tag} failed: {(p.stderr or p.stdout)[-600:]}")
+    return p.stdout
+
+
+def make(meta):
+    tid, mod = meta["id"], meta["module"]; reel = meta.get("reel")
+    m = importlib.import_module(mod)
+    run([sys.executable, "tts.py", mod], "tts long")
+    run([sys.executable, meta.get("engine", "phone_ui") + ".py", mod], "render long")
+    files = {"video": f"{m.OUTNAME}.mp4"}
+    if reel:
+        r = importlib.import_module(reel)
+        run([sys.executable, "tts.py", reel], "tts short")
+        run([sys.executable, meta.get("reel_engine", "phone_ui") + ".py", reel], "render short")
+        files["short"] = f"{r.OUTNAME}.mp4"
+    dst = f"{OUT}/{tid}"; os.makedirs(dst, exist_ok=True)
+    run([sys.executable, "thumb.py", mod, dst + "/thumbnail.jpg"], "thumb")
+    for k, fn in files.items():
+        shutil.move(f"{WORK}/render/{fn}", f"{dst}/{k}.mp4")
+    info = {k: meta.get(k, "") for k in ("id", "title", "desc", "tags", "short_title", "short_desc", "short_tags", "topic")}
+    info.update(files={k: f"{k}.mp4" for k in files} | {"thumb": "thumbnail.jpg"}, made_at=now().isoformat(timespec="minutes"),
+                note="AI voice: YouTube par 'Altered or synthetic content' = Yes chunein.")
+    json.dump(info, open(dst + "/meta.json", "w"), ensure_ascii=False, indent=1)
+    for d in glob.glob(f"{WORK}/{m.OUTNAME}*") + (glob.glob(f"{WORK}/{r.OUTNAME}*") if reel else []):
+        shutil.rmtree(d, ignore_errors=True)
+    log("DONE", tid)
+
+
+def worker():
+    while True:
+        try:
+            with LOCK:
+                # daily auto topic
+                today = now().strftime("%Y-%m-%d")
+                if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
+                    nxt = next((t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"]), None)
+                    if nxt: STATE["queue"].append(nxt); log("AUTO queued", nxt)
+                    STATE["last_auto"] = today; save_state(STATE)
+                job = STATE["queue"][0] if STATE["queue"] else None
+                if job: STATE["running"] = job
+            if not job:
+                time.sleep(30); continue
+            meta = next((t for t in topics() if t["id"] == job), None)
+            try:
+                if meta: make(meta)
+                STATE["errors"].pop(job, None)
+            except Exception as e:
+                log("ERROR", job, e); STATE["errors"][job] = str(e)[-400:]
+            with LOCK:
+                if STATE["queue"] and STATE["queue"][0] == job: STATE["queue"].pop(0)
+                STATE["running"] = None; save_state(STATE)
+        except Exception:
+            traceback.print_exc(); time.sleep(60)
+
+
+def status():
+    vids = []
+    for f in sorted(glob.glob(OUT + "/*/meta.json"), key=os.path.getmtime, reverse=True):
+        try: vids.append(json.load(open(f)))
+        except Exception: pass
+    ts = [{"id": t["id"], "topic": t.get("topic", t.get("title", "")), "made": made(t["id"])} for t in topics()]
+    return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
+            "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "topics": ts, "videos": vids}
+
+
+class H(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=DATA, **k)
+    def log_message(self, *a): pass
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    def end_headers(self): self.cors(); super().end_headers()
+    def j(self, code, obj):
+        b = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
+    def do_OPTIONS(self): self.send_response(204); self.end_headers()
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if p in ("/", "/api/status"): return self.j(200, status())
+        if p.startswith("/out/") and ".." not in p: return super().do_GET()
+        self.j(404, {"error": "not found"})
+    def do_POST(self):
+        if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
+        try: body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)) or b"{}")
+        except Exception: body = {}
+        if PIN and str(body.get("pin", "")).strip() != PIN: return self.j(403, {"error": "PIN galat hai"})
+        tid = str(body.get("id", ""))
+        if not any(t["id"] == tid for t in topics()): return self.j(400, {"error": "topic nahi mila"})
+        with LOCK:
+            if tid not in STATE["queue"]:
+                if made(tid): shutil.rmtree(f"{OUT}/{tid}", ignore_errors=True)
+                STATE["queue"].append(tid); save_state(STATE)
+        self.j(200, {"ok": True, "queue": STATE["queue"]})
+
+
+if __name__ == "__main__":
+    threading.Thread(target=worker, daemon=True).start()
+    log("studio up on", PORT, "topics", len(topics()))
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
