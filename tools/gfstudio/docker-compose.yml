@@ -1,0 +1,23 @@
+services:
+  studio:
+    image: python:3.12-slim
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    cpus: 0.9
+    mem_limit: 2g
+    environment:
+      PORT: "8090"
+      STUDIO_PIN: "${STUDIO_PIN:-}"
+      AUTO_HOUR: "${AUTO_HOUR:-20}"
+      NICE: "10"
+      OMP_NUM_THREADS: "1"
+      GF_APP: /app
+      GF_TOPICS: /app/topics
+      GF_DATA: /data
+      REPO_BRANCH: live-news-v2
+    volumes:
+      - studio_data:/data
+    command: ["sh", "-c", "apt-get update -qq && apt-get install -y -qq curl >/dev/null && curl -sL https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/gfstudio/start.sh -o /start.sh && sh /start.sh"]
+volumes:
+  studio_data:
