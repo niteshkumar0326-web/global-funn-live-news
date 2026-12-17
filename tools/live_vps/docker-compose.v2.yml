@@ -1,13 +1,19 @@
 x-r: &r
   image: python:3.12-slim
   restart: unless-stopped
-  volumes: [gfnews:/data]
+    publisher:
+    <<: *r
+    cpus: 0.3
+    mem_limit: 400m
+    environment: [DATA_DIR=/data, "MAX_UPLOADS_PER_DAY=${MAX_UPLOADS_PER_DAY:-100}", "PUBLISH_PAUSED=${PUBLISH_PAUSED:-0}", "YT_CLIENT_ID=${YT_CLIENT_ID:-}", "YT_CLIENT_SECRET=${YT_CLIENT_SECRET:-}", "YT_REFRESH_TOKEN=${YT_REFRESH_TOKEN:-}", "FB_PAGE_ID=${FB_PAGE_ID:-}", "FB_PAGE_TOKEN=${FB_PAGE_TOKEN:-}", "IG_USER_ID=${IG_USER_ID:-}", "IG_TOKEN=${IG_TOKEN:-}", "PUB_URL=${PUB_URL:-https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/live_vps/publisher.py}"]
+    command: sh -c "python -c \"import urllib.request,os;urllib.request.urlretrieve(os.environ['PUB_URL'],'/p.py')\" && exec python -u /p.py"
+volumes: [gfnews:/data]
 services:
   maker:
     <<: *r
     cpus: 0.6
     mem_limit: 1500m
-    environment: [DATA_DIR=/data, "MAKER_URL=${MAKER_URL:-https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/live_vps/maker_v2.py}"]
+    environment: [DATA_DIR=/data, "AUTO_UPLOAD_EVERY_H=${AUTO_UPLOAD_EVERY_H:-3}", "BULLETIN_TARGETS=${BULLETIN_TARGETS:-youtube,facebook}", "MAKER_URL=${MAKER_URL:-https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/live_vps/maker_v2.py}"]
     command: sh -c "apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null && pip install -q kokoro-onnx soundfile pillow && python -c \"import urllib.request,os;urllib.request.urlretrieve(os.environ['MAKER_URL'],'/m2.py')\" && exec python -u /m2.py"
   streamer:
     <<: *r

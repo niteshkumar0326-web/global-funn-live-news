@@ -16,6 +16,7 @@ import datetime as dt
 import html
 import json
 import os
+import shutil
 import random
 import re
 import subprocess
@@ -404,6 +405,40 @@ def once():
     stamp = now.strftime("%d-%m-%Y %H:%M") + " IST"; t0 = time.time()
     render(items, stamp)
     log(f"bulletin v2 ready ({len(items)} stories) in {time.time() - t0:.0f}s")
+    try:
+        enqueue_upload(items, now)
+    except Exception as e:
+        log("enqueue error:", repr(e)[:200])
+
+
+def enqueue_upload(items, now):
+    """Every AUTO_UPLOAD_EVERY_H hours, hand a copy of the bulletin to the publisher (outbox)."""
+    every = float(os.environ.get("AUTO_UPLOAD_EVERY_H", "3") or 0)
+    if every <= 0:
+        return
+    mark = P("last_enqueue.txt")
+    last = float(open(mark).read()) if os.path.exists(mark) else 0
+    if time.time() - last < every * 3600 - 300:
+        return
+    ob = P("outbox"); os.makedirs(ob, exist_ok=True)
+    name = "bulletin_" + now.strftime("%Y%m%d_%H%M")
+    shutil.copy(P("current.mp4"), os.path.join(ob, name + ".mp4"))
+    top = items[0]["head"]
+    date = now.strftime("%d-%m-%Y")
+    title = (f"{top[:70]} | आज की बड़ी खबरें {now.strftime('%I %p')} | GLOBAL FUNN")[:100]
+    lines = "\n".join(f"• {it['head']} — स्रोत: {it['src']}" for it in items)
+    desc = (f"GLOBAL FUNN हिंदी न्यूज़ बुलेटिन — {date}, {now.strftime('%I:%M %p')} IST\n\n{lines}\n\n"
+            "आवाज़: AI (Kokoro). तस्वीरें प्रतीकात्मक हैं (Wikimedia Commons, क्रेडिट स्क्रीन पर).\n"
+            "पूरी खबर के लिए मूल स्रोत ज़रूर पढ़ें।\n\n#HindiNews #GLOBALFUNN #BreakingNews #AajKiKhabar")
+    job = {"video": name + ".mp4", "title": title, "description": desc,
+           "tags": ["hindi news", "aaj ki khabar", "breaking news", "GLOBAL FUNN", "news bulletin"],
+           "targets": [t.strip() for t in os.environ.get("BULLETIN_TARGETS", "youtube,facebook").split(",") if t.strip()],
+           "privacy": os.environ.get("BULLETIN_PRIVACY", "public"), "synthetic": True}
+    tmp = os.path.join(ob, name + ".json.tmp")
+    json.dump(job, open(tmp, "w"), ensure_ascii=False)
+    os.replace(tmp, os.path.join(ob, name + ".json"))
+    open(mark, "w").write(str(time.time()))
+    log("queued for upload:", name)
 
 
 def main():
