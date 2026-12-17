@@ -1,0 +1,145 @@
+x-r: &r
+  image: python:3.12-slim
+  restart: unless-stopped
+  volumes: [gfnews:/data]
+services:
+  maker:
+    <<: *r
+    cpus: 0.6
+    mem_limit: 1500m
+    environment: [DATA_DIR=/data]
+    configs: [{source: mk, target: /m.py}]
+    command: sh -c "apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null && pip install -q kokoro-onnx soundfile pillow && exec python -u /m.py"
+  streamer:
+    <<: *r
+    cpus: 0.3
+    mem_limit: 300m
+    environment: [DATA_DIR=/data, "YT_STREAM_KEY=${YT_STREAM_KEY:-}"]
+    configs: [{source: st, target: /s.py}]
+    command: sh -c "apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null && exec python -u /s.py"
+volumes: {gfnews: {}}
+configs:
+  mk:
+    content: |
+      f='current.mp4'
+      e='work/voice.wav'
+      d='\\s+'
+      c='deva.ttf'
+      b='models/voices-v1.0.bin'
+      a='models/kokoro-v1.0.onnx'
+      Z=range
+      Y=Exception
+      U='RGB'
+      T=None
+      S='src'
+      Q=' '
+      P='60'
+      N='head'
+      K=True
+      J=int
+      H=''
+      G=len
+      import os as B,time as O,json,re,html,urllib.request,datetime as L,subprocess as g,xml.etree.ElementTree as h
+      V=B.environ.get('DATA_DIR','/data')
+      i=B.environ.get('FEED_URL','https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi')
+      j=J(B.environ.get('EVERY_MIN',P))
+      k=J(B.environ.get('N_STORIES','6'))
+      l=B.environ.get('VOICE','hm_omega')
+      W=L.timezone(L.timedelta(hours=5,minutes=30))
+      C,R=1280,720
+      M,m,E,n,F=(8,20,52),(18,44,102),(232,186,74),(214,30,40),(255,255,255)
+      o=['एक','दो','तीन','चार','पांच','छह','सात','आठ']
+      p={a:'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx',b:'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin',c:'https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf'}
+      def I(*A):print(L.datetime.now(W).strftime('%Y-%m-%d %H:%M IST'),*A,flush=K)
+      def A(rel):return B.path.join(V,rel)
+      def q():
+      	D='.part'
+      	for(C,E)in p.items():
+      		if B.path.exists(A(C))and B.path.getsize(A(C))>100000:continue
+      		B.makedirs(B.path.dirname(A(C))or V,exist_ok=K);I('downloading',C);urllib.request.urlretrieve(E,A(C)+D);B.replace(A(C)+D,A(C))
+      def r(now):
+      	A=now
+      	if A.weekday()>=5:return False
+      	B=A.hour*60+A.minute;return 540<=B<=945
+      def s():
+      	I=' - ';J=urllib.request.Request(i,headers={'User-Agent':'Mozilla/5.0'});K=h.fromstring(urllib.request.urlopen(J,timeout=30).read());B,D=[],set()
+      	for E in K.iter('item'):
+      		A=html.unescape(E.findtext('title')or H).strip();C=(E.findtext('source')or H).strip()
+      		if I in A:L,M=A.rsplit(I,1);C=C or M;A=L.strip()
+      		A=re.sub(d,Q,A);F=A[:40]
+      		if not re.search('[ऀ-ॿ]',A)or not 15<=G(A)<=140 or F in D:continue
+      		D.add(F);B.append({N:A,S:C or'Google News'})
+      		if G(B)>=k:break
+      	return B
+      def X(t):t=t.replace('|','।').replace(':',',').replace("'",H).replace('"',H);return re.sub(d,Q,t).strip()
+      def t(items,stamp):
+      	import numpy as D,soundfile as L;from kokoro_onnx import Kokoro as M;O=M(A(a),A(b));E=[('intro','नमस्कार, आप देख रहे हैं ग्लोबल फन लाइव न्यूज़। पेश हैं अभी की प्रमुख खबरें।',T)]
+      	for(F,H)in enumerate(items):E.append((f"s{F}",f"खबर {o[F]}। {X(H[N])}। स्रोत, {X(H[S])}।",F))
+      	E.append(('outro','हर घंटे नई खबरों के लिए देखते रहिए ग्लोबल फन लाइव न्यूज़।',T));I,K,C=[],[],24000
+      	for(P,Q,R)in E:B,C=O.create(Q,voice=l,speed=1.1,lang='hi');B=D.concatenate([B,D.zeros(J(C*.5),dtype=B.dtype)]);I.append(B);K.append((P,R,G(B)/C))
+      	L.write(A(e),D.concatenate(I),C);return K
+      def D(size,wght=700):
+      	from PIL import ImageFont as C;B=C.truetype(A(c),size)
+      	try:B.set_variation_by_axes([wght,100])
+      	except Y:0
+      	return B
+      def u(d,text,f,maxw):
+      	B,A=[],H
+      	for C in text.split():
+      		D=(A+Q+C).strip()
+      		if d.textlength(D,font=f)<=maxw:A=D
+      		else:
+      			if A:B.append(A)
+      			A=C
+      	if A:B.append(A)
+      	return B
+      def v(items,idx,stamp,path):
+      	d='GLOBAL FUNN';V=items;Q='mm';O=idx;from PIL import Image,ImageDraw as e;X=Image.new(U,(C,R),M);A=e.Draw(X)
+      	for I in Z(R):Y=I/R;A.line([(0,I),(C,I)],fill=tuple(J(M[A]*(1-Y)+m[A]*Y)for A in Z(3)))
+      	A.rectangle([0,0,C,78],fill=(5,12,34));A.rectangle([0,76,C,80],fill=E);A.text((28,12),d,font=D(40,800),fill=E);A.text((340,24),'LIVE NEWS',font=D(26,600),fill=F);A.rounded_rectangle([C-170,18,C-28,62],10,fill=n);A.ellipse([C-155,32,C-139,48],fill=F);A.text((C-128,16),'LIVE',font=D(32,800),fill=F);A.text((C-195,30),'अपडेट '+stamp,font=D(26,600),fill=F,anchor='ra');K,L,P=250,360,170;A.ellipse([K-P,L-P,K+P,L+P],outline=E,width=5);A.text((K,L-30),'GLOBAL',font=D(46,800),fill=E,anchor=Q);A.text((K,L+25),'FUNN',font=D(46,800),fill=E,anchor=Q);A.text((K,L+80),'हिंदी समाचार',font=D(28,600),fill=F,anchor=Q);B=470;A.rounded_rectangle([B,120,C-30,560],18,fill=(4,12,36))
+      	if O is T:a,W,b='अभी की प्रमुख खबरें',H,d
+      	else:a,W,b=V[O][N],V[O][S],f"खबर {O+1}/{G(V)}"
+      	A.rounded_rectangle([B+24,142,B+24+220,192],10,fill=E);A.text((B+134,167),b,font=D(30,800),fill=M,anchor=Q);c=D(46,800);f=u(A,a,c,C-30-B-60)[:5];I=225
+      	for g in f:A.text((B+30,I),g,font=c,fill=F);I+=64
+      	if W:A.text((B+30,515),'स्रोत: '+W,font=D(26,500),fill=(200,210,230))
+      	A.text((C-40,600),'AI आवाज़ | हेडलाइन: Google News',font=D(20,500),fill=(150,160,190),anchor='ra');X.save(path)
+      def w(items,path):
+      	K='   •   ';from PIL import Image as B,ImageDraw as F;G=K.join(A[N]for A in items)+K;H=D(30,700);A=J(F.Draw(B.new(U,(1,1))).textlength(G,font=H))+1;A=max(A,C);I=B.new(U,(A*2,56),E);L=F.Draw(I)
+      	for O in(0,A):L.text((O+10,8),G,font=H,fill=M)
+      	I.save(path);return A
+      def x(items,stamp):
+      	O='1500k';N='-map';M='work/ticker.png';L='work/frames.txt';H=stamp;G='-i';D=items;B.makedirs(A('work'),exist_ok=K);Q=t(D,H);E=[]
+      	for(R,S,F)in Q:C=A(f"work/{R}.png");v(D,S,H,C);E.append((C,F))
+      	with open(A(L),'w')as I:
+      		for(C,F)in E:I.write(f"file '{C}'\nduration {F:.3f}\n")
+      		I.write(f"file '{E[-1][0]}'\n")
+      	T=w(D,A(M));J=A('work/next.mp4');U=f"[0:v]fps=30,scale=1280:720,format=yuv420p[bg];[1:v]loop=-1:1:0,crop=1280:56:x='mod(t*110,{T})':y=0[tk];[bg][tk]overlay=0:664:shortest=1[v]";V=['ffmpeg','-y','-loglevel','error','-f','concat','-safe','0',G,A(L),G,A(M),G,A(e),'-filter_complex',U,N,'[v]',N,'2:a','-c:v','libx264','-preset','veryfast','-r','30','-g',P,'-keyint_min',P,'-sc_threshold','0','-b:v',O,'-maxrate',O,'-bufsize','3000k','-c:a','aac','-b:a','128k','-ar','44100','-ac','2','-shortest','-f','mp4',J];g.run(V,check=K);B.replace(J,A(f))
+      def y():
+      	D=L.datetime.now(W)
+      	if r(D)and B.path.exists(A(f)):I('market hours, skip');return
+      	C=s()
+      	if G(C)<3:I('few headlines');return
+      	E=D.strftime('%d-%m-%Y %H:%M')+' IST';F=O.time();x(C,E);I(f"bulletin ready ({G(C)} stories) in {O.time()-F:.0f}s")
+      def main():
+      	B.nice(19);q()
+      	while K:
+      		try:y()
+      		except Y as A:I('error:',repr(A))
+      		O.sleep(j*60)
+      if __name__=='__main__':main()
+  st:
+    content: |
+      import os as A,time as C,subprocess as G,datetime as E
+      D=A.environ.get('DATA_DIR','/data')
+      H=A.environ.get('RTMP_URL','rtmp://a.rtmp.youtube.com/live2')
+      def B(*A):print(E.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC'),*A,flush=True)
+      def F():
+      	E=A.path.join(D,'playlist.txt')
+      	with open(E,'w')as I:I.write("ffconcat version 1.0\nfile 'current.mp4'\nfile 'playlist.txt'\n")
+      	while True:
+      		F=A.environ.get('YT_STREAM_KEY','').strip()
+      		if not F:B('YT_STREAM_KEY not set yet; waiting');C.sleep(60);continue
+      		if not A.path.exists(A.path.join(D,'current.mp4')):B('no bulletin yet; waiting');C.sleep(30);continue
+      		B('streaming to YouTube');J=G.run(['ffmpeg','-loglevel','warning','-re','-f','concat','-safe','0','-i',E,'-c','copy','-f','flv',H+'/'+F]);B('ffmpeg exited',J.returncode,'- restarting in 10s');C.sleep(10)
+      if __name__=='__main__':F()
+
