@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CreatorPulse — GLOBAL FUNN AI</title>
+<style>
+:root{--bg:#0b1020;--card:#141a2e;--card2:#1b2340;--line:#27304f;--tx:#eef2ff;--mut:#9aa4c7;--acc:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+header{position:sticky;top:0;z-index:5;background:#0b1020ee;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px}.logo{font-weight:800;font-size:18px}.logo b{color:var(--acc)}
+nav{display:flex;gap:4px;overflow-x:auto;padding:0 10px 8px}nav button{flex:none;background:none;border:0;color:var(--mut);padding:8px 12px;border-radius:10px;font:inherit;cursor:pointer}
+nav button.on{background:var(--card2);color:var(--tx);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 10px}h3{font-size:15px;margin:0 0 8px}.mut{color:var(--mut);font-size:13px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--acc);color:#04121d;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.g{background:var(--card2);color:var(--tx);border:1px solid var(--line)}.btn.r{background:#3a1620;color:#fecaca;border:1px solid #5b2230}.btn.s{padding:6px 10px;font-size:13px}
+input,select,textarea{width:100%;background:#0e1428;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}textarea{min-height:90px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:var(--card2);border:1px solid var(--line)}
+.p-scheduled{color:#7dd3fc}.p-due{color:#fbbf24}.p-uploaded{color:#86efac}.p-failed{color:#fca5a5}.p-uploading{color:#c4b5fd}.p-done{color:#86efac}
+.stat{background:var(--card2);border-radius:12px;padding:10px}.stat b{display:block;font-size:20px}
+.vid{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.vid img{width:110px;border-radius:8px;flex:none;aspect-ratio:16/9;object-fit:cover;background:#000}
+.warn{background:#2a1f08;border:1px solid #5a4210;color:#fde68a;border-radius:12px;padding:10px;font-size:14px}
+.day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.day h4{margin:0 0 6px;font-size:14px;color:var(--acc)}
+.post{background:var(--card2);border-radius:10px;padding:8px 10px;margin-bottom:6px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;border:1px solid var(--line);padding:10px 14px;border-radius:10px;display:none;z-index:9;max-width:90%}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:8}.modal .card{width:100%;max-width:620px;max-height:90vh;overflow:auto;margin:0;border-radius:16px 16px 0 0}
+svg text{fill:var(--mut);font-size:10px}.kw{display:inline-block;margin:3px;padding:5px 10px;border-radius:99px;background:var(--card2);cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><div class="logo">Creator<b>Pulse</b></div><span class="mut" id="clock"></span><span style="flex:1"></span><button class="btn g s" onclick="logout()">PIN badlein</button></div>
+  <nav id="nav"></nav>
+</header>
+<main id="main"><div class="card">Load ho raha hai…</div></main>
+<div class="modal" id="modal"><div class="card" id="mbody"></div></div>
+<div id="toast"></div>
+<script>
+const B = location.pathname.replace(/\/(ui|app)\/?$/, '');
+const TABS = [["home","Home"],["plan","Planner"],["videos","Videos"],["analytics","Analytics"],["comp","Competitors"],["kw","Keywords"],["channels","Channels"],["settings","Settings"]];
+let S = null, TAB = "home", SLOT = null, STUDIO = null;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => n >= 1e7 ? (n/1e7).toFixed(1)+" Cr" : n >= 1e5 ? (n/1e5).toFixed(1)+" L" : n >= 1e3 ? (n/1e3).toFixed(1)+"K" : String(n ?? 0);
+function getPin(){ try { return localStorage.getItem("cp_pin") || ""; } catch(e){ return window._pin || ""; } }
+function setPin(p){ try { localStorage.setItem("cp_pin", p); } catch(e){ window._pin = p; } }
+function logout(){ setPin(""); boot(); }
+function toast(t){ const e = document.getElementById("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(()=>e.style.display="none", 3500); }
+async function api(path, body){
+  const o = {headers: {"X-Pin": getPin()}};
+  if (body !== undefined){ o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+  const r = await fetch(B + path, o); let j = {}; try { j = await r.json(); } catch(e){}
+  if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+function modal(html){ document.getElementById("mbody").innerHTML = html; document.getElementById("modal").style.display = "flex"; }
+function close_(){ document.getElementById("modal").style.display = "none"; }
+document.getElementById("modal").onclick = e => { if (e.target.id === "modal") close_(); };
+function chName(slot){ const c = (S.channels||[]).find(c=>c.slot===slot); return c ? c.name : slot; }
+function fmt(t){ try { const d = new Date(t); return d.toLocaleString("hi-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); } catch(e){ return t; } }
+
+async function boot(){
+  if (!getPin()){
+    document.getElementById("nav").innerHTML = "";
+    document.getElementById("main").innerHTML = `<div class="card" style="max-width:380px;margin:40px auto"><h2>🔒 Studio PIN</h2><p class="mut">Apna Studio PIN daaliye.</p><input id="pin" type="password" inputmode="numeric" autocomplete="current-password"><p></p><button class="btn" onclick="setPin(document.getElementById('pin').value.trim());boot()">Kholiye</button></div>`;
+    return;
+  }
+  try { S = await api("/api/pulse/state"); } catch(e){ if (/PIN/.test(e.message)) { setPin(""); toast("PIN galat hai"); return boot(); } document.getElementById("main").innerHTML = `<div class="card">❌ ${esc(e.message)}</div>`; return; }
+  try { STUDIO = await api("/api/status"); } catch(e){ STUDIO = {videos:[]}; }
+  SLOT = SLOT || (S.channels.find(c=>c.connected) || S.channels[0] || {}).slot;
+  document.getElementById("nav").innerHTML = TABS.map(([k,v])=>`<button class="${k===TAB?'on':''}" onclick="go('${k}')">${v}</button>`).join("");
+  document.getElementById("clock").textContent = fmt(S.now);
+  render();
+}
+function go(t){ TAB = t; boot(); }
+function chSelect(fn){ return `<select onchange="SLOT=this.value;${fn}()" style="width:auto">${S.channels.map(c=>`<option value="${c.slot}" ${c.slot===SLOT?'selected':''}>${esc(c.name)}${c.connected?'':' (connect nahi)'}</option>`).join("")}</select>`; }
+function render(){ ({home, plan, videos, analytics, comp, kw, channels, settings})[TAB](); }
+const M = h => document.getElementById("main").innerHTML = h;
+
+function modeNote(){
+  return S.settings.mode === "api" ? (S.settings.audited ? "" : `<div class="warn">⚠️ Auto-upload ON hai, par audit abhi paas nahi hua. API se gaya video <b>private-lock</b> ho sakta hai aur use public nahi kar payenge. Audit paas hone tak Settings mein "Manual" rakhiye.</div>`)
+    : `<div class="warn">📥 Manual mode: samay aane par post "Due" ho jayega. Download karke YouTube Studio se upload kijiye, phir "Ho gaya" dabaiye. Audit paas hone ke baad Settings mein "Auto-upload" chuniye.</div>`;
+}
+function home(){
+  const ps = S.posts, due = ps.filter(p=>p.status==="due"), sch = ps.filter(p=>p.status==="scheduled"), fail = ps.filter(p=>p.status==="failed");
+  const con = S.channels.filter(c=>c.connected).length;
+  M(`${modeNote()}<p></p><div class="grid">
+    <div class="stat"><span class="mut">Channels connected</span><b>${con} / ${S.channels.length}</b></div>
+    <div class="stat"><span class="mut">Scheduled</span><b>${sch.length}</b></div>
+    <div class="stat"><span class="mut">Due (upload karna hai)</span><b style="color:var(--warn)">${due.length}</b></div>
+    <div class="stat"><span class="mut">Studio videos</span><b>${(STUDIO.videos||[]).length}</b></div></div><p></p>
+    ${due.length ? `<div class="card"><h2>📥 Abhi upload karne wale</h2>${due.map(postRow).join("")}</div>` : ""}
+    ${fail.length ? `<div class="card"><h2>❌ Fail hue</h2>${fail.map(postRow).join("")}</div>` : ""}
+    <div class="card"><h2>📅 Aage kya jayega</h2>${sch.slice(0,6).map(postRow).join("") || '<p class="mut">Kuch scheduled nahi. Videos tab se plan kijiye.</p>'}</div>
+    ${con ? "" : `<div class="card"><h2>👉 Shuru kaise karein</h2><ol class="mut"><li>Settings mein Google Client ID/Secret daaliye</li><li>Channels tab mein har channel par "Connect" dabaiye</li><li>Videos tab se video plan kijiye</li></ol></div>`}`);
+}
+function postRow(p){
+  const src = p.src ? `${B}/out/${p.src}` : "";
+  return `<div class="post"><div class="row"><span class="pill p-${p.status}">${esc(p.status)}</span><b>${esc(p.title)}</b></div>
+   <div class="mut">${esc(chName(p.slot))} · ${p.kind==="short"?"Short":"Long"} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}</div>
+   ${p.error?`<div class="mut" style="color:#fca5a5">${esc(p.error)}</div>`:""}${p.note?`<div class="mut">${esc(p.note)}</div>`:""}${p.thumb_note?`<div class="mut">${esc(p.thumb_note)}</div>`:""}
+   <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
+   <button class="btn g s" onclick='copyMeta(${JSON.stringify(p.id)})'>📋 Title/Desc</button>
+   ${["scheduled","due","failed"].includes(p.status)?`<button class="btn g s" onclick='editPost(${JSON.stringify(p.id)})'>✏️ Badlein</button>`:""}
+   ${p.status==="due"?`<button class="btn s" onclick='markDone(${JSON.stringify(p.id)})'>✅ Ho gaya</button>`:""}
+   ${["due","failed","scheduled"].includes(p.status)&&S.settings.mode==="api"?`<button class="btn s" onclick='upNow(${JSON.stringify(p.id)})'>🚀 Abhi upload</button>`:""}
+   ${p.status!=="uploading"?`<button class="btn r s" onclick='delPost(${JSON.stringify(p.id)})'>🗑</button>`:""}</div></div>`;
+}
+async function copyMeta(id){ const p = S.posts.find(x=>x.id===id); const t = `${p.title}\n\n${p.desc||""}\n\nTags: ${(p.tags||[]).join(", ")}`;
+  try { await navigator.clipboard.writeText(t); toast("Copy ho gaya"); } catch(e){ modal(`<h3>Copy kijiye</h3><textarea style="min-height:240px">${esc(t)}</textarea><p></p><button class="btn" onclick="close_()">Band</button>`); } }
+async function markDone(id){ const y = prompt("YouTube video link/ID (optional):","") || ""; const m = y.match(/(?:v=|be\/|shorts\/)([\w-]{11})/); await api("/api/pulse/mark",{id,status:"done",yt_id:m?m[1]:y.trim()}); toast("Badhiya!"); boot(); }
+async function upNow(id){ if(!confirm("Abhi YouTube par upload karein?")) return; try{ await api("/api/pulse/upload_now",{id}); toast("Queue mein, 1 minute mein shuru"); boot(); }catch(e){ toast(e.message); } }
+async function delPost(id){ if(!confirm("Yeh post hatayein?")) return; await api("/api/pulse/post_delete",{id}); boot(); }
+function editPost(id){
+  const p = id ? S.posts.find(x=>x.id===id) : {slot:SLOT,kind:"long",title:"",desc:"",tags:[],privacy:"public",publish_at:"",src:""};
+  const vids = (STUDIO.videos||[]); const opts = []; vids.forEach(v=>{ if(v.files&&v.files.video) opts.push([`${v.id}/video.mp4`,`${v.title} (Long)`]); if(v.files&&v.files.short) opts.push([`${v.id}/short.mp4`,`${v.short_title||v.title} (Short)`]); });
+  const local = (p.publish_at||"").slice(0,16);
+  modal(`<h2>${id?"Post badlein":"Naya post"}</h2>
+   <label>Channel</label><select id="e_slot">${S.channels.map(c=>`<option value="${c.slot}" ${c.slot===p.slot?'selected':''}>${esc(c.name)}</option>`).join("")}</select>
+   <label>Video</label><select id="e_src">${opts.map(([v,t])=>`<option value="${esc(v)}" ${v===p.src?'selected':''}>${esc(t)}</option>`).join("")}</select>
+   <label>Type</label><select id="e_kind"><option value="long" ${p.kind==="long"?"selected":""}>Long video</option><option value="short" ${p.kind==="short"?"selected":""}>Short</option></select>
+   <label>Title (${(p.title||"").length}/100)</label><input id="e_title" maxlength="100" value="${esc(p.title)}">
+   <label>Description</label><textarea id="e_desc">${esc(p.desc)}</textarea>
+   <label>Tags (comma se alag)</label><input id="e_tags" value="${esc((p.tags||[]).join(", "))}">
+   <label>Kab (IST) — khali chhodein to best time apne aap</label><input id="e_at" type="datetime-local" value="${esc(local)}">
+   <label>Visibility</label><select id="e_priv"><option value="public">Public</option><option value="unlisted" ${p.privacy==="unlisted"?"selected":""}>Unlisted</option><option value="private" ${p.privacy==="private"?"selected":""}>Private</option></select>
+   <p class="mut">AI voice wale video par "Altered or synthetic content = Yes" apne aap lagta hai.</p>
+   <div class="row"><button class="btn" onclick='savePost(${JSON.stringify(id||"")})'>Save</button><button class="btn g" onclick="close_()">Cancel</button></div>`);
+}
+async function savePost(id){
+  const v = k => document.getElementById(k).value; const src = v("e_src");
+  const b = {slot:v("e_slot"), src, kind:v("e_kind"), title:v("e_title").trim(), desc:v("e_desc"), tags:v("e_tags").split(",").map(s=>s.trim()).filter(Boolean), privacy:v("e_priv"), status:"scheduled"};
+  if (src && src.endsWith("/video.mp4")) b.thumb = src.replace("video.mp4","thumbnail.jpg");
+  if (v("e_at")) b.publish_at = v("e_at"); if (id) b.id = id;
+  if (!b.title) return toast("Title likhiye"); if (!src) return toast("Video chuniye");
+  try { await api("/api/pulse/post", b); close_(); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); }
+}
+function plan(){
+  const ps = S.posts.filter(p=>p.slot===SLOT || SLOT==="all");
+  const days = {}; ps.forEach(p=>{ const d = (p.publish_at||"").slice(0,10); (days[d]=days[d]||[]).push(p); });
+  const keys = Object.keys(days).sort();
+  M(`<div class="card"><div class="row"><h2 style="margin:0;flex:1">📅 Planner</h2><select onchange="SLOT=this.value;plan()" style="width:auto"><option value="all" ${SLOT==="all"?"selected":""}>Sab channel</option>${S.channels.map(c=>`<option value="${c.slot}" ${c.slot===SLOT?'selected':''}>${esc(c.name)}</option>`).join("")}</select><button class="btn" onclick="editPost()">+ Naya post</button></div>
+   ${keys.map(d=>`<div class="day"><h4>${new Date(d+"T12:00:00+05:30").toLocaleDateString("hi-IN",{weekday:"long",day:"numeric",month:"long"})}</h4>${days[d].map(postRow).join("")}</div>`).join("") || '<p class="mut">Abhi koi post nahi.</p>'}</div>`);
+}
+function videos(){
+  const vs = STUDIO.videos||[];
+  M(`<div class="card"><h2>🎬 Studio ke videos</h2><p class="mut">Har roz ${STUDIO.auto_hour||20}:00 baje naya video banta hai. ${STUDIO.running?"Abhi ban raha: "+esc(STUDIO.running):""}</p>
+   <div class="row"><span class="mut">Plan karein:</span>${chSelect("videos")}</div>
+   ${vs.map(v=>{ const planned = S.posts.some(p=>(p.src||"").startsWith(v.id+"/") && p.slot===SLOT);
+     return `<div class="vid"><img src="${B}/out/${esc(v.id)}/thumbnail.jpg" alt=""><div style="flex:1"><b>${esc(v.title)}</b><div class="mut">${esc(v.made_at||"")}</div>
+     <div class="row" style="margin-top:6px">${v.files&&v.files.video?`<a class="btn g s" href="${B}/out/${esc(v.id)}/video.mp4" download>⬇ Long</a>`:""}${v.files&&v.files.short?`<a class="btn g s" href="${B}/out/${esc(v.id)}/short.mp4" download>⬇ Short</a>`:""}
+     ${planned?'<span class="pill">Plan ho chuka</span>':`<button class="btn s" onclick='autoplan(${JSON.stringify(v.id)})'>⚡ Best time par plan</button>`}</div></div></div>`; }).join("") || '<p class="mut">Abhi koi video nahi.</p>'}</div>`);
+}
+async function autoplan(vid){ try { const r = await api("/api/pulse/autoplan",{slot:SLOT,vid}); toast(`${r.made.length} post plan hue`); boot(); } catch(e){ toast(e.message); } }
+
+function chart(rows, key, label){
+  if (!rows.length) return '<p class="mut">Data nahi.</p>';
+  const W=640,H=160,P=24, mx=Math.max(1,...rows.map(r=>r[key])), sx=(W-P*2)/Math.max(1,rows.length-1);
+  const pts = rows.map((r,i)=>`${P+i*sx},${H-P-(r[key]/mx)*(H-P*2)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%"><polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${pts}"/>
+   <text x="${P}" y="14">${esc(label)} · max ${num(mx)}</text><text x="${P}" y="${H-6}">${esc(rows[0].day)}</text><text x="${W-P}" y="${H-6}" text-anchor="end">${esc(rows[rows.length-1].day)}</text></svg>`;
+}
+async function analytics(){
+  const c = S.channels.find(c=>c.slot===SLOT);
+  M(`<div class="card"><div class="row"><h2 style="margin:0;flex:1">📊 Analytics</h2>${chSelect("analytics")}</div><p class="mut" id="an">Load ho raha hai…</p></div>`);
+  if (!c || !c.connected){ document.getElementById("an").innerHTML = "Yeh channel connect nahi hai. Channels tab mein Connect dabaiye."; return; }
+  try {
+    const a = await api("/api/pulse/analytics?slot="+encodeURIComponent(SLOT)); const d = a.daily||[];
+    const sum = k => d.reduce((s,r)=>s+(r[k]||0),0); const avp = d.length ? (d.reduce((s,r)=>s+(r.avp||0),0)/d.length).toFixed(1) : "-";
+    const vids = (a.videos||[]).slice().sort((x,y)=>y.views-x.views);
+    M(`<div class="card"><div class="row"><h2 style="margin:0;flex:1">📊 ${esc(a.title)}</h2>${chSelect("analytics")}</div><p></p>
+     <div class="grid"><div class="stat"><span class="mut">Subscribers</span><b>${num(a.subs)}</b></div><div class="stat"><span class="mut">Total views</span><b>${num(a.views)}</b></div>
+     <div class="stat"><span class="mut">28 din views</span><b>${num(sum("views"))}</b></div><div class="stat"><span class="mut">28 din watch time</span><b>${num(Math.round(sum("minutes")/60))} ghante</b></div>
+     <div class="stat"><span class="mut">28 din naye subs</span><b>${sum("subs")}</b></div><div class="stat"><span class="mut">Avg kitna % dekha</span><b>${avp}%</b></div></div>
+     ${a.daily_error?`<p class="mut">28-din data: ${esc(a.daily_error)}</p>`:""}</div>
+     <div class="card"><h3>Roz ke views</h3>${chart(d,"views","Views")}${chart(d,"subs","Subs (net)")}</div>
+     <div class="card"><h3>⏰ Best time to post (IST)</h3><p>Long video: <b>${a.best.long.map(h=>h+":00").join(", ")}</b> · Shorts: <b>${a.best.short.map(h=>h+":00").join(", ")}</b></p><p class="mut">${esc(a.best.why)}</p></div>
+     <div class="card"><h3>🔥 Top videos (haal ke 25 mein se)</h3>${vids.slice(0,10).map(v=>`<div class="vid"><img src="${esc(v.thumb)}" alt=""><div><a style="color:var(--tx)" target="_blank" href="https://youtu.be/${esc(v.id)}">${esc(v.title)}</a><div class="mut">${num(v.views)} views · ${num(v.likes)} likes · ${v.comments} comments</div></div></div>`).join("")}</div>`);
+  } catch(e){ document.getElementById("an").textContent = "❌ " + e.message; }
+}
+async function comp(){
+  M(`<div class="card"><div class="row"><h2 style="margin:0;flex:1">🕵️ Competitors</h2>${chSelect("comp")}</div>
+   <div class="row" style="margin-top:8px"><input id="cref" placeholder="@handle ya channel link" style="flex:1"><button class="btn" onclick="addComp()">Jodiye</button></div>
+   <p class="mut">Unke naye videos aur "outlier" (jo unke normal se kai guna chala) dikhte hain — idea yahin se milte hain.</p></div><div id="cl" class="mut">Load ho raha hai…</div>`);
+  try { const cs = await api("/api/pulse/competitors?slot="+encodeURIComponent(SLOT));
+    document.getElementById("cl").innerHTML = cs.map(o=>`<div class="card"><div class="row"><b style="flex:1">${esc(o.title)}</b>${o.subs!==undefined?`<span class="pill">${num(o.subs)} subs</span>`:""}<button class="btn r s" onclick='rmComp(${JSON.stringify(o.id)})'>Hatayein</button></div>
+      ${o.error?`<p class="mut">${esc(o.error)}</p>`:""}${(o.videos||[]).map(v=>`<div class="vid"><img src="${esc(v.thumb)}" alt=""><div><a style="color:var(--tx)" target="_blank" href="https://youtu.be/${esc(v.id)}">${esc(v.title)}</a><div class="mut">${num(v.views)} views · ${v.outlier}x unke normal se</div></div></div>`).join("")}</div>`).join("") || '<p class="mut">Abhi koi competitor nahi jode.</p>';
+  } catch(e){ document.getElementById("cl").textContent = "❌ " + e.message; }
+}
+async function addComp(){ const r = document.getElementById("cref").value.trim(); if(!r) return; try{ await api("/api/pulse/competitor",{slot:SLOT,ref:r}); toast("Jod diya"); comp(); }catch(e){ toast(e.message); } }
+async function rmComp(id){ await api("/api/pulse/competitor",{slot:SLOT,ref:id,remove:true}); comp(); }
+function kw(){
+  M(`<div class="card"><h2>🔎 Keyword ideas</h2><p class="mut">YouTube par log kya search karte hain — wahi title/tag mein daaliye.</p>
+   <div class="row"><input id="kq" placeholder="jaise: upi fraud" style="flex:1" onkeydown="if(event.key==='Enter')kwGo()"><button class="btn" onclick="kwGo()">Dhoondhiye</button></div><div id="kr" style="margin-top:10px"></div></div>`);
+}
+async function kwGo(){ const q = document.getElementById("kq").value.trim(); if(!q) return; const el = document.getElementById("kr"); el.textContent = "…";
+  try { const r = await api("/api/pulse/keywords?q="+encodeURIComponent(q)); el.innerHTML = r.map(x=>`<span class="kw" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.textContent);toast('Copy')">${esc(x.q)}</span>`).join("") || '<p class="mut">Kuch nahi mila.</p>'; } catch(e){ el.textContent = "❌ "+e.message; } }
+function channels(){
+  M(`<div class="card"><h2>📺 Channels</h2><p class="mut">Jitne chahein channel jodiye. Har channel ka maalik ek baar "Connect" karke Google par Allow dabaye.</p>
+   ${S.channels.map(c=>`<div class="vid">${c.thumb?`<img src="${esc(c.thumb)}" style="width:48px;border-radius:50%;aspect-ratio:1">`:'<div style="width:48px;height:48px;border-radius:50%;background:var(--card2)"></div>'}
+     <div style="flex:1"><b>${esc(c.name)}</b><div class="mut">${c.connected?"✅ "+esc(c.yt_title):"❌ Connect nahi"} · ${esc(c.niche||"")} ${c.autoplan?"· ⚡ auto-plan":""}</div></div>
+     ${c.connected?`<button class="btn g s" onclick='disc(${JSON.stringify(c.slot)})'>Disconnect</button>`:`<button class="btn s" onclick='connect(${JSON.stringify(c.slot)})'>Connect</button>`}
+     <button class="btn r s" onclick='rmCh(${JSON.stringify(c.slot)})'>🗑</button></div>`).join("")}</div>
+   <div class="card"><h3>+ Naya channel</h3><label>Naam</label><input id="nc_name"><label>Niche</label><input id="nc_niche"><label>Category</label>
+   <select id="nc_cat"><option value="22">People & Blogs</option><option value="28">Science & Tech</option><option value="23">Comedy</option><option value="24">Entertainment</option><option value="27">Education</option><option value="25">News</option><option value="10">Music</option></select>
+   <label><input type="checkbox" id="nc_auto" style="width:auto"> Studio ka har naya video is channel par auto-plan karein</label><p></p><button class="btn" onclick="addCh()">Jodiye</button></div>`);
+}
+async function connect(slot){ try { const r = await api("/api/pulse/oauth_url",{slot}); location.href = r.url; } catch(e){ toast(e.message); } }
+async function disc(slot){ if(!confirm("Disconnect karein?")) return; await api("/api/pulse/disconnect",{slot}); boot(); }
+async function rmCh(slot){ if(!confirm("Yeh channel app se hatayein?")) return; try{ await api("/api/pulse/channel_remove",{slot}); boot(); }catch(e){ toast(e.message); } }
+async function addCh(){ const v = k=>document.getElementById(k); try { await api("/api/pulse/channel_add",{name:v("nc_name").value,niche:v("nc_niche").value,category:v("nc_cat").value,autoplan:v("nc_auto").checked}); toast("Jod diya"); boot(); } catch(e){ toast(e.message); } }
+function settings(){
+  const s = S.settings;
+  M(`<div class="card"><h2>⚙️ Google / YouTube setup</h2>
+   <p class="mut">Google Cloud mein "OAuth client (Web application)" banaiye. Usme yeh daaliye:</p>
+   <label>Authorized JavaScript origin</label><input readonly value="${esc(s.origin)}" onclick="this.select()">
+   <label>Authorized redirect URI</label><input readonly value="${esc(s.redirect_uri)}" onclick="this.select()">
+   <label>Client ID</label><input id="s_cid" value="${esc(s.client_id)}" autocomplete="off">
+   <label>Client Secret ${s.has_secret?"(save hai — badalna ho tabhi daaliye)":""}</label><input id="s_sec" type="password" autocomplete="off">
+   <label>YouTube API key (optional, competitors ke liye) ${s.has_api_key?"(save hai)":""}</label><input id="s_key" type="password" autocomplete="off">
+   <label>Upload mode</label><select id="s_mode"><option value="manual" ${s.mode==="manual"?"selected":""}>Manual — samay par "Due", main khud upload karunga</option><option value="api" ${s.mode==="api"?"selected":""}>Auto-upload (API)</option></select>
+   <label><input type="checkbox" id="s_aud" style="width:auto" ${s.audited?"checked":""}> YouTube API audit paas ho gaya</label><p></p>
+   <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${modeNote()}`);
+}
+async function saveSet(){ const v = k=>document.getElementById(k);
+  try { await api("/api/pulse/settings",{client_id:v("s_cid").value,client_secret:v("s_sec").value,api_key:v("s_key").value,mode:v("s_mode").value,audited:v("s_aud").checked}); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); } }
+boot(); setInterval(()=>{ if(TAB==="home"||TAB==="plan") boot(); }, 60000);
+</script>
+</body>
+</html>

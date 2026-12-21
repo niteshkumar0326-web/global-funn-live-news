@@ -9,6 +9,8 @@
 """
 import os, sys, json, time, glob, shutil, threading, subprocess, importlib, datetime, traceback
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+import urllib.parse, hmac, html
+import pulse
 
 APP = os.environ.get("GF_APP", "/app"); TOP = os.environ.get("GF_TOPICS", APP + "/topics")
 DATA = os.environ.get("GF_DATA", "/data"); OUT = DATA + "/out"; WORK = DATA + "/work"
@@ -82,6 +84,8 @@ def make(meta):
     for d in glob.glob(f"{WORK}/{m.OUTNAME}*") + (glob.glob(f"{WORK}/{r.OUTNAME}*") if reel else []):
         shutil.rmtree(d, ignore_errors=True)
     log("DONE", tid)
+    try: pulse.on_video_made(tid)
+    except Exception as e: log("pulse autoplan", e)
 
 
 def worker():
@@ -126,7 +130,7 @@ class H(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Pin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
     def end_headers(self): self.cors(); super().end_headers()
     def j(self, code, obj):
@@ -134,16 +138,37 @@ class H(SimpleHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
     def do_OPTIONS(self): self.send_response(204); self.end_headers()
+    def pin_ok(self, body=None):
+        got = str(self.headers.get("X-Pin", "") or (body or {}).get("pin", "")).strip()
+        return (not PIN) or hmac.compare_digest(got, PIN)
+    def pulse(self, method, body=None):
+        u = urllib.parse.urlparse(self.path); qs = urllib.parse.parse_qs(u.query)
+        if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
+        try: code, obj = pulse.api(method, u.path, qs, body or {})
+        except Exception as e: code, obj = 400, {"error": str(e)[:500]}
+        return self.j(code, obj)
+    def page(self, code, txt):
+        b = txt.encode(); self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         p = self.path.split("?")[0]
+        if p in ("/ui", "/ui/", "/app"):
+            return self.page(200, open(os.path.join(APP, "web", "pulse.html"), encoding="utf-8").read())
+        if p == "/api/pulse/oauth/callback":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try: msg, ok = "✅ " + html.escape(pulse.oauth_callback(qs)) + " connect ho gaya!", True
+            except Exception as e: msg, ok = "❌ " + html.escape(str(e)[:300]), False
+            return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
+        if p.startswith("/api/pulse/"): return self.pulse("GET")
         if p in ("/", "/api/status"): return self.j(200, status())
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
     def do_POST(self):
-        if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         try: body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)) or b"{}")
         except Exception: body = {}
-        if PIN and str(body.get("pin", "")).strip() != PIN: return self.j(403, {"error": "PIN galat hai"})
+        if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)
+        if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
+        if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         tid = str(body.get("id", ""))
         if not any(t["id"] == tid for t in topics()): return self.j(400, {"error": "topic nahi mila"})
         with LOCK:
@@ -155,5 +180,6 @@ class H(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=worker, daemon=True).start()
+    pulse.start()
     log("studio up on", PORT, "topics", len(topics()))
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
