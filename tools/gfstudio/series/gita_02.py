@@ -6,6 +6,7 @@ TAGS = ["bhagavad gita", "gita adhyay 2", "sankhya yog", "karmanye vadhikaraste"
 SHORT_HEAD = "गीता अध्याय 2"; SHORT_TITLE = "कर्म करो, फल की चिंता मत करो 🙏 गीता अध्याय 2 #Shorts"
 THUMB = {"text": "कर्म करो!", "sub": "गीता अध्याय 2 की सीख", "set": "battlefield", "symbol": "chariot"}
 SCENES = [
+ dict(set="dawn", symbol="chariot", zoom=(1.2, 1.4), say="क्या मेहनत के बाद भी मन में डर रहता है? गीता का एक श्लोक, आपकी सोच बदल देगा।", sfx=[("ding", 0)]),
  dict(kind="title", set="battlefield", title="गीता अध्याय 2", sub="सांख्य योग • जीवन बदल देने वाली सीख", dur=4.2, sfx=[("sting", 0)]),
  dict(set="battlefield", say="जय श्री कृष्ण! पहले अध्याय में हमने देखा, कि कुरुक्षेत्र के मैदान में, अर्जुन अपने ही परिवार को सामने देखकर, दुख में डूब गए, और धनुष नीचे रख दिया।", symbol="chariot"),
  dict(set="battlefield", say="दूसरे अध्याय में, अर्जुन रोते हुए कहते हैं: केशव, मेरा मन भ्रम में है। मुझे बताइए, मेरे लिए क्या सही है? मैं आपका शिष्य हूँ।", figures=[("prince", 520, 640, 1.1, 1)], zoom=(1.05, 1.2)),
