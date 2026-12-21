@@ -133,6 +133,7 @@ def worker():
                         if not pulse.token(c["slot"]): continue
                         pend = [p for p in pulse.posts() if p["slot"] == c["slot"] and p["status"] in ("scheduled", "due")]
                         show = "bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else ""
+                        if show not in os.environ.get("SHOW_KINDS", "bhakti").split(","): show = ""  # comedy paused until new cartoon engine
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             for k in range(spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
