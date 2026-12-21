@@ -100,6 +100,31 @@ def make_bgm(job):
     except Exception as e: log("bgm plan", e)
 
 
+def sync_content():
+    """pull new episode/series scripts written after deploy (content only; code needs a restart)"""
+    try:
+        subprocess.run(["git", "-C", "/tmp/repo", "pull", "-q", "--depth", "1"], timeout=120, check=True)
+        for d in ("episodes", "series"):
+            src = f"/tmp/repo/tools/gfstudio/{d}"
+            if os.path.isdir(src): shutil.copytree(src, f"{APP}/{d}", dirs_exist_ok=True)
+        log("content synced")
+    except Exception as e: log("sync fail", e)
+
+
+SERIES_ORDER = ["ramayan", "mandir", "gita"]
+
+
+def next_series():
+    used = set(STATE.setdefault("katha_used", {}).values())
+    k = STATE.get("katha_turn", 0)
+    for i in range(len(SERIES_ORDER)):
+        name = SERIES_ORDER[(k + i) % len(SERIES_ORDER)]
+        for f in sorted(glob.glob(f"{APP}/series/{name}_*.py")):
+            if os.path.basename(f) not in used:
+                STATE["katha_turn"] = (k + i + 1) % len(SERIES_ORDER); return f
+    return None
+
+
 def next_episode():
     used = set(STATE.setdefault("toon_used", {}).values())
     for f in sorted(glob.glob(APP + "/episodes/ep*.py")):
@@ -111,6 +136,16 @@ def make_show(job):
     _, slot, day, k, kind = job.split(":")
     c = next((x for x in pulse.slots() if x["slot"] == slot), None)
     if not c: raise RuntimeError("channel nahi mila " + slot)
+    if kind == "katha":
+        ep = next_series()
+        if not ep: log("katha: koi naya episode nahi — mantra jaap banega"); kind = "bhakti"
+        else:
+            out = f"{OUT}/show-{slot}-{day}-{k}"
+            run([sys.executable, "katha.py", ep, out, c["name"]], "katha " + slot)
+            STATE["katha_used"][os.path.basename(out)] = os.path.basename(ep); save_state(STATE)
+            try: pulse.autoplan(slot, os.path.basename(out))
+            except Exception as e: log("katha plan", e)
+            return
     if kind == "toon":
         ep = next_episode()
         if not ep: log("toon: naya episode nahi bacha — episodes/ mein kahani jodiye"); return
@@ -140,6 +175,7 @@ def worker():
                 # daily auto topic
                 today = now().strftime("%Y-%m-%d")
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
+                    sync_content()
                     per = int(os.environ.get("PER_DAY", "2"))
                     todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
@@ -148,8 +184,8 @@ def worker():
                         nm = (c.get("niche", "") + " " + c["name"]).lower()
                         if not pulse.token(c["slot"]): continue
                         pend = [p for p in pulse.posts() if p["slot"] == c["slot"] and p["status"] in ("scheduled", "due")]
-                        show = "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
-                        if show not in os.environ.get("SHOW_KINDS", "bhakti,toon").split(","): show = ""
+                        show = "katha" if ("julie" in nm and "bhakti" in nm) else "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
+                        if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(","): show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             for k in range(spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
