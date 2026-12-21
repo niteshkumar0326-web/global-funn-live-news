@@ -249,6 +249,21 @@ def build(ep, out, stills=False):
     mix = v + fx * .5 + bed / max(1e-6, np.abs(bed).max()) * .3 * duck
     mix = (mix / max(1e-6, np.abs(mix).max()) * .92).astype(np.float32); sf.write(f"{out}/mix.wav", mix, SR)
     series = getattr(ep, "SERIES", ""); subs = {}
+    # Nano Banana bridge: AI scene art for scenes that carry an 'art' prompt (falls back to drawn sets)
+    style = getattr(ep, "ART_STYLE", "cinematic, rich colors, volumetric light, highly detailed, no text, no watermark")
+    arts = {}
+    if os.environ.get("GF_NO_AIART") != "1":
+        import aiart
+        for i, e in enumerate(tl):
+            pr = e["sc"].get("art")
+            if pr and pr not in arts:
+                p = aiart.fetch(f"{pr}, {style}", 1344, 768, seed=getattr(ep, "SEED", 1) * 100 + i)
+                if p:
+                    im = cv2.resize(cv2.imread(p), (1440, 810), interpolation=cv2.INTER_LANCZOS4)
+                    im = cv2.convertScaleAbs(im, alpha=1.06, beta=4)  # light grade
+                    bgra = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
+                    arts[pr] = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_RGB24, 1440, 810, 1440 * 4)
+        log_n = sum(1 for e in tl if e["sc"].get("art")); print(f"aiart {len(arts)} images for {log_n} art scenes", flush=True)
 
     def scene_frame(cr, e, tt):
         sc = e["sc"]; lt = tt - e["t0"]; u = lt / max(.01, e["dur"]); kind = sc.get("kind", "scene")
@@ -260,14 +275,24 @@ def build(ep, out, stills=False):
             uu = ((lt - si * 6) / 6) if si or (kind == "scene" and e["dur"] > 9) else u
             z = z0 + (z1 - z0) * ease(min(1, uu)); px = sc.get("pan", 0) * (u - .5) + sx0 * (1 - .3 * uu)
             cr.save(); cr.translate(640, 360); cr.scale(z, z); cr.translate(-640 - px, -360 - sy0)
-            set_draw(cr, sc.get("set", "temple"), tt, px)
-            for f in sc.get("figures", []):
+            art = arts.get(sc.get("art"))
+            if art is not None:
+                cr.save(); cr.translate(640 - 720, 360 - 405); cr.set_source_surface(art, 0, 0); cr.paint(); cr.restore()
+            else:
+                set_draw(cr, sc.get("set", "temple"), tt, px)
+            for f in ([] if art is not None else sc.get("figures", [])):
                 figure(cr, f[1], f[2] if len(f) > 2 else 600, f[3] if len(f) > 3 else 1.0, f[0], f[4] if len(f) > 4 else 1, tt)
             cr.restore()
             for k in range(14):  # floating petals / embers
                 q = (tt * .08 + k / 14) % 1; x = (k * 97 + math.sin(tt + k) * 40) % W; y = q * (H + 80) - 40
                 cr.set_source_rgba(1, .55 + .3 * (k % 2), .3, .55); ellipse(cr, x, y, 7, 4); cr.fill()
-            if sc.get("symbol"):
+            if art is not None:  # cinematic light: slow god-rays + warm grade
+                cr.save(); cr.translate(250 + 80 * math.sin(tt * .2), -80)
+                for k in range(6):
+                    a = -.9 + k * .32 + .05 * math.sin(tt * .5 + k); cr.move_to(0, 0); cr.arc(0, 0, 1300, a, a + .06); cr.close_path()
+                    cr.set_source_rgba(1, .9, .65, .05 + .03 * math.sin(tt + k)); cr.fill()
+                cr.restore(); cr.set_source_rgba(1, .75, .45, .07); cr.paint()
+            if sc.get("symbol") and art is None:
                 sx = 1010 if sc.get("set", "temple") in ("temple", "night", "dusk", "town", "palace", "palace_night", "ashram") else 640
                 symbol(cr, sc["symbol"], sx, 300 if sx == 640 else 330, (.9 if sx == 640 else .75) + .05 * math.sin(tt * 2), tt)
         if kind in ("card", "route"):
@@ -339,7 +364,8 @@ def build(ep, out, stills=False):
         vs.flush(); p.stdin.write(bytes(vs.get_data()))
     p.stdin.close(); p.wait()
     # thumbnail
-    th = ep.THUMB; scene_frame(cr, dict(t0=0, dur=4, sc=dict(kind="scene", set=th.get("set", "temple"), symbol=th.get("symbol"), figures=th.get("figures", []))), 2.0)
+    th = ep.THUMB; tart = th.get("art") or next((e["sc"]["art"] for e in tl if e["sc"].get("art") in arts), None)
+    scene_frame(cr, dict(t0=0, dur=4, sc=dict(kind="scene", set=th.get("set", "temple"), art=tart, symbol=th.get("symbol"), figures=th.get("figures", []))), 2.0)
     cr.set_source_rgba(0, 0, 0, .35); cr.paint()
     ts = text_surface(th["text"], 110, (255, 220, 90), 12, (110, 15, 5), "RozhaOne-Regular.ttf", maxw=1150); cr.set_source_surface(ts, 640 - ts.get_width() / 2, 40); cr.paint()
     if th.get("sub"):
