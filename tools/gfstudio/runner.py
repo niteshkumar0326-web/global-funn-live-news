@@ -92,9 +92,10 @@ def make(meta):
 
 
 def make_bgm(job):
-    _, slot, day = job.split(":")
-    out = f"{OUT}/bgm-{slot}-{day}"; seed = abs(hash((slot, day))) % (1 << 30)
-    run([sys.executable, "bgm.py", BGM[slot], out, str(seed), BGM_MIN], "bgm " + slot)
+    parts = job.split(":"); slot, day = parts[1], parts[2]; k = parts[3] if len(parts) > 3 else "0"
+    pre = parts[4] if len(parts) > 4 else BGM.get(slot, "bhakti")
+    out = f"{OUT}/bgm-{slot}-{day}-{k}"; seed = abs(hash((slot, day, k))) % (1 << 30)
+    run([sys.executable, "bgm.py", pre, out, str(seed), BGM_MIN], "bgm " + slot)
     try: pulse.autoplan(slot, os.path.basename(out))
     except Exception as e: log("bgm plan", e)
 
@@ -112,10 +113,13 @@ def worker():
                 # daily auto topic
                 today = now().strftime("%Y-%m-%d")
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
-                    nxt = next((t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]), None)
-                    if nxt: STATE["queue"].append(nxt); log("AUTO queued", nxt)
-                    for slot in BGM:
-                        if any(c["slot"] == slot for c in pulse.slots()): STATE["queue"].append(f"bgm:{slot}:{today}")
+                    per = int(os.environ.get("PER_DAY", "2"))
+                    todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
+                    for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
+                    for c in pulse.slots():
+                        pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in (c.get("niche", "") + c["name"]).lower() else "")
+                        if pre:
+                            for k in range(per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
                     except Exception as e: log("cleanup", e)
                     STATE["last_auto"] = today; save_state(STATE)

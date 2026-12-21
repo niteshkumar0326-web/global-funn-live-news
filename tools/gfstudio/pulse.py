@@ -145,14 +145,17 @@ def best_hours(slot, kind="long"):
 
 def next_slot_time(slot, kind, after=None):
     hrs, _ = best_hours(slot, kind); after = after or now()
-    # one long video and one Short per channel per day
-    taken = {p["publish_at"][:10] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"}
+    # at most PER_DAY posts of a kind per channel per day, never two in the same hour
+    per_day = int(os.environ.get("PER_DAY", "2"))
+    mine = [p["publish_at"] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"]
+    hrs = list(dict.fromkeys(hrs + [h for h in (13, 17, 20, 9, 11, 15, 22) if h not in hrs]))
     for day in range(0, 60):
-        d0 = after + datetime.timedelta(days=day)
-        if d0.strftime("%Y-%m-%d") in taken: continue
+        d0 = after + datetime.timedelta(days=day); ds = d0.strftime("%Y-%m-%d")
+        used = [x for x in mine if x[:10] == ds]
+        if len(used) >= per_day: continue
         for h in hrs:
             t = d0.replace(hour=h, minute=0, second=0, microsecond=0)
-            if t > after + datetime.timedelta(minutes=20): return t
+            if t > after + datetime.timedelta(minutes=20) and not any(x[:13] == t.isoformat()[:13] for x in used): return t
     return after + datetime.timedelta(hours=2)
 
 
