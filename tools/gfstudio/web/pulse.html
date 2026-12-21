@@ -108,11 +108,17 @@ function postRow(p){
    ${p.error?`<div class="mut" style="color:#fca5a5">${esc(p.error)}</div>`:""}${p.note?`<div class="mut">${esc(p.note)}</div>`:""}${p.thumb_note?`<div class="mut">${esc(p.thumb_note)}</div>`:""}
    <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" target="_blank" rel="noopener" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
    <button class="btn g s" onclick='copyMeta(${JSON.stringify(p.id)})'>📋 Title/Desc</button>
+   <button class="btn g s" onclick='copyOne(${JSON.stringify(p.id)},"title")'>📋 Title</button>
+   <button class="btn g s" onclick='copyOne(${JSON.stringify(p.id)},"desc")'>📋 Desc</button>
+   <button class="btn g s" onclick='copyOne(${JSON.stringify(p.id)},"tags")'>📋 Tags</button>
+   <a class="btn g s" href="https://studio.youtube.com" target="_blank" rel="noopener">▶ YT Studio</a>
    ${["scheduled","due","failed"].includes(p.status)?`<button class="btn g s" onclick='editPost(${JSON.stringify(p.id)})'>✏️ Badlein</button>`:""}
    ${p.status==="due"?`<button class="btn s" onclick='markDone(${JSON.stringify(p.id)})'>✅ Ho gaya</button>`:""}
    ${["due","failed","scheduled"].includes(p.status)&&S.settings.mode==="api"?`<button class="btn s" onclick='upNow(${JSON.stringify(p.id)})'>🚀 Abhi upload</button>`:""}
    ${p.status!=="uploading"?`<button class="btn r s" onclick='delPost(${JSON.stringify(p.id)})'>🗑</button>`:""}</div></div>`;
 }
+async function copyOne(id, f){ const p = S.posts.find(x=>x.id===id); const t = f==="tags" ? (p.tags||[]).join(", ") : (p[f]||"");
+  try { await navigator.clipboard.writeText(t); toast(f+" copy ho gaya"); } catch(e){ modal(`<h3>Copy kijiye</h3><textarea style="min-height:200px">${esc(t)}</textarea><p></p><button class="btn" onclick="close_()">Band</button>`); } }
 async function copyMeta(id){ const p = S.posts.find(x=>x.id===id); const t = `${p.title}\n\n${p.desc||""}\n\nTags: ${(p.tags||[]).join(", ")}`;
   try { await navigator.clipboard.writeText(t); toast("Copy ho gaya"); } catch(e){ modal(`<h3>Copy kijiye</h3><textarea style="min-height:240px">${esc(t)}</textarea><p></p><button class="btn" onclick="close_()">Band</button>`); } }
 async function markDone(id){ const y = prompt("YouTube video link/ID (optional):","") || ""; const m = y.match(/(?:v=|be\/|shorts\/)([\w-]{11})/); await api("/api/pulse/mark",{id,status:"done",yt_id:m?m[1]:y.trim()}); toast("Badhiya!"); boot(); }

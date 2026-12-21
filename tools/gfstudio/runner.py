@@ -191,7 +191,7 @@ def worker():
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         if pre:
-                            for k in range(per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
+                            for k in range(3 if show == "katha" else per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
                     except Exception as e: log("cleanup", e)
                     STATE["last_auto"] = today; save_state(STATE)
