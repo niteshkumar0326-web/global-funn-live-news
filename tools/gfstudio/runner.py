@@ -179,7 +179,7 @@ def worker():
                     per = int(os.environ.get("PER_DAY", "2"))
                     todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
-                    cap = int(os.environ.get("BACKLOG", "6")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
+                    cap = int(os.environ.get("BACKLOG", "9")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
                         nm = (c.get("niche", "") + " " + c["name"]).lower()
                         if not pulse.token(c["slot"]): continue
@@ -187,7 +187,7 @@ def worker():
                         show = "katha" if ("julie" in nm and "bhakti" in nm) else "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
                         if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(","): show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
-                            for k in range(spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
+                            for k in range(int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         if pre:

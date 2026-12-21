@@ -147,6 +147,9 @@ def next_slot_time(slot, kind, after=None):
     hrs, _ = best_hours(slot, kind); after = after or now()
     # at most PER_DAY posts of a kind per channel per day, never two in the same hour
     per_day = int(os.environ.get("PER_DAY", "2"))
+    ch = next((c for c in slots() if c["slot"] == slot), {})
+    nm = (ch.get("name", "") + " " + ch.get("niche", "")).lower()
+    if "julie" in nm and "bhakti" in nm and kind in ("long", "short"): per_day = max(per_day, int(os.environ.get("KATHA_PER_DAY", "3")))
     mine = [p["publish_at"] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"]
     hrs = list(dict.fromkeys(hrs + [h for h in (13, 17, 20, 9, 11, 15, 22) if h not in hrs]))
     for day in range(0, 60):
