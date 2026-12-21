@@ -95,7 +95,7 @@ def worker():
                 # daily auto topic
                 today = now().strftime("%Y-%m-%d")
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
-                    nxt = next((t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"]), None)
+                    nxt = next((t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]), None)
                     if nxt: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     STATE["last_auto"] = today; save_state(STATE)
                 job = STATE["queue"][0] if STATE["queue"] else None

@@ -1,0 +1,11 @@
+OUTNAME = "gf_dnd"; VOICE = "hf_beta"; SPEED = 1.05
+META = {"topic": "Spam calls band kaise karein: DND", "title": "रोज़ के स्पैम कॉल और SMS कैसे बंद करें? 1909 और DND ऐप | Spam Call Block Hindi", "desc": "लोन, क्रेडिट कार्ड, ऑफ़र वाले कॉल से परेशान हैं? TRAI का DND (Do Not Disturb) मुफ़्त है: 1909 पर SMS करें या TRAI DND ऐप से शिकायत करें। साथ में फ़ोन की स्पैम ब्लॉक सेटिंग।\nयह वीडियो AI आवाज़ से बनाया गया है।\n#SpamCalls #DND #GlobalFunn", "tags": "spam call kaise band kare, dnd kaise activate kare, 1909 dnd, trai dnd app, spam sms band, unwanted calls block, GLOBAL FUNN", "short_title": "स्पैम कॉल बंद करने का सरकारी तरीका 📵 #Shorts", "short_desc": "1909 पर SMS करके DND चालू करें, और TRAI DND ऐप से शिकायत करें। मुफ़्त है।\nयह वीडियो AI आवाज़ से बनाया गया है।\n#SpamCalls #Shorts", "thumb": {"l1": "Spam Calls?", "l2": "ऐसे बंद करें", "box": "1909", "screen": "calls", "theme": "paper", "col": [230, 120, 20]}, "id": "dnd", "engine": "paper_ui", "reel": "r_dnd", "reel_engine": "paper_ui"}
+S = [
+ ('दिन में दस कॉल, लोन चाहिए, क्रेडिट कार्ड लीजिए, ऑफ़र है। परेशान हैं? एक सरकारी, मुफ़्त तरीका है।', 'hook', {'kicker': 'परेशान हैं?', 'head': 'स्पैम कॉल का मुफ़्त इलाज', 'stamp': 'DND'}),
+ ('DND, यानी डू नॉट डिस्टर्ब।', 'title', {'t1': 'DND', 't2': 'Do Not Disturb'}),
+ ('पहला तरीका, अपने फ़ोन से 1909 पर SMS भेजिए। पूरी तरह बंद करने के लिए, START 0 लिखिए। ऑपरेटर कुछ दिनों में DND लागू कर देता है।', 'stat', {'big': '1909', 'head': 'SMS भेजें', 'sub': 'START 0 = सब प्रमोशन बंद'}),
+ ('दूसरा तरीका, TRAI का DND ऐप। इससे DND भी चालू होता है, और कोई स्पैम कॉल या SMS आए, तो वहीं से शिकायत भी कर सकते हैं।', 'steps', {'head': 'TRAI DND ऐप', 'start': 1, 'items': ['Play Store से TRAI DND', 'DND चालू करें', 'स्पैम आए तो शिकायत']}),
+ ('तीसरा, फ़ोन की अपनी सेटिंग। फ़ोन ऐप की सेटिंग्स में, कॉलर आईडी और स्पैम, या ब्लॉक अननोन नंबर जैसी सेटिंग चालू कीजिए। ऑपरेटर के ऐप में भी स्पैम ब्लॉक का विकल्प होता है।', 'notes', {'head': 'फ़ोन में भी', 'items': ['Caller ID & spam ON', 'ऑपरेटर ऐप में ब्लॉक', 'नंबर ब्लॉक करें']}),
+ ('ध्यान रहे, DND से ज़रूरी मैसेज, जैसे बैंक के OTP और ट्रांज़ैक्शन SMS, बंद नहीं होते।', 'split', {'head': 'DND के बाद', 'l': ('बंद', 'ऑफ़र, लोन, प्रमोशन'), 'r': ('चालू', 'OTP, बैंक SMS')}),
+ ('आपको रोज़ कितने स्पैम कॉल आते हैं? कमेंट में बताइए। ग्लोबल फ़न को सब्सक्राइब कीजिए।', 'outro', {'q': 'रोज़ कितने स्पैम कॉल आते हैं?'}),
+]
