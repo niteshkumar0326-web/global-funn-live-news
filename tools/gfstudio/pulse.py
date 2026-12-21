@@ -12,7 +12,7 @@ Metricool-style features for YouTube channels:
 Secrets (client secret, refresh tokens, API key) stay in /data/pulse on the VPS and are never
 sent back to the browser.
 """
-import os, json, time, uuid, threading, datetime, urllib.request, urllib.parse, urllib.error, http.client, math, secrets, traceback
+import re, os, json, time, uuid, threading, datetime, urllib.request, urllib.parse, urllib.error, http.client, math, secrets, traceback
 
 DATA = os.environ.get("GF_DATA", "/data"); PD = DATA + "/pulse"; OUT = DATA + "/out"
 os.makedirs(PD + "/tokens", exist_ok=True)
@@ -20,6 +20,7 @@ PUBLIC_BASE = os.environ.get("PULSE_PUBLIC_BASE", "https://ai.globalfunn.in/puls
 REDIRECT = PUBLIC_BASE + "/api/pulse/oauth/callback"
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 SCOPES = " ".join(["https://www.googleapis.com/auth/youtube.upload",
+                   "https://www.googleapis.com/auth/youtube.force-ssl",
                    "https://www.googleapis.com/auth/youtube.readonly",
                    "https://www.googleapis.com/auth/yt-analytics.readonly"])
 LOCK = threading.RLock(); NONCES = {}; CACHE = {}
@@ -425,7 +426,7 @@ def state():
     for c in slots():
         t = token(c["slot"]) or {}
         cs.append({**c, "connected": bool(t.get("refresh_token")), "yt_title": t.get("title", ""), "yt_id": t.get("channel_id", ""), "thumb": t.get("thumb", "")})
-    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")),
+    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")),
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
             "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
@@ -434,7 +435,7 @@ def state():
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])
@@ -466,6 +467,43 @@ def disconnect(slot):
     except FileNotFoundError: pass
 
 
+# ---------------- Channel Doctor: find & fix missing title/description/tags ----------------
+WEAK_T = re.compile(r"^(\w+ \d{1,2}, \d{4}|VID[-_ ]?\d+.*|IMG[-_ ]?\d+.*|Untitled.*|[\d\s_-]+)$", re.I)
+
+
+def doctor(slot):
+    """every upload of the channel with its problems (needs a connected channel)"""
+    ch = yt("channels", {"part": "contentDetails", "mine": "true"}, slot)["items"][0]
+    up = ch["contentDetails"]["relatedPlaylists"]["uploads"]; ids, tok = [], None
+    for _ in range(4):
+        q = {"part": "contentDetails", "playlistId": up, "maxResults": 50}
+        if tok: q["pageToken"] = tok
+        r = yt("playlistItems", q, slot); ids += [i["contentDetails"]["videoId"] for i in r.get("items", [])]; tok = r.get("nextPageToken")
+        if not tok: break
+    out = []
+    for i in range(0, len(ids), 50):
+        r = yt("videos", {"part": "snippet,status", "id": ",".join(ids[i:i + 50])}, slot)
+        for v in r.get("items", []):
+            sn = v["snippet"]; t = sn.get("title", ""); issues = []
+            if len(t) < 15 or WEAK_T.match(t.strip()) or "Ã" in t or "à¤" in t: issues.append("title")
+            if len(sn.get("description", "")) < 60: issues.append("description")
+            if not sn.get("tags"): issues.append("tags")
+            out.append({"id": v["id"], "title": t, "desc": sn.get("description", "")[:300], "tags": sn.get("tags", []),
+                        "thumb": sn.get("thumbnails", {}).get("medium", {}).get("url", ""), "privacy": v["status"].get("privacyStatus"),
+                        "category": sn.get("categoryId"), "issues": issues})
+    return out
+
+
+def fix_video(slot, vid, title=None, desc=None, tags=None):
+    cur = yt("videos", {"part": "snippet", "id": vid}, slot)["items"][0]["snippet"]
+    sn = {"title": (title or cur["title"])[:100], "description": desc if desc is not None else cur.get("description", ""),
+          "tags": tags if tags is not None else cur.get("tags", []), "categoryId": cur.get("categoryId", "22"),
+          "defaultLanguage": cur.get("defaultLanguage", "hi")}
+    r = req("https://www.googleapis.com/youtube/v3/videos?part=snippet", "PUT", {"id": vid, "snippet": sn},
+            headers={"Authorization": "Bearer " + access(slot)})
+    log("doctor fixed", slot, vid); return {"ok": True, "title": r.get("snippet", {}).get("title")}
+
+
 def start(): threading.Thread(target=publisher, daemon=True).start()
 
 
@@ -478,6 +516,7 @@ def api(method, path, qs, body):
         if p == "competitors": return 200, competitors(qs.get("slot", ["gf"])[0])
         if p == "keywords": return 200, keywords(qs.get("q", [""])[0])
         if p == "lookup": return 200, channel_overview(handle=qs.get("q", [""])[0], n=10)
+        if p == "doctor": return 200, doctor(qs.get("slot", ["gf"])[0])
     else:
         if p == "settings": save_settings(body); return 200, state()
         if p == "oauth_url": return 200, {"url": oauth_url(body.get("slot", "gf"))}
@@ -487,6 +526,7 @@ def api(method, path, qs, body):
         if p == "post": return 200, add_post({k: v for k, v in body.items() if k != "pin"})
         if p == "post_delete": del_post(body.get("id")); return 200, state()
         if p == "upload_now": return 200, upload_now(body.get("id"))
+        if p == "fix_video": return 200, fix_video(body.get("slot", "gf"), body.get("id"), body.get("title"), body.get("desc"), body.get("tags"))
         if p == "mark": mark(body.get("id"), body.get("status", "done"), body.get("yt_id", "")); return 200, state()
         if p == "autoplan": return 200, {"made": autoplan(body.get("slot", "gf"), body.get("vid", ""))}
         if p == "competitor": return 200, {"added": competitor(body.get("slot", "gf"), body.get("ref", ""), bool(body.get("remove")))}
