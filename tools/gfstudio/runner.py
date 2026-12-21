@@ -117,7 +117,8 @@ def worker():
                     todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     for c in pulse.slots():
-                        pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in (c.get("niche", "") + c["name"]).lower() else "")
+                        nm = (c.get("niche", "") + " " + c["name"]).lower()
+                        pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         if pre:
                             for k in range(per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
