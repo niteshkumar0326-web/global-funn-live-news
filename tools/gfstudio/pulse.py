@@ -143,11 +143,14 @@ def best_hours(slot, kind="long"):
 
 def next_slot_time(slot, kind, after=None):
     hrs, _ = best_hours(slot, kind); after = after or now()
-    taken = {p["publish_at"][:13] for p in posts() if p["slot"] == slot and p["status"] in ("scheduled", "due")}
-    for day in range(0, 30):
+    # one long video and one Short per channel per day
+    taken = {p["publish_at"][:10] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"}
+    for day in range(0, 60):
+        d0 = after + datetime.timedelta(days=day)
+        if d0.strftime("%Y-%m-%d") in taken: continue
         for h in hrs:
-            t = (after + datetime.timedelta(days=day)).replace(hour=h, minute=0, second=0, microsecond=0)
-            if t > after + datetime.timedelta(minutes=20) and t.isoformat()[:13] not in taken: return t
+            t = d0.replace(hour=h, minute=0, second=0, microsecond=0)
+            if t > after + datetime.timedelta(minutes=20): return t
     return after + datetime.timedelta(hours=2)
 
 
@@ -184,7 +187,7 @@ def autoplan(slot, vid):
     if os.path.exists(f"{OUT}/{vid}/short.mp4"):
         st = m.get("short_tags") or tags
         if isinstance(st, str): st = [x.strip() for x in st.split(",") if x.strip()]
-        t = next_slot_time(slot, "short", now() + datetime.timedelta(hours=20))
+        t = next_slot_time(slot, "short", datetime.datetime.fromisoformat(made[0]["publish_at"]) if made else now())
         made.append(add_post({"slot": slot, "kind": "short", "src": f"{vid}/short.mp4", "title": m.get("short_title") or m.get("title", vid),
                               "desc": m.get("short_desc") or m.get("desc", ""), "tags": st, "publish_at": t.isoformat(timespec="minutes")}))
     return made
