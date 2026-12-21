@@ -9,7 +9,8 @@
 """
 import os, sys, json, time, glob, shutil, threading, subprocess, importlib, datetime, traceback
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-import urllib.parse, hmac, html
+import urllib.parse, hmac, html, http.client, http.cookies
+RESEARCH = os.environ.get("RESEARCH_HOST", "research:8080")
 import pulse
 
 APP = os.environ.get("GF_APP", "/app"); TOP = os.environ.get("GF_TOPICS", APP + "/topics")
@@ -152,7 +153,7 @@ class H(SimpleHTTPRequestHandler):
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Pin")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
     def end_headers(self): self.cors(); super().end_headers()
     def j(self, code, obj):
         b = json.dumps(obj, ensure_ascii=False).encode()
@@ -171,8 +172,36 @@ class H(SimpleHTTPRequestHandler):
     def page(self, code, txt):
         b = txt.encode(); self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
+    def research(self, method):
+        """PIN-protected reverse proxy to the self-hosted research app (niche-finder)."""
+        p = self.path.split("?")[0]
+        ck = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        got = ck["cp_pin"].value if "cp_pin" in ck else ""
+        if PIN and not hmac.compare_digest(urllib.parse.unquote(got), PIN):
+            return self.page(401, "<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'>"
+                             "<h2>🔒 Studio PIN</h2><input id=p type=password inputmode=numeric style='font-size:20px;padding:8px'> <button onclick=\"document.cookie='cp_pin='+encodeURIComponent(document.getElementById('p').value)+';path=/;max-age=31536000;samesite=lax';location.reload()\" style='font-size:20px'>Kholiye</button>")
+        if p == "/research": 
+            self.send_response(302); self.send_header("Location", "research/"); self.end_headers(); return
+        sub = self.path[len("/research"):] or "/"
+        n = int(self.headers.get("Content-Length", "0") or 0); body = self.rfile.read(n) if n else None
+        hdr = {k: v for k, v in self.headers.items() if k.lower() in ("content-type", "x-nf-locale", "accept", "cookie", "range")}
+        try:
+            c = http.client.HTTPConnection(RESEARCH, timeout=120); c.request(method, sub, body, hdr); r = c.getresponse(); data = r.read()
+        except Exception as e:
+            return self.page(502, f"<body style='font-family:sans-serif'><h3>Research app abhi start ho raha hai ya API key ka intezaar hai (Settings).</h3><p>{html.escape(str(e))}</p>")
+        self.send_response(r.status)
+        for k, v in r.getheaders():
+            if k.lower() in ("content-type", "cache-control", "set-cookie", "location", "content-disposition"): self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_PUT(self):
+        if self.path.startswith("/research"): return self.research("PUT")
+        self.j(404, {"error": "not found"})
+    def do_DELETE(self):
+        if self.path.startswith("/research"): return self.research("DELETE")
+        self.j(404, {"error": "not found"})
     def do_GET(self):
         p = self.path.split("?")[0]
+        if p.startswith("/research"): return self.research("GET")
         if p in ("/ui", "/ui/", "/app"):
             return self.page(200, open(os.path.join(APP, "web", "pulse.html"), encoding="utf-8").read())
         if p == "/api/pulse/oauth/callback":
@@ -185,6 +214,7 @@ class H(SimpleHTTPRequestHandler):
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
     def do_POST(self):
+        if self.path.startswith("/research"): return self.research("POST")
         try: body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)) or b"{}")
         except Exception: body = {}
         if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)

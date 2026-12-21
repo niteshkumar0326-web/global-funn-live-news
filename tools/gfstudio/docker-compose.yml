@@ -19,5 +19,49 @@ services:
     volumes:
       - studio_data:/data
     command: ["sh", "-c", "apt-get update -qq && apt-get install -y -qq curl >/dev/null && curl -sL https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/gfstudio/start.sh -o /start.sh && sh /start.sh"]
+  nfdb:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    mem_limit: 300m
+    environment:
+      POSTGRES_DB: niches
+      POSTGRES_USER: niches
+      POSTGRES_PASSWORD: niches
+    volumes:
+      - nf_pg:/var/lib/postgresql/data
+  research:
+    image: python:3.12-slim
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 1g
+    depends_on:
+      - nfdb
+    environment:
+      POSTGRES_HOST: nfdb
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: niches
+      POSTGRES_USER: niches
+      POSTGRES_PASSWORD: niches
+      NICHE_DATABASE_URL: ""
+      TZ: Asia/Kolkata
+      NF_MULTI_USER: "0"
+      LLM_PROVIDER: none
+      WORKER_REGIONS: IN
+      WORKER_EMBED: "0"
+      WORKER_THUMBS: "0"
+      WORKER_THUMB_EMBED: "0"
+      WORKER_SPONSORS: "0"
+      WORKER_HOT_LIMIT: "300"
+      WORKER_FULL_LIMIT: "800"
+      FASTEMBED_CACHE_PATH: /models
+      HF_HOME: /models
+    volumes:
+      - studio_data:/shared:ro
+      - nf_code:/nf
+      - nf_models:/models
+    command: ["sh", "-c", "apt-get update -qq && apt-get install -y -qq curl >/dev/null && curl -sL https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/gfstudio/research/start_nf.sh -o /start_nf.sh && sh /start_nf.sh"]
 volumes:
   studio_data:
+  nf_pg:
+  nf_code:
+  nf_models:
