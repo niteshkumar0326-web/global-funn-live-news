@@ -253,8 +253,13 @@ def build(ep, out, stills=False):
     def scene_frame(cr, e, tt):
         sc = e["sc"]; lt = tt - e["t0"]; u = lt / max(.01, e["dur"]); kind = sc.get("kind", "scene")
         if kind in ("scene", "title", "outro", "quote"):
-            z0, z1 = sc.get("zoom", (1.0, 1.12)); z = z0 + (z1 - z0) * ease(u); px = sc.get("pan", 0) * (u - .5)
-            cr.save(); cr.translate(640, 360); cr.scale(z, z); cr.translate(-640 - px, -360)
+            # retention: a new camera framing every ~6 s inside a long scene (wide -> push-in -> pan -> low angle)
+            SHOTS = [((1.0, 1.1), 0, 0), ((1.35, 1.5), -180, -40), ((1.15, 1.2), 160, 0), ((1.5, 1.6), 140, -60), ((1.05, 1.18), -120, 20)]
+            si = int(lt // 6) if kind == "scene" and e["dur"] > 9 else 0
+            (z0, z1), sx0, sy0 = SHOTS[(si + hash(sc.get("say", "")) % 3 * (si > 0)) % len(SHOTS)] if si else (sc.get("zoom", (1.0, 1.12)), 0, 0)
+            uu = ((lt - si * 6) / 6) if si or (kind == "scene" and e["dur"] > 9) else u
+            z = z0 + (z1 - z0) * ease(min(1, uu)); px = sc.get("pan", 0) * (u - .5) + sx0 * (1 - .3 * uu)
+            cr.save(); cr.translate(640, 360); cr.scale(z, z); cr.translate(-640 - px, -360 - sy0)
             set_draw(cr, sc.get("set", "temple"), tt, px)
             for f in sc.get("figures", []):
                 figure(cr, f[1], f[2] if len(f) > 2 else 600, f[3] if len(f) > 3 else 1.0, f[0], f[4] if len(f) > 4 else 1, tt)
@@ -291,8 +296,11 @@ def build(ep, out, stills=False):
             rrect(cr, 120, 150, 1040, 300, 24); cr.set_source_rgba(.25, .05, .02, .72); cr.fill()
             qs = subs.setdefault(("q", sc["shloka"]), text_surface(sc["shloka"], 50, (255, 220, 120), 4, (60, 10, 0), "RozhaOne-Regular.ttf", maxw=980))
             cr.set_source_surface(qs, 640 - qs.get_width() / 2, 300 - qs.get_height() / 2); cr.paint_with_alpha(ease(lt / .5))
+        cut = min(lt, (lt % 6) if (kind == "scene" and e["dur"] > 9 and lt > 6) else lt)
+        if cut < .22:  # soft golden flash on every cut
+            cr.set_source_rgba(1, .92, .7, .55 * (1 - cut / .22)); cr.paint()
         if sc.get("say") and kind not in ("title", "card", "route"):
-            ss = subs.setdefault(("say", sc["say"]), text_surface(sc["say"], 36, (255, 255, 255), 5, (20, 10, 5), maxw=1150))
+            ss = subs.setdefault(("say", sc["say"]), text_surface(sc["say"], 32, (255, 255, 255), 5, (20, 10, 5), maxw=1180))
             yy = H - 20 - ss.get_height(); cr.set_source_rgba(0, 0, 0, .35); rrect(cr, 640 - ss.get_width() / 2 - 12, yy - 6, ss.get_width() + 24, ss.get_height() + 12, 14); cr.fill()
             cr.set_source_surface(ss, 640 - ss.get_width() / 2, yy); cr.paint()
         if series:
