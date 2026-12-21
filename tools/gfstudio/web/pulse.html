@@ -219,6 +219,7 @@ function settings(){
    <p class="mut">Google Cloud mein "OAuth client (Web application)" banaiye. Usme yeh daaliye:</p>
    <label>Authorized JavaScript origin</label><input readonly value="${esc(s.origin)}" onclick="this.select()">
    <label>Authorized redirect URI</label><input readonly value="${esc(s.redirect_uri)}" onclick="this.select()">
+   <div class="warn" style="background:#0c2a1a;border-color:#14532d;color:#bbf7d0">⚡ Aasaan tareeka: Google se download hui <b>client_secret…json</b> file yahan chuniye — ID aur Secret apne aap save ho jayenge.<p></p><input type="file" accept=".json,application/json" onchange="loadJson(this)"></div>
    <label>Client ID</label><input id="s_cid" value="${esc(s.client_id)}" autocomplete="off">
    <label>Client Secret ${s.has_secret?"(save hai — badalna ho tabhi daaliye)":""}</label><input id="s_sec" type="password" autocomplete="off">
    <label>YouTube API key (optional, competitors ke liye) ${s.has_api_key?"(save hai)":""}</label><input id="s_key" type="password" autocomplete="off">
@@ -226,6 +227,11 @@ function settings(){
    <label><input type="checkbox" id="s_aud" style="width:auto" ${s.audited?"checked":""}> YouTube API audit paas ho gaya</label><p></p>
    <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${modeNote()}`);
 }
+async function loadJson(inp){ const f = inp.files[0]; if(!f) return;
+  try { const j = JSON.parse(await f.text()); const w = j.web || j.installed || {};
+    if (!w.client_id || !w.client_secret) return toast("Yeh sahi file nahi lagti");
+    await api("/api/pulse/settings",{client_id:w.client_id, client_secret:w.client_secret}); toast("✅ Google client save ho gaya"); boot();
+  } catch(e){ toast("File padh nahi paye: "+e.message); } }
 async function saveSet(){ const v = k=>document.getElementById(k);
   try { await api("/api/pulse/settings",{client_id:v("s_cid").value,client_secret:v("s_sec").value,api_key:v("s_key").value,mode:v("s_mode").value,audited:v("s_aud").checked}); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); } }
 boot(); setInterval(()=>{ if(TAB==="home"||TAB==="plan") boot(); }, 60000);
