@@ -239,5 +239,8 @@ async function saveSet(){ const v = k=>document.getElementById(k);
   try { await api("/api/pulse/settings",{client_id:v("s_cid").value,client_secret:v("s_sec").value,api_key:v("s_key").value,mode:v("s_mode").value,audited:v("s_aud").checked}); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); } }
 boot(); setInterval(()=>{ if(TAB==="home"||TAB==="plan") boot(); }, 60000);
 </script>
+<footer style="text-align:center;font-size:13px;opacity:.85;padding:18px 8px 26px">CreatorPulse uses <b>YouTube API Services</b> ·
+<a href="https://ai.globalfunn.in/privacy" style="color:#7dd3fc">Privacy Policy</a> · <a href="https://ai.globalfunn.in/terms" style="color:#7dd3fc">Terms</a> ·
+<a href="https://www.youtube.com/t/terms" style="color:#7dd3fc">YouTube Terms of Service</a> · <a href="http://www.google.com/policies/privacy" style="color:#7dd3fc">Google Privacy Policy</a></footer>
 </body>
 </html>
