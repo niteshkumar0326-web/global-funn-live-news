@@ -2,6 +2,7 @@
 SEED = 1; CHANNEL = "Global Comedy"; NARRATOR = "hf_alpha"
 TITLE = "समोसा चोर कौन? 😂 गोलू टिंकू की धमाल | Hindi Cartoon Comedy | Episode 1"
 SHORT = (0, 55)
+DESC = "कमला मौसी ने मेहमानों के लिए बारह समोसे बनाए, पर गिनती में निकले ग्यारह! क्या टिंकू का चटनी वाला आइडिया समोसा चोर पकड़ पाएगा? देखिए गोलू टिंकू की धमाल।"
 THUMB = {"text": "समोसा चोर कौन?", "sub": "गोलू पकड़ा गया!", "cast": [("golu", 300, "shock", {"chutney": True}), ("mausi", 980, "angry", {"hold": "belan", "arms": (12, 120)})]}
 V = "village"; Hm = "home"
 SHOTS = [

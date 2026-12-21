@@ -165,6 +165,18 @@ def draw_prop(cr, p):
             cr.move_to(dx - 20, dy + 12); cr.line_to(dx + 20, dy + 12); cr.line_to(dx, dy - 20); cr.close_path(); fill_ink(cr, hexc("#e0a03a"), 4)
     elif p == "samosa":
         cr.move_to(-22, 12); cr.line_to(22, 12); cr.line_to(0, -24); cr.close_path(); fill_ink(cr, hexc("#e0a03a"), 4)
+    elif p == "phone":
+        rrect(cr, -22, -40, 44, 80, 8); fill_ink(cr, (.15, .15, .2), 4); rrect(cr, -16, -32, 32, 60, 4); cr.set_source_rgb(.4, .8, 1); cr.fill()
+    elif p == "laddoo":
+        for dx, dy in ((-18, 0), (18, 0), (0, -26)): cr.arc(dx, dy, 18, 0, 6.3); fill_ink(cr, hexc("#ffb300"), 4)
+    elif p == "book":
+        cr.save(); cr.rotate(-.2); rrect(cr, -40, -30, 80, 60, 6); fill_ink(cr, hexc("#43a047"), 5)
+        cr.set_source_rgb(1, 1, 1); cr.rectangle(-30, -20, 60, 8); cr.fill(); cr.restore()
+    elif p == "umbrella":
+        cr.set_source_rgb(*INK); cr.set_line_width(6); cr.move_to(0, 20); cr.line_to(0, -120); cr.stroke()
+        cr.move_to(-90, -110); cr.curve_to(-80, -190, 80, -190, 90, -110); cr.close_path(); fill_ink(cr, hexc("#1e88e5"), 5)
+        cr.set_source_rgb(1, 1, 1)
+        for dx in (-40, 10, 45): cr.arc(dx, -140, 9, 0, 6.3); cr.fill()
     elif p == "belan":
         cr.save(); cr.rotate(-.5); rrect(cr, -70, -12, 140, 24, 12); fill_ink(cr, hexc("#c58b4f"), 5)
         for s in (-1, 1): rrect(cr, s * 70 - (22 if s > 0 else -0), -7, 22, 14, 6); fill_ink(cr, hexc("#8d5a2b"), 4)
@@ -473,4 +485,19 @@ def build(ep, out, stills=False):
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
     ep = importlib.import_module(os.path.basename(sys.argv[1]).replace(".py", ""))
-    print("total", build(ep, sys.argv[2], "--stills" in sys.argv))
+    args = [a for a in sys.argv[3:] if not a.startswith("--")]
+    if args: ep.CHANNEL = args[0]
+    total = build(ep, sys.argv[2], "--stills" in sys.argv)
+    import datetime
+    IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    names = sorted({CAST[w]["name"] for sh in ep.SHOTS for w in sh["cast"]})
+    meta = {"id": os.path.basename(sys.argv[2].rstrip("/")), "kind": "show", "show": "toon", "episode": os.path.basename(sys.argv[1]),
+            "title": ep.TITLE[:100], "desc": getattr(ep, "DESC", "") + f"\n\nकिरदार: {', '.join(names)}\n{ep.CHANNEL} की ओरिजिनल कार्टून कॉमेडी। "
+            "कहानी, किरदार और संगीत हमारे अपने हैं; आवाज़ें AI से बनी हैं।\n#HindiCartoon #CartoonComedy #GoluTinku",
+            "tags": ["hindi cartoon", "cartoon comedy", "golu tinku", "funny cartoon hindi", "hindi kahani", "comedy video", "cartoon story", "desi cartoon", ep.CHANNEL],
+            "short_title": getattr(ep, "SHORT_TITLE", ep.TITLE.split("|")[0].strip() + " #Shorts")[:100],
+            "short_desc": "गोलू टिंकू की धमाल — पूरा एपिसोड चैनल पर!\nAI आवाज़।\n#Shorts #HindiCartoon",
+            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(total, 1),
+            "made_at": datetime.datetime.now(IST).isoformat(timespec="minutes"), "note": "AI voice: 'Altered or synthetic content' = Yes."}
+    json.dump(meta, open(f"{sys.argv[2]}/meta.json", "w"), ensure_ascii=False, indent=1)
+    print("total", total)
