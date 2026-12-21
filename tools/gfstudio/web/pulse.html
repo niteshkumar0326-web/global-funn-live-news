@@ -40,6 +40,8 @@ svg text{fill:var(--mut);font-size:10px}.kw{display:inline-block;margin:3px;padd
 <div id="toast"></div>
 <script>
 const B = location.pathname.replace(/\/(ui|app)\/?$/, '');
+// big video files go straight to the VPS (the https proxy is for pages and data)
+const V = location.protocol === 'https:' ? 'http://201.18.192.185:8090' : B;
 const TABS = [["home","Home"],["plan","Planner"],["videos","Videos"],["analytics","Analytics"],["comp","Competitors"],["kw","Keywords"],["channels","Channels"],["settings","Settings"]];
 let S = null, TAB = "home", SLOT = null, STUDIO = null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -97,11 +99,11 @@ function home(){
     ${con ? "" : `<div class="card"><h2>👉 Shuru kaise karein</h2><ol class="mut"><li>Settings mein Google Client ID/Secret daaliye</li><li>Channels tab mein har channel par "Connect" dabaiye</li><li>Videos tab se video plan kijiye</li></ol></div>`}`);
 }
 function postRow(p){
-  const src = p.src ? `${B}/out/${p.src}` : "";
+  const src = p.src ? `${V}/out/${p.src}` : "";
   return `<div class="post"><div class="row"><span class="pill p-${p.status}">${esc(p.status)}</span><b>${esc(p.title)}</b></div>
    <div class="mut">${esc(chName(p.slot))} · ${p.kind==="short"?"Short":"Long"} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}</div>
    ${p.error?`<div class="mut" style="color:#fca5a5">${esc(p.error)}</div>`:""}${p.note?`<div class="mut">${esc(p.note)}</div>`:""}${p.thumb_note?`<div class="mut">${esc(p.thumb_note)}</div>`:""}
-   <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
+   <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" target="_blank" rel="noopener" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
    <button class="btn g s" onclick='copyMeta(${JSON.stringify(p.id)})'>📋 Title/Desc</button>
    ${["scheduled","due","failed"].includes(p.status)?`<button class="btn g s" onclick='editPost(${JSON.stringify(p.id)})'>✏️ Badlein</button>`:""}
    ${p.status==="due"?`<button class="btn s" onclick='markDone(${JSON.stringify(p.id)})'>✅ Ho gaya</button>`:""}
@@ -150,7 +152,7 @@ function videos(){
    <div class="row"><span class="mut">Plan karein:</span>${chSelect("videos")}</div>
    ${vs.map(v=>{ const planned = S.posts.some(p=>(p.src||"").startsWith(v.id+"/") && p.slot===SLOT);
      return `<div class="vid"><img src="${B}/out/${esc(v.id)}/thumbnail.jpg" alt=""><div style="flex:1"><b>${esc(v.title)}</b><div class="mut">${esc(v.made_at||"")}</div>
-     <div class="row" style="margin-top:6px">${v.files&&v.files.video?`<a class="btn g s" href="${B}/out/${esc(v.id)}/video.mp4" download>⬇ Long</a>`:""}${v.files&&v.files.short?`<a class="btn g s" href="${B}/out/${esc(v.id)}/short.mp4" download>⬇ Short</a>`:""}
+     <div class="row" style="margin-top:6px">${v.files&&v.files.video?`<a class="btn g s" href="${V}/out/${esc(v.id)}/video.mp4" target="_blank" rel="noopener" download>⬇ Long</a>`:""}${v.files&&v.files.short?`<a class="btn g s" href="${V}/out/${esc(v.id)}/short.mp4" target="_blank" rel="noopener" download>⬇ Short</a>`:""}
      ${planned?'<span class="pill">Plan ho chuka</span>':`<button class="btn s" onclick='autoplan(${JSON.stringify(v.id)})'>⚡ Best time par plan</button>`}</div></div></div>`; }).join("") || '<p class="mut">Abhi koi video nahi.</p>'}</div>`);
 }
 async function autoplan(vid){ try { const r = await api("/api/pulse/autoplan",{slot:SLOT,vid}); toast(`${r.made.length} post plan hue`); boot(); } catch(e){ toast(e.message); } }
