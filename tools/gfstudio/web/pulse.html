@@ -101,7 +101,7 @@ function home(){
 function postRow(p){
   const src = p.src ? `${V}/out/${p.src}` : "";
   return `<div class="post"><div class="row"><span class="pill p-${p.status}">${esc(p.status)}</span><b>${esc(p.title)}</b></div>
-   <div class="mut">${esc(chName(p.slot))} · ${p.kind==="short"?"Short":"Long"} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}</div>
+   <div class="mut">${esc(chName(p.slot))} · ${({short:"Short",long:"Long",bgm:"🎵 BGM",bgm_short:"🎵 BGM Short"})[p.kind]||p.kind} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}</div>
    ${p.error?`<div class="mut" style="color:#fca5a5">${esc(p.error)}</div>`:""}${p.note?`<div class="mut">${esc(p.note)}</div>`:""}${p.thumb_note?`<div class="mut">${esc(p.thumb_note)}</div>`:""}
    <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" target="_blank" rel="noopener" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
    <button class="btn g s" onclick='copyMeta(${JSON.stringify(p.id)})'>📋 Title/Desc</button>
@@ -122,7 +122,7 @@ function editPost(id){
   modal(`<h2>${id?"Post badlein":"Naya post"}</h2>
    <label>Channel</label><select id="e_slot">${S.channels.map(c=>`<option value="${c.slot}" ${c.slot===p.slot?'selected':''}>${esc(c.name)}</option>`).join("")}</select>
    <label>Video</label><select id="e_src">${opts.map(([v,t])=>`<option value="${esc(v)}" ${v===p.src?'selected':''}>${esc(t)}</option>`).join("")}</select>
-   <label>Type</label><select id="e_kind"><option value="long" ${p.kind==="long"?"selected":""}>Long video</option><option value="short" ${p.kind==="short"?"selected":""}>Short</option></select>
+   <label>Type</label><select id="e_kind"><option value="long" ${p.kind==="long"?"selected":""}>Long video</option><option value="short" ${p.kind==="short"?"selected":""}>Short</option><option value="bgm" ${p.kind==="bgm"?"selected":""}>BGM music video</option><option value="bgm_short" ${p.kind==="bgm_short"?"selected":""}>BGM Short</option></select>
    <label>Title (${(p.title||"").length}/100)</label><input id="e_title" maxlength="100" value="${esc(p.title)}">
    <label>Description</label><textarea id="e_desc">${esc(p.desc)}</textarea>
    <label>Tags (comma se alag)</label><input id="e_tags" value="${esc((p.tags||[]).join(", "))}">

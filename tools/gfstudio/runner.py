@@ -16,6 +16,8 @@ APP = os.environ.get("GF_APP", "/app"); TOP = os.environ.get("GF_TOPICS", APP + 
 DATA = os.environ.get("GF_DATA", "/data"); OUT = DATA + "/out"; WORK = DATA + "/work"
 PORT = int(os.environ.get("PORT", "8090")); PIN = os.environ.get("STUDIO_PIN", "").strip()
 AUTO_HOUR = int(os.environ.get("AUTO_HOUR", "21")); NICE = os.environ.get("NICE", "10")
+BGM = dict(x.split(":") for x in os.environ.get("BGM_PRESETS", "gf:focus,gc:comedy,jb:bhakti,jc:comedy").split(",") if ":" in x)
+BGM_MIN = os.environ.get("BGM_MINUTES", "30"); KEEP_DAYS = int(os.environ.get("KEEP_DAYS", "21"))
 os.environ.update(GF_OUT=WORK + "/render", GF_WORK=WORK, GF_MODELS=DATA + "/models")
 for d in (OUT, WORK + "/render"): os.makedirs(d, exist_ok=True)
 sys.path.insert(0, APP); sys.path.insert(0, TOP)
@@ -84,8 +86,22 @@ def make(meta):
     for d in glob.glob(f"{WORK}/{m.OUTNAME}*") + (glob.glob(f"{WORK}/{r.OUTNAME}*") if reel else []):
         shutil.rmtree(d, ignore_errors=True)
     log("DONE", tid)
-    try: pulse.on_video_made(tid)
+    try: pulse.on_video_made(tid, only=os.environ.get("TOPIC_SLOT", "gf"))
     except Exception as e: log("pulse autoplan", e)
+
+
+def make_bgm(job):
+    _, slot, day = job.split(":")
+    out = f"{OUT}/bgm-{slot}-{day}"; seed = abs(hash((slot, day))) % (1 << 30)
+    run([sys.executable, "bgm.py", BGM[slot], out, str(seed), BGM_MIN], "bgm " + slot)
+    try: pulse.autoplan(slot, os.path.basename(out))
+    except Exception as e: log("bgm plan", e)
+
+
+def cleanup():
+    cut = time.time() - KEEP_DAYS * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
+    for d in glob.glob(OUT + "/bgm-*"):
+        if os.path.getmtime(d) < cut and os.path.basename(d) not in keep: shutil.rmtree(d, ignore_errors=True)
 
 
 def worker():
@@ -97,14 +113,19 @@ def worker():
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     nxt = next((t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]), None)
                     if nxt: STATE["queue"].append(nxt); log("AUTO queued", nxt)
+                    for slot in BGM:
+                        if any(c["slot"] == slot for c in pulse.slots()): STATE["queue"].append(f"bgm:{slot}:{today}")
+                    try: cleanup()
+                    except Exception as e: log("cleanup", e)
                     STATE["last_auto"] = today; save_state(STATE)
                 job = STATE["queue"][0] if STATE["queue"] else None
                 if job: STATE["running"] = job
             if not job:
                 time.sleep(30); continue
-            meta = next((t for t in topics() if t["id"] == job), None)
+            meta = None if job.startswith("bgm:") else next((t for t in topics() if t["id"] == job), None)
             try:
-                if meta: make(meta)
+                if job.startswith("bgm:"): make_bgm(job)
+                elif meta: make(meta)
                 STATE["errors"].pop(job, None)
             except Exception as e:
                 log("ERROR", job, e); STATE["errors"][job] = str(e)[-400:]

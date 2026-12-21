@@ -136,9 +136,11 @@ def best_hours(slot, kind="long"):
                 age = max(1, (now() - d).days)
                 score.setdefault(d.hour, []).append(v["views"] / math.sqrt(age))
             ranked = sorted(score, key=lambda h: -sum(score[h]) / len(score[h]))
+            if kind in ("bgm", "bgm_short"):  # music has its own listening times; keep them apart from the talk videos
+                return ([6, 7, 22] if kind == "bgm" else [15, 16, 14]), "music ke liye subah/raat"
             return ranked[:3], "aapke channel ke data se"
     except Exception: pass
-    return ([12, 19, 21] if kind == "short" else [19, 18, 20]), "India audience ka aam samay (data aane par badlega)"
+    return ({"short": [12, 19, 21], "bgm": [6, 7, 22], "bgm_short": [15, 16, 14]}.get(kind, [19, 18, 20])), "India audience ka aam samay (data aane par badlega)"
 
 
 def next_slot_time(slot, kind, after=None):
@@ -161,7 +163,7 @@ def add_post(p):
             for i, x in enumerate(ps):
                 if x["id"] == p["id"]:
                     if x["status"] in ("uploading", "uploaded"): raise RuntimeError("upload ho chuka post badla nahi ja sakta")
-                    x.update({k: v for k, v in p.items() if k in ("slot", "kind", "src", "title", "desc", "tags", "publish_at", "privacy", "status", "thumb")})
+                    x.update({k: v for k, v in p.items() if k in ("slot", "kind", "src", "title", "desc", "tags", "publish_at", "privacy", "status", "thumb", "ai")})
                     _save("posts.json", ps); return x
         p = {"id": uuid.uuid4().hex[:10], "slot": "gf", "kind": "long", "privacy": "public", "status": "scheduled", "tags": [],
              "created": now().isoformat(timespec="minutes"), **p}
@@ -181,6 +183,14 @@ def autoplan(slot, vid):
     if any(p.get("src", "").startswith(vid + "/") and p["slot"] == slot for p in posts()): raise RuntimeError("is video ka plan pehle se hai")
     tags = m.get("tags") or []
     if isinstance(tags, str): tags = [x.strip() for x in tags.split(",") if x.strip()]
+    if m.get("kind") == "bgm":
+        if os.path.exists(f"{OUT}/{vid}/video.mp4"):
+            made.append(add_post({"slot": slot, "kind": "bgm", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
+                                  "title": m.get("title", vid), "desc": m.get("desc", ""), "tags": tags, "ai": False}))
+        if os.path.exists(f"{OUT}/{vid}/short.mp4"):
+            made.append(add_post({"slot": slot, "kind": "bgm_short", "src": f"{vid}/short.mp4", "title": m.get("short_title", vid),
+                                  "desc": m.get("short_desc", ""), "tags": tags, "ai": False}))
+        return made
     if os.path.exists(f"{OUT}/{vid}/video.mp4"):
         made.append(add_post({"slot": slot, "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                               "title": m.get("title", vid), "desc": m.get("desc", ""), "tags": tags}))
@@ -193,9 +203,9 @@ def autoplan(slot, vid):
     return made
 
 
-def on_video_made(vid):
+def on_video_made(vid, only=None):
     for c in slots():
-        if c.get("autoplan"):
+        if c.get("autoplan") and (only is None or c["slot"] == only):
             try: autoplan(c["slot"], vid); log("autoplanned", vid, "->", c["slot"])
             except Exception as e: log("autoplan skip", vid, e)
 
@@ -206,10 +216,10 @@ def upload(p):
     if not os.path.exists(path): raise RuntimeError("video file nahi mili: " + p["src"])
     c = next((x for x in slots() if x["slot"] == p["slot"]), {})
     title = p["title"][:100]
-    if p["kind"] == "short" and "#shorts" not in (title + p.get("desc", "")).lower(): title = (title[:91] + " #Shorts")
+    if p["kind"] in ("short", "bgm_short") and "#shorts" not in (title + p.get("desc", "")).lower(): title = (title[:91] + " #Shorts")
     meta = {"snippet": {"title": title, "description": p.get("desc", "")[:4900], "tags": p.get("tags", [])[:30],
                         "categoryId": c.get("category", "22"), "defaultLanguage": "hi", "defaultAudioLanguage": "hi"},
-            "status": {"privacyStatus": p.get("privacy", "public"), "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}}
+            "status": {"privacyStatus": p.get("privacy", "public"), "selfDeclaredMadeForKids": False, "containsSyntheticMedia": bool(p.get("ai", True))}}
     size = os.path.getsize(path); tok = access(p["slot"])
     con = http.client.HTTPSConnection("www.googleapis.com", timeout=120)
     con.request("POST", "/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=true", json.dumps(meta),
@@ -238,7 +248,7 @@ def upload(p):
             else: raise RuntimeError(f"upload fail {r.status}: {body[:400]!r}")
     if not res: raise RuntimeError("upload adhoora raha")
     vid = res["id"]
-    if p["kind"] != "short" and p.get("thumb") and os.path.exists(f"{OUT}/{p['thumb']}"):
+    if p["kind"] not in ("short", "bgm_short") and p.get("thumb") and os.path.exists(f"{OUT}/{p['thumb']}"):
         try:
             con = http.client.HTTPSConnection("www.googleapis.com", timeout=120)
             con.request("POST", f"/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media", open(f"{OUT}/{p['thumb']}", "rb").read(),
