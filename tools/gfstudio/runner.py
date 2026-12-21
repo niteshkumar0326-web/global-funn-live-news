@@ -9,7 +9,7 @@
 """
 import os, sys, json, time, glob, shutil, threading, subprocess, importlib, datetime, traceback
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-import zlib, urllib.parse, hmac, html, http.client, http.cookies
+import re, zlib, urllib.parse, hmac, html, http.client, http.cookies
 RESEARCH = os.environ.get("RESEARCH_HOST", "research:8080")
 import pulse
 
@@ -262,6 +262,11 @@ class H(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         tid = str(body.get("id", ""))
+        job = str(body.get("job", ""))
+        if re.fullmatch(r"(show|bgm):[A-Za-z0-9]+:\d{4}-\d\d-\d\d:\d:[a-z]+", job):  # manual extra show/BGM
+            with LOCK:
+                if job not in STATE["queue"]: STATE["queue"].append(job); save_state(STATE)
+            return self.j(200, {"ok": True, "queue": STATE["queue"]})
         if not any(t["id"] == tid for t in topics()): return self.j(400, {"error": "topic nahi mila"})
         with LOCK:
             if tid not in STATE["queue"]:
