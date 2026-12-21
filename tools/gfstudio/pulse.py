@@ -262,15 +262,20 @@ def upload(p):
     return vid
 
 
+QUOTA = {"until": datetime.datetime(2000, 1, 1, tzinfo=IST)}
+
+
 def publisher():
     while True:
         try:
             due = None
             with LOCK:
                 ps = posts(); t = now()
-                for p in ps:
+                for p in sorted(ps, key=lambda x: x.get("publish_at", "")):
                     if p["status"] == "scheduled" and datetime.datetime.fromisoformat(p["publish_at"]).replace(tzinfo=IST) <= t:
-                        if settings().get("mode") == "api" and token(p["slot"]): p["status"] = "uploading"; due = dict(p)
+                        if settings().get("mode") == "api" and token(p["slot"]):
+                            if t < QUOTA["until"]: continue  # daily YouTube quota used up: wait for reset, keep order
+                            p["status"] = "uploading"; due = dict(p)
                         else: p["status"] = "due"; p["note"] = "Samay ho gaya — download karke YouTube Studio se upload kijiye"
                         break
                 _save("posts.json", ps)
@@ -281,7 +286,14 @@ def publisher():
                                               "note": "" if settings().get("audited") else "Audit se pehle API upload private-lock ho sakta hai"}
                     log("uploaded", due["id"], vid)
                 except Exception as e:
-                    upd = {"status": "failed", "error": str(e)[:400]}; log("upload fail", due["id"], e)
+                    msg = str(e)
+                    if "quotaExceeded" in msg or "uploadLimitExceeded" in msg or "rateLimitExceeded" in msg:
+                        r = now().replace(hour=13, minute=40, second=0, microsecond=0)  # quota resets at midnight Pacific
+                        QUOTA["until"] = r if r > now() else r + datetime.timedelta(days=1)
+                        upd = {"status": "scheduled", "note": "Aaj ki YouTube upload limit poori — limit reset hone par apne aap upload hoga"}
+                        log("quota hit, hold till", QUOTA["until"])
+                    else:
+                        upd = {"status": "failed", "error": msg[:400]}; log("upload fail", due["id"], e)
                 with LOCK:
                     ps = posts()
                     for p in ps:

@@ -9,7 +9,7 @@
 """
 import os, sys, json, time, glob, shutil, threading, subprocess, importlib, datetime, traceback
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-import urllib.parse, hmac, html, http.client, http.cookies
+import zlib, urllib.parse, hmac, html, http.client, http.cookies
 RESEARCH = os.environ.get("RESEARCH_HOST", "research:8080")
 import pulse
 
@@ -100,9 +100,20 @@ def make_bgm(job):
     except Exception as e: log("bgm plan", e)
 
 
+def make_show(job):
+    _, slot, day, k, kind = job.split(":")
+    c = next((x for x in pulse.slots() if x["slot"] == slot), None)
+    if not c: raise RuntimeError("channel nahi mila " + slot)
+    out = f"{OUT}/show-{slot}-{day}-{k}"; dn = (datetime.date.fromisoformat(day) - datetime.date(2026, 12, 1)).days * 2 + int(k)
+    seed = zlib.crc32(f"{slot}{day}{k}".encode()) % (1 << 30)
+    run([sys.executable, "show.py", kind, out, str(seed), str(dn), c["name"]], "show " + slot)
+    try: pulse.autoplan(slot, os.path.basename(out))
+    except Exception as e: log("show plan", e)
+
+
 def cleanup():
     cut = time.time() - KEEP_DAYS * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
-    for d in glob.glob(OUT + "/bgm-*"):
+    for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*"):
         if os.path.getmtime(d) < cut and os.path.basename(d) not in keep: shutil.rmtree(d, ignore_errors=True)
 
 
@@ -116,8 +127,15 @@ def worker():
                     per = int(os.environ.get("PER_DAY", "2"))
                     todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
+                    cap = int(os.environ.get("BACKLOG", "6")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
                         nm = (c.get("niche", "") + " " + c["name"]).lower()
+                        if not pulse.token(c["slot"]): continue
+                        pend = [p for p in pulse.posts() if p["slot"] == c["slot"] and p["status"] in ("scheduled", "due")]
+                        show = "bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else ""
+                        if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
+                            for k in range(spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
+                        if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         if pre:
                             for k in range(per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
@@ -128,9 +146,10 @@ def worker():
                 if job: STATE["running"] = job
             if not job:
                 time.sleep(30); continue
-            meta = None if job.startswith("bgm:") else next((t for t in topics() if t["id"] == job), None)
+            meta = None if job.startswith(("bgm:", "show:")) else next((t for t in topics() if t["id"] == job), None)
             try:
                 if job.startswith("bgm:"): make_bgm(job)
+                elif job.startswith("show:"): make_show(job)
                 elif meta: make(meta)
                 STATE["errors"].pop(job, None)
             except Exception as e:
