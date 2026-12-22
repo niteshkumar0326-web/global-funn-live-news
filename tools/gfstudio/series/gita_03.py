@@ -1,0 +1,25 @@
+SERIES = "गीता ज्ञान • जीवन की सीख"; CHANNEL = "Julie Bhakti Sagar"; SEED = 23
+TITLE = "गीता अध्याय 3 की सीख (कर्म योग) | काम से भागो मत, मन से करो | Bhagavad Gita Chapter 3"
+DESC = ("श्रीमद् भगवद् गीता अध्याय 3 — कर्म योग। अर्जुन का प्रश्न, कर्म क्यों ज़रूरी है, यज्ञ भाव से काम, बड़े लोगों का उदाहरण, स्वधर्म, "
+        "और काम-क्रोध रूपी शत्रु — आसान भाषा में, रोज़ की ज़िंदगी के उदाहरणों के साथ।\nचित्र AI से बनाए गए हैं।\n#BhagavadGita #GitaGyan #KarmaYoga #Krishna")
+TAGS = ["bhagavad gita", "gita adhyay 3", "karma yog", "gita chapter 3", "gita gyan", "krishna updesh", "life lessons gita", "geeta saar", "swadharma"]
+SHORT_HEAD = "गीता अध्याय 3"; SHORT_TITLE = "काम से भागना क्यों गलत है? 🙏 गीता अध्याय 3 #Shorts"
+THUMB = {"text": "कर्म ही पूजा!", "sub": "गीता अध्याय 3 की सीख", "set": "dawn", "symbol": "chariot"}
+ART_STYLE = 'Indian devotional epic oil painting inspired by Raja Ravi Varma, warm golden light, cinematic wide composition, rich colors, highly detailed, no text, no watermark'
+SCENES = [
+ dict(art='Arjuna on a chariot looking confused, Krishna pointing at the rising sun on the battlefield, dramatic light', set="dawn", symbol="chariot", zoom=(1.2, 1.45), say="क्या आप भी सोचते हैं, कि सब छोड़कर भाग जाऊँ? अर्जुन ने भी यही सोचा था। कृष्ण का जवाब, सुनिए!", sfx=[("ding", 0)]),
+ dict(kind="title", set="battlefield", title="गीता अध्याय 3", sub="कर्म योग • काम से भागो मत", dur=4.2, sfx=[("sting", 0)]),
+ dict(art='Krishna and Arjuna seated on a golden chariot between two armies, flags fluttering', set="battlefield", say="जय श्री कृष्ण! पिछले अध्याय में, कृष्ण ने कहा था, कर्म पर ध्यान दो, फल पर नहीं। और स्थिर बुद्धि की बात की थी।", symbol="chariot"),
+ dict(art='Warrior Arjuna with folded hands asking a question to Krishna, worried face, soft evening light', set="dusk", say="तीसरे अध्याय में, अर्जुन उलझन में पूछते हैं: केशव, अगर ज्ञान, कर्म से बड़ा है, तो आप मुझे, इस भयंकर युद्ध में क्यों लगा रहे हैं?", figures=[("prince", 520, 640, 1.1, 1)], zoom=(1.05, 1.2)),
+ dict(art='Krishna radiant and smiling, glowing aura, giving divine teaching on a chariot', kind="quote", set="dawn", shloka="नियतं कुरु कर्म त्वं कर्म ज्यायो ह्यकर्मणः", say="कृष्ण कहते हैं, अपना तय कर्म करो। कर्म न करने से, कर्म करना कहीं बेहतर है। बिना कर्म के तो, शरीर भी नहीं चलता।", sfx=[("ding", .3)]),
+ dict(art='Indian farmer ploughing a green field at sunrise with oxen, hopeful, golden light', set="hills", say="सोचिए, किसान खेत छोड़ दे, तो अनाज कहाँ से आएगा? माँ घर का काम छोड़ दे, तो घर कैसे चलेगा? हर एक का काम, पूरी दुनिया को चलाता है।"),
+ dict(art='Sacred fire yagna in a peaceful hermitage, offerings into the flames, sages chanting', set="ashram", say="कृष्ण कहते हैं, काम को यज्ञ की तरह करो। यानी सिर्फ़ अपने लिए नहीं, सबके भले के लिए, बिना लालच के। ऐसा काम, बंधन नहीं बनता।", symbol="diya"),
+ dict(art='A respected elder teacher walking ahead while village children follow and copy him, warm afternoon', kind="quote", set="town", shloka="यद्यदाचरति श्रेष्ठस्तत्तदेवेतरो जनः", say="बड़े लोग जैसा करते हैं, बाकी लोग वैसा ही करते हैं। इसलिए माता-पिता, टीचर, और बड़े भाई-बहन, अपने काम से ही, सबसे बड़ा सबक देते हैं।"),
+ dict(art='Lord Krishna gently holding a flute, standing in a calm forest glade at dawn, divine light', set="forest", say="कृष्ण ख़ुद कहते हैं, तीनों लोकों में, मेरे लिए कुछ भी पाना बाकी नहीं। फिर भी मैं कर्म करता हूँ, ताकि लोग सही रास्ते पर चलें। आगे देखिए, वो दुश्मन, जो हमारे अंदर ही छिपा है।", symbol="om", sfx=[("sting", 9.0)]),
+ dict(art='Two paths in a forest at dawn, one a simple familiar path lit by a lamp, symbolic', kind="quote", set="river", shloka="श्रेयान्स्वधर्मो विगुणः परधर्मात्स्वनुष्ठितात्", say="अपना धर्म, यानी अपना कर्तव्य, कमियों के साथ भी अच्छा है। दूसरे की नकल करके, उसका काम अच्छे से करने से भी बेहतर। अपनी राह पहचानो।"),
+ dict(art='Dark smoke covering a bright fire, and dust covering a mirror, symbolic, dramatic contrast', set="night", say="अर्जुन पूछते हैं, इंसान न चाहते हुए भी, गलत काम क्यों कर बैठता है? कृष्ण कहते हैं, ये काम है, ये क्रोध है। ये ही इंसान के सबसे बड़े दुश्मन हैं।", zoom=(1.0, 1.25), sfx=[("thud", 4.5)]),
+ dict(art='A person meditating calmly by a river at sunrise, mind at peace, lotus blooming nearby', set="river", say="जैसे धुआँ आग को ढक लेता है, वैसे ही इच्छा और गुस्सा, समझ को ढक लेते हैं। उपाय है, मन को बुद्धि से काबू में रखना। गुस्सा आए, तो दस गिनो, फिर बोलो।", symbol="lotus"),
+ dict(kind="card", title="गीता अध्याय 3 की 4 सीख", items=[("star", "काम से भागो मत — कर्म न करने से कर्म करना बेहतर"), ("star", "काम को यज्ञ समझो — सबके भले के लिए, बिना लालच"), ("star", "अपने काम से उदाहरण बनो, लोग वही सीखते हैं"), ("star", "काम और क्रोध को पहचानो, मन को बुद्धि से संभालो")],
+      say="तो याद रखिए चार बातें: काम से भागो मत। काम को यज्ञ समझो। अपने काम से उदाहरण बनो। और काम-क्रोध को, बुद्धि से संभालो।"),
+ dict(kind="outro", set="temple", symbol="om", say="अगले अध्याय में, ज्ञान योग की बात करेंगे, जहाँ कृष्ण बताते हैं, कि वे बार-बार धरती पर क्यों आते हैं। जय श्री कृष्ण! वीडियो अच्छा लगे तो लाइक और सब्सक्राइब ज़रूर करें।", sfx=[("ding", 0)]),
+]
