@@ -65,6 +65,13 @@ def run(cmd, tag):
     return p.stdout
 
 
+def cine(out):
+    """cinematic finishing pass (camera moves, cut punches, film look, SFX) on a finished output folder"""
+    if os.environ.get("CINE", "1") != "1": return
+    try: run([sys.executable, "cine.py", out], "cine " + os.path.basename(out))
+    except Exception as e: log("cine skipped", e)
+
+
 def make(meta):
     tid, mod = meta["id"], meta["module"]; reel = meta.get("reel")
     m = importlib.import_module(mod)
@@ -84,6 +91,7 @@ def make(meta):
     info.update(files={k: f"{k}.mp4" for k in files} | {"thumb": "thumbnail.jpg"}, made_at=now().isoformat(timespec="minutes"),
                 note="AI voice: YouTube par 'Altered or synthetic content' = Yes chunein.")
     json.dump(info, open(dst + "/meta.json", "w"), ensure_ascii=False, indent=1)
+    cine(dst)
     for d in glob.glob(f"{WORK}/{m.OUTNAME}*") + (glob.glob(f"{WORK}/{r.OUTNAME}*") if reel else []):
         shutil.rmtree(d, ignore_errors=True)
     log("DONE", tid)
@@ -96,6 +104,7 @@ def make_bgm(job):
     pre = parts[4] if len(parts) > 4 else BGM.get(slot, "bhakti")
     out = f"{OUT}/bgm-{slot}-{day}-{k}"; seed = abs(hash((slot, day, k))) % (1 << 30)
     run([sys.executable, "bgm.py", pre, out, str(seed), BGM_MIN], "bgm " + slot)
+    cine(out)
     try: pulse.autoplan(slot, os.path.basename(out))
     except Exception as e: log("bgm plan", e)
 
@@ -142,6 +151,7 @@ def make_show(job):
         else:
             out = f"{OUT}/show-{slot}-{day}-{k}"
             run([sys.executable, "katha.py", ep, out, c["name"]], "katha " + slot)
+            cine(out)
             STATE["katha_used"][os.path.basename(out)] = os.path.basename(ep); save_state(STATE)
             try: pulse.autoplan(slot, os.path.basename(out))
             except Exception as e: log("katha plan", e)
@@ -151,6 +161,7 @@ def make_show(job):
         if not ep: log("toon: naya episode nahi bacha — episodes/ mein kahani jodiye"); return
         out = f"{OUT}/show-{slot}-{day}-{k}"
         run([sys.executable, "toon.py", ep, out, c["name"]], "toon " + slot)
+        cine(out)
         STATE["toon_used"][os.path.basename(out)] = os.path.basename(ep); save_state(STATE)
         try: pulse.autoplan(slot, os.path.basename(out))
         except Exception as e: log("toon plan", e)
@@ -158,6 +169,7 @@ def make_show(job):
     out = f"{OUT}/show-{slot}-{day}-{k}"; dn = (datetime.date.fromisoformat(day) - datetime.date(2026, 12, 1)).days * 2 + int(k)
     seed = zlib.crc32(f"{slot}{day}{k}".encode()) % (1 << 30)
     run([sys.executable, "show.py", kind, out, str(seed), str(dn), c["name"]], "show " + slot)
+    cine(out)
     try: pulse.autoplan(slot, os.path.basename(out))
     except Exception as e: log("show plan", e)
 
