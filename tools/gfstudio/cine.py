@@ -16,9 +16,9 @@ import numpy as np, soundfile as sf
 SR = 48000
 PROFILES = {
     #            drift px, push, punch, flash, whoosh, boom, riser, grain, sat
-    "energetic": dict(drift=10, push=0.025, punch=0.07, flash=0.10, whoosh=0.55, boom=0.6, riser=0.35, grain=7, sat=1.12, gap=1.6, tint=(2, -2)),
-    "story":     dict(drift=7, push=0.03, punch=0.035, flash=0.05, whoosh=0.30, boom=0.35, riser=0.2, grain=6, sat=1.08, gap=3.0, tint=(-2, 3)),
-    "calm":      dict(drift=5, push=0.025, punch=0.0, flash=0.0, whoosh=0.0, boom=0.0, riser=0.0, grain=5, sat=1.05, gap=99, tint=(-1, 2)),
+    "energetic": dict(drift=10, push=0.025, punch=0.07, flash=0.10, whoosh=0.55, boom=0.6, riser=0.35, grain=5, sat=1.12, gap=1.6, tint=(2, -2)),
+    "story":     dict(drift=7, push=0.03, punch=0.035, flash=0.05, whoosh=0.30, boom=0.35, riser=0.2, grain=4, sat=1.08, gap=3.0, tint=(-2, 3)),
+    "calm":      dict(drift=5, push=0.025, punch=0.0, flash=0.0, whoosh=0.0, boom=0.0, riser=0.0, grain=3, sat=1.05, gap=99, tint=(-1, 2)),
 }
 
 
@@ -136,7 +136,7 @@ def finish(src, dst=None, profile="energetic"):
         for dyn in (True, False):
             cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-i", sfxp, "-filter_complex",
                    f"[0:v]{vfilter(W, H, cut_t, P, dyn)}[vo];{af}", "-map", "[vo]", "-map", "[a]",
-                   "-c:v", "libx264", "-preset", os.environ.get("CINE_PRESET", "veryfast"), "-crf", "20",
+                   "-c:v", "libx264", "-preset", os.environ.get("CINE_PRESET", "veryfast"), "-crf", os.environ.get("CINE_CRF", "23"),
                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out]
             p = sh(["nice", "-n", "10"] + cmd)
             if p.returncode == 0 and os.path.getsize(out) > 10000: ok = True; break
