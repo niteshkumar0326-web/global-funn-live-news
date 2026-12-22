@@ -152,11 +152,14 @@ def next_slot_time(slot, kind, after=None):
     nm = (ch.get("name", "") + " " + ch.get("niche", "")).lower()
     if "julie" in nm and "bhakti" in nm and kind in ("long", "short", "bgm", "bgm_short"): per_day = max(per_day, int(os.environ.get("KATHA_PER_DAY", "3")))
     mine = [p["publish_at"] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"]
+    # total uploads per channel per day (all kinds), so YouTube's per-channel upload limit is not hit
+    cap_all = int(os.environ.get("DAILY_UPLOAD_CAP", "6"))
+    every = [p["publish_at"] for p in posts() if p["slot"] == slot and p["status"] != "failed" and p.get("publish_at")]
     hrs = list(dict.fromkeys(hrs + [h for h in (13, 17, 20, 9, 11, 15, 22) if h not in hrs]))
     for day in range(0, 60):
         d0 = after + datetime.timedelta(days=day); ds = d0.strftime("%Y-%m-%d")
         used = [x for x in mine if x[:10] == ds]
-        if len(used) >= per_day: continue
+        if len(used) >= per_day or sum(1 for x in every if x[:10] == ds) >= cap_all: continue
         for h in hrs:
             t = d0.replace(hour=h, minute=0, second=0, microsecond=0)
             if t > after + datetime.timedelta(minutes=20) and not any(x[:13] == t.isoformat()[:13] for x in used): return t
