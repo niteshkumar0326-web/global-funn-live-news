@@ -16,9 +16,10 @@ import numpy as np, soundfile as sf
 SR = 48000
 PROFILES = {
     #            drift px, push, punch, flash, whoosh, boom, riser, grain, sat
-    "energetic": dict(drift=10, push=0.025, punch=0.07, flash=0.10, whoosh=0.55, boom=0.6, riser=0.35, grain=5, sat=1.12, gap=1.6, tint=(2, -2)),
-    "story":     dict(drift=7, push=0.03, punch=0.035, flash=0.05, whoosh=0.30, boom=0.35, riser=0.2, grain=4, sat=1.08, gap=3.0, tint=(-2, 3)),
-    "calm":      dict(drift=5, push=0.025, punch=0.0, flash=0.0, whoosh=0.0, boom=0.0, riser=0.0, grain=3, sat=1.05, gap=99, tint=(-1, 2)),
+    # glitch = RGB-split on cuts, leak = light-leak sweep after cuts, bars = cinema letterbox (16:9 only)
+    "energetic": dict(drift=10, push=0.025, punch=0.07, flash=0.10, whoosh=0.55, boom=0.6, riser=0.35, grain=5, sat=1.12, gap=1.6, tint=(2, -2), glitch=9, leak=0.5, bars=0),
+    "story":     dict(drift=7, push=0.03, punch=0.035, flash=0.05, whoosh=0.30, boom=0.35, riser=0.2, grain=4, sat=1.08, gap=3.0, tint=(-2, 3), glitch=0, leak=0.45, bars=0.055),
+    "calm":      dict(drift=5, push=0.025, punch=0.0, flash=0.0, whoosh=0.0, boom=0.0, riser=0.0, grain=3, sat=1.05, gap=99, tint=(-1, 2), glitch=0, leak=0.0, bars=0),
 }
 
 
@@ -116,7 +117,32 @@ def vfilter(W, H, cut_t, P, dynamic=True):
     look = (f"eq=brightness='{flash}':contrast=1.07:saturation={P['sat']}:gamma=0.98:eval=frame,"
             f"lutyuv=u='clip(val+{du},16,240)':v='clip(val+{dv},16,240)',"
             f"vignette=angle=PI/4.6,noise=alls={P['grain']}:allf=t+u,format=yuv420p")
-    return cam + "," + look
+    fx = ""
+    if P.get("glitch") and cut_t:
+        g = "+".join(f"between(t,{c},{c + 0.12:.3f})" for c in cut_t)
+        fx += f",rgbashift=rh={P['glitch']}:bh=-{P['glitch']}:gv=2:enable='{g}'"
+    if P.get("bars") and W > H:
+        b = int(H * P["bars"]) // 2 * 2
+        fx += f",drawbox=x=0:y=0:w=iw:h={b}:color=black:t=fill,drawbox=x=0:y=ih-{b}:w=iw:h={b}:color=black:t=fill"
+    return cam + "," + look + fx
+
+
+def leak_clip(path, W, H, secs=1.4, fps=24):
+    """warm light-leak sweep (synthesised): a soft orange-pink glow drifting across the frame"""
+    w, h = 320, max(2, int(320 * H / W) // 2 * 2)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    proc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                             "-vf", f"scale={W}:{H}:flags=bicubic,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", path],
+                            stdin=subprocess.PIPE)
+    n = int(secs * fps)
+    for i in range(n):
+        u = i / max(1, n - 1); cx = -0.2 * w + 1.4 * w * u; cy = h * (0.3 + 0.2 * math.sin(u * 3))
+        d = ((xx - cx) / (0.55 * w)) ** 2 + ((yy - cy) / (0.7 * h)) ** 2
+        a = np.exp(-d * 2.2) * math.sin(math.pi * u)
+        img = np.stack([255 * a, 140 * a, 90 * a], -1).clip(0, 255).astype(np.uint8)
+        proc.stdin.write(img.tobytes())
+    proc.stdin.close(); proc.wait()
+    return proc.returncode == 0
 
 
 def finish(src, dst=None, profile="energetic"):
@@ -133,9 +159,20 @@ def finish(src, dst=None, profile="energetic"):
         else:
             af = "[1:a]atrim=0:%.3f,loudnorm=I=-14:TP=-1.5:LRA=11[a]" % dur
         ok = False
+        leaks = [c for k, c in enumerate(cut_t) if k % 3 == 1][:30] if P.get("leak") else []
+        lk = os.path.join(tmp, "leak.mp4")
+        if leaks and not leak_clip(lk, W, H): leaks = []
         for dyn in (True, False):
-            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-i", sfxp, "-filter_complex",
-                   f"[0:v]{vfilter(W, H, cut_t, P, dyn)}[vo];{af}", "-map", "[vo]", "-map", "[a]",
+            vchain = f"[0:v]{vfilter(W, H, cut_t, P, dyn)}[vo]"
+            ins = ["-i", src, "-i", sfxp]
+            if leaks and dyn:
+                ins += ["-stream_loop", "-1", "-i", lk]
+                en = "+".join(f"between(t,{c},{c + 1.35:.3f})" for c in leaks)
+                vchain = (f"[0:v]{vfilter(W, H, cut_t, P, dyn)}[v0];[2:v]setpts=PTS-STARTPTS[lk];"
+                          f"[v0][lk]blend=c0_mode=screen:c0_opacity={P['leak']}:c1_mode=normal:c1_opacity={P['leak'] * 0.35:.2f}:"
+                          f"c2_mode=normal:c2_opacity={P['leak'] * 0.35:.2f}:shortest=1:enable='{en}'[vo]")
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", *ins, "-filter_complex",
+                   f"{vchain};{af}", "-map", "[vo]", "-map", "[a]",
                    "-c:v", "libx264", "-preset", os.environ.get("CINE_PRESET", "veryfast"), "-crf", os.environ.get("CINE_CRF", "23"),
                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out]
             p = sh(["nice", "-n", "10"] + cmd)
