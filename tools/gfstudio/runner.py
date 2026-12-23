@@ -118,7 +118,7 @@ def sync_content():
     """pull new episode/series scripts written after deploy (content only; code needs a restart)"""
     try:
         subprocess.run(["git", "-C", "/tmp/repo", "pull", "-q", "--depth", "1"], timeout=120, check=True)
-        for d in ("episodes", "series"):
+        for d in ("episodes", "series", "topics"):  # topics too: new gadget videos written daily
             src = f"/tmp/repo/tools/gfstudio/{d}"
             if os.path.isdir(src): shutil.copytree(src, f"{APP}/{d}", dirs_exist_ok=True)
         log("content synced")
@@ -128,21 +128,33 @@ def sync_content():
 SERIES_ORDER = ["ramayan", "mandir", "gita"]
 
 
-def next_series():
+# GLOBAL FUNN Bhakti's own story series (written daily, never shared with Julie's channel)
+KAHANI_ORDER = ["kahani"]
+
+
+def next_series(order=None, turn="katha_turn"):
+    order = order or SERIES_ORDER
     used = set(STATE.setdefault("katha_used", {}).values())
-    k = STATE.get("katha_turn", 0)
-    for i in range(len(SERIES_ORDER)):
-        name = SERIES_ORDER[(k + i) % len(SERIES_ORDER)]
+    k = STATE.get(turn, 0)
+    for i in range(len(order)):
+        name = order[(k + i) % len(order)]
         for f in sorted(glob.glob(f"{APP}/series/{name}_*.py")):
             if os.path.basename(f) not in used:
-                STATE["katha_turn"] = (k + i + 1) % len(SERIES_ORDER); return f
+                STATE[turn] = (k + i + 1) % len(order); return f
     return None
+
+
+TOON_SERIES = ["ep", "pp"]  # ep = Golu-Tinku, pp = Pappu-Pinki (husband-wife comedy); they take turns
 
 
 def next_episode():
     used = set(STATE.setdefault("toon_used", {}).values())
-    for f in sorted(glob.glob(APP + "/episodes/ep*.py")):
-        if os.path.basename(f) not in used: return f
+    k = STATE.get("toon_turn", 0)
+    for i in range(len(TOON_SERIES)):
+        pre = TOON_SERIES[(k + i) % len(TOON_SERIES)]
+        for f in sorted(glob.glob(f"{APP}/episodes/{pre}[0-9]*.py")):
+            if os.path.basename(f) not in used:
+                STATE["toon_turn"] = (k + i + 1) % len(TOON_SERIES); return f
     return None
 
 
@@ -156,6 +168,10 @@ def resolve_show(job):
         ep = next_series()
         if not ep: log("katha: koi naya episode nahi — mantra jaap banega"); spec["kind"] = "bhakti"
         else: spec["ep"] = os.path.basename(ep)
+    elif kind == "kahani":
+        ep = next_series(KAHANI_ORDER, "kahani_turn")
+        if not ep: log("kahani: naya episode nahi"); return None
+        spec["kind"] = "katha"; spec["ep"] = os.path.basename(ep)
     elif kind == "toon":
         ep = next_episode()
         if not ep: log("toon: naya episode nahi bacha — episodes/ mein kahani jodiye"); return None
@@ -245,7 +261,9 @@ def worker():
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = int(os.environ.get("PER_DAY", "2"))
-                    todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {})][:per]
+                    free = [t for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {})]
+                    gad = [t for t in free if t.get("cat") == "gadget"]; rest = [t for t in free if t.get("cat") != "gadget"]
+                    todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # one mobile/gadget video a day, then AI + online safety
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     cap = int(os.environ.get("BACKLOG", "9")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
@@ -255,11 +273,15 @@ def worker():
                         show = "katha" if ("julie" in nm and "bhakti" in nm) else "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
                         if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(","): show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
-                            for k in range(int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else spd): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
+                            n_show = int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else 2 if show == "toon" else spd
+                            for k in range(n_show): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
+                            if show == "bhakti": STATE["queue"].append(f"show:{c['slot']}:{today}:5:kahani")  # a bhakti story, not only mantra + raag
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
+                        # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
+                        n_bgm = (1 if now().timetuple().tm_yday % 3 == 0 else 0) if show == "toon" else 1 if show in ("bhakti", "katha") else per
                         if pre:
-                            for k in range(3 if show == "katha" else per): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
+                            for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
                     except Exception as e: log("cleanup", e)
                     STATE["last_auto"] = today; save_state(STATE)

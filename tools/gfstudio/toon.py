@@ -30,6 +30,13 @@ CAST = {
                   saree="#ffc107", bindi=True, voice="hf_beta", pitch=1.0, speed=1.0),
     "chacha": dict(name="जुगाड़ू चाचा", skin="#d9976a", shirt="#f5f0e1", pants="#f5f0e1", hair="#9a9a9a", fat=1.1, ht=1.08, hairstyle="bald",
                    moustache=True, gamchha="#c62828", voice="hm_omega", pitch=.95, speed=1.0),
+    # Pappu-Pinki: husband-wife comedy (original characters)
+    "pappu": dict(name="पप्पू", skin="#e3a476", shirt="#5c6bc0", pants="#2e2f38", hair="#1a110b", fat=1.05, ht=1.04, hairstyle="spike",
+                  moustache=True, voice="hm_psi", pitch=1.0, speed=1.02),
+    "pinki": dict(name="पिंकी", skin="#f0b48c", shirt="#8e24aa", pants="#8e24aa", hair="#140d0a", fat=.95, ht=.97, hairstyle="bun",
+                  saree="#ff5c8a", bindi=True, voice="hf_alpha", pitch=1.05, speed=1.03),
+    "saasu": dict(name="सासू माँ", skin="#dda07a", shirt="#ffffff", pants="#ffffff", hair="#b8b8b8", fat=1.15, ht=.95, hairstyle="bun",
+                  saree="#2e7d32", bindi=True, glasses=True, voice="hf_beta", pitch=.92, speed=.97),
 }
 
 
