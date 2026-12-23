@@ -236,6 +236,9 @@ def status():
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "topics": ts, "videos": vids}
 
 
+PACK_LOCK, PACK_BUSY = threading.Lock(), set()
+
+
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=DATA, **k)
     def log_message(self, *a): pass
@@ -282,6 +285,35 @@ class H(SimpleHTTPRequestHandler):
         for k, v in r.getheaders():
             if k.lower() in ("content-type", "cache-control", "set-cookie", "location", "content-disposition"): self.send_header(k, v)
         self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def pack(self):
+        """Filmora export pack for one finished video folder: starts a build, or reports its state / download link"""
+        if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
+        vid = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
+        d = f"{OUT}/{vid}"
+        if not re.fullmatch(r"[\w.-]{1,120}", vid) or vid.startswith(".") or not os.path.isdir(d):
+            return self.j(404, {"error": "video nahi mila"})
+        zp, sp = d + "/filmora_pack.zip", d + "/filmora_pack.json"
+        st = {}
+        try: st = json.load(open(sp))
+        except Exception: pass
+        src = [d + "/" + v for v in ("video.mp4", "short.mp4") if os.path.exists(d + "/" + v)]
+        fresh = os.path.exists(zp) and all(os.path.getmtime(zp) >= os.path.getmtime(x) for x in src)
+        if fresh and st.get("status") == "ready":
+            return self.j(200, dict(st, url=f"/out/{vid}/filmora_pack.zip"))
+        with PACK_LOCK:
+            if vid in PACK_BUSY: return self.j(200, {"status": "building"})
+            if st.get("status") == "error":  # report the failure once; the next press tries again
+                try: os.remove(sp)
+                except OSError: pass
+                return self.j(200, st)
+            PACK_BUSY.add(vid)
+        def job():
+            try: run([sys.executable, "filmora_pack.py", d], "filmora pack " + vid)
+            except Exception as e: log("filmora pack", e)
+            finally:
+                with PACK_LOCK: PACK_BUSY.discard(vid)
+        threading.Thread(target=job, daemon=True).start()
+        return self.j(202, {"status": "building"})
     def do_PUT(self):
         if self.path.startswith("/research"): return self.research("PUT")
         self.j(404, {"error": "not found"})
@@ -299,6 +331,7 @@ class H(SimpleHTTPRequestHandler):
             except Exception as e: msg, ok = "❌ " + html.escape(str(e)[:300]), False
             return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
         if p.startswith("/api/pulse/"): return self.pulse("GET")
+        if p == "/api/pack": return self.pack()
         if p in ("/", "/api/status"): return self.j(200, status())
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
