@@ -9,7 +9,7 @@ import cairocffi as cairo
 APP = os.environ.get("GF_APP", os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, APP)
 import toon
 from toon import text_surface, tts, sfx, rrect, fill_ink, ellipse, ease, pop, hexc, INK
-SR = 24000; W, H = 1280, 720; FPS = 24
+SR = 24000; W, H = 1280, 720; FPS = 30
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 GOLD = (1, .78, .25)
 
@@ -224,6 +224,22 @@ def icon(cr, kind, x, y, s=1.0):
 
 
 # ---------------- build ----------------
+def master(wav):
+    """Broadcast-style finish like the reference channel: 48 kHz, gentle glue compression, two-pass loudnorm to YouTube's
+    -14 LUFS with -1 dBTP so nothing clips and the voice sounds full and clear on phones. Falls back to the raw mix."""
+    import json as _j, re as _re
+    outp = wav[:-4] + "_m.wav"; pre = "highpass=f=40,acompressor=threshold=0.18:ratio=2:attack=15:release=200:makeup=1.3,aresample=48000"
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-i", wav, "-af", pre + ",loudnorm=I=-14:TP=-2:LRA=9:print_format=json", "-f", "null", "-"], capture_output=True, text=True, timeout=1800)
+        m = _j.loads(_re.findall(r"\{[^{}]*\}", r.stderr)[-1])
+        af = (pre + f",loudnorm=I=-14:TP=-2:LRA=9:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+              f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,alimiter=limit=0.8:level=false")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-af", af, "-ar", "48000", outp], check=True, timeout=1800)
+        return outp
+    except Exception as e:
+        print("master skip", e); return wav
+
+
 def build(ep, out, stills=False):
     CH_NAME[0] = getattr(ep, "CHANNEL", "")
     os.makedirs(out, exist_ok=True)
@@ -344,10 +360,14 @@ def build(ep, out, stills=False):
             scene_frame(cr, at(tt), tt); surf.flush(); cv2.imwrite(f"{out}/still_{k:02d}.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3])
         return total
 
-    def enc(path, w, h, wav):
-        return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264",
-                                 "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
-    p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav")
+    def enc(path, w, h, wav, up=None):
+        wav = master(wav)
+        vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.45"] if up else []
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav, *vf, "-c:v", "libx264",
+                                 "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
+    global FPS
+    FPS = 30 if total <= 25 * 60 else 24  # smooth 30 fps; very long films stay at 24 so the 5.5 h render limit holds
+    p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav", up=(1920, 1080))  # YouTube gives 1080p its better bitrate
     for f in range(int(total * FPS)):
         tt = f / FPS; scene_frame(cr, at(tt), tt); surf.flush(); p.stdin.write(bytes(surf.get_data()))
     p.stdin.close(); p.wait()

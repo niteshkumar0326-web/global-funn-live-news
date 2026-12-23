@@ -582,7 +582,7 @@ def assemble(plan, shot_files, music):
     open(f"{d}/ml.txt", "w").write("".join(f"file '{p}'\n" for p in mfiles))
     sh(f"ffmpeg -y -f concat -safe 0 -i {d}/ml.txt -c copy {d}/music.wav")
     sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex",
-        "[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]",
+        "[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=false[a]",
         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{W}/movie.mp4"])
     # thumbnail
     mid = list(shot_files.values())[len(shot_files) // 2]
