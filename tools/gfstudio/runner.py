@@ -173,6 +173,10 @@ def resolve_show(job):
         ep = next_series(KAHANI_ORDER, "kahani_turn")
         if not ep: log("kahani: naya episode nahi"); return None
         spec["kind"] = "katha"; spec["ep"] = os.path.basename(ep)
+    elif kind in ("rahasya", "itihas", "tirth"):  # one specific series (manual "make now" jobs)
+        ep = next_series([kind], kind + "_turn")
+        if not ep: log(kind + ": naya episode nahi"); return None
+        spec["kind"] = "katha"; spec["ep"] = os.path.basename(ep)
     elif kind == "filmi":
         ep = next_series(FILMI_ORDER, "filmi_turn")
         if not ep: log("filmi: naya episode nahi"); return None
