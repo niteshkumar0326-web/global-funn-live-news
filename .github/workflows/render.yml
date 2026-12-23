@@ -6,7 +6,7 @@ name: CreatorPulse render worker
 # secret is stored in this public repo. If this workflow stops, the VPS renders the jobs itself.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "4,14,24,34,44,54 * * * *"
   workflow_dispatch:
     inputs:
       selftest:
