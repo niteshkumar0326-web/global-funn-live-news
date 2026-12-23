@@ -171,6 +171,9 @@ def on_assemble_done(w):
 
 
 # ---------------- helpers from other free apps ----------------
+GOOD_MODEL = []
+
+
 class GeminiLLM:
     """Same ask_json() interface as the Kaggle LLM, backed by the free Gemini API (Flash-Lite: most requests per day)."""
     def __init__(self, key):
@@ -185,7 +188,7 @@ class GeminiLLM:
             order = ([want] if want in names else []) + pick("neon") + pick("pro") + pick("helium") + \
                     [n for n in pick("flash") if "lite" not in n] + pick("flash-lite")
             self.models = list(dict.fromkeys(order or names))  # best model the paid plan gives first, cheaper ones as fallback
-            self.model = self.models[0]
+            self.model = GOOD_MODEL[0] if GOOD_MODEL and GOOD_MODEL[0] in self.models else self.models[0]
         except Exception as e: raise RuntimeError(f"Gemini models: {e}")
         self.last = 0
     def ask(self, sys_msg, user, max_new=6000, temp=0.85):
@@ -201,6 +204,7 @@ class GeminiLLM:
                 parts = r["candidates"][0].get("content", {}).get("parts", [])
                 txt = "".join(p.get("text", "") for p in parts if not p.get("thought"))
                 if not txt.strip(): raise RuntimeError("empty answer " + str(r["candidates"][0].get("finishReason")))
+                GOOD_MODEL[:] = [self.model]  # remember the model that answers, so the next call skips ones out of quota
                 return txt
             except Exception as e:
                 es = str(e)
