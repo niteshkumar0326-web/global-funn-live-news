@@ -129,7 +129,7 @@ SERIES_ORDER = ["ramayan", "mandir", "gita"]
 
 
 # GLOBAL FUNN Bhakti's own story series (written daily, never shared with Julie's channel)
-KAHANI_ORDER = ["kahani"]
+KAHANI_ORDER = ["kahani", "tirth"]  # bhakti story + tirth corridor/vikas research explainer, one each a day
 
 
 def next_series(order=None, turn="katha_turn"):
@@ -275,7 +275,8 @@ def worker():
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             n_show = int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else 2 if show == "toon" else spd
                             for k in range(n_show): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
-                            if show == "bhakti": STATE["queue"].append(f"show:{c['slot']}:{today}:5:kahani")  # a bhakti story, not only mantra + raag
+                            if show == "bhakti":  # a bhakti story and a tirth research explainer, not only mantra + raag
+                                for k in (5, 6): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:kahani")
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
