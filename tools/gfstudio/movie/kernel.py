@@ -71,27 +71,61 @@ SYS = ("You are the head writer of GLOBAL FUNN AI Films, an Indian studio making
        "Write Hindi words in Devanagari and English words in Roman letters inside the same sentence, e.g. 'यह plan risky है, पर हमारे पास और कोई option नहीं।' "
        "Your films blend the emotion and family drama of Bollywood, the mass heroism, punch dialogues and big set pieces of South Indian cinema, "
        "and the tight plotting, twists and visual scale of Hollywood. Every film has a completely new story, new characters and a new world. "
-       "Never copy, retell or reference any existing film, book, real person, brand, religion or political party. Keep it family friendly: "
-       "no gore, no sexual content, no hate. Reply with JSON only.")
+       "Use the proven Indian blockbuster blueprint, written fresh every time: a hook in the first minutes, a mass hero introduction, a comedy track "
+       "with a funny sidekick, a love track with a montage, family emotion (mother/father/sibling), a strong villain introduction, fights and chases, "
+       "an interval bang twist, rising stakes, a huge climax fight and a satisfying emotional ending. Every film must contain action, comedy, romance, "
+       "fights and emotion. Learn from what made Indian and Hollywood hits work (structure, twists, character arcs) but never copy, retell or reference "
+       "any existing film, book, real person, brand, religion, caste, community or political party. Follow Indian censor (CBFC U/A, family) norms: "
+       "no gore or blood close-ups, no sexual content, no smoking/alcohol/drug use on screen, no cruelty to animals, respectful portrayal of women, "
+       "no hate or insults to any group, no weapons glorified as cool, violence stylised like a family masala film. Reply with JSON only.")
+
+def trends():
+    """What India is searching this week (Google Trends RSS) - loose theme inspiration only."""
+    try:
+        r = sh("curl -sL --max-time 20 'https://trends.google.com/trending/rss?geo=IN'", check=False).stdout
+        t = re.findall(r"<title>([^<]{3,80})</title>", r)[1:16]
+        return [x for x in t if not re.search(r"\d{2,}", x)][:12]
+    except Exception: return []
 
 def write_plan(llm):
-    n_sc = int(CFG.get("scenes", 44))
+    target = int(CFG.get("target_min", 60)); n_sc = int(CFG.get("scenes", round(target * 0.75)))
     style = CFG.get("style", "South masala action with a Hollywood heist twist and Bollywood family emotion")
-    seed_idea = CFG.get("seed", "")
-    user = f"""Create a brand-new original Hinglish feature film for an Indian audience.
+    seed_idea = CFG.get("seed", ""); tr = trends()
+    head = f"""Create a brand-new original Hinglish feature film for an Indian audience, about {target} minutes long.
 Style mix: {style}.
 {('Starting spark: ' + seed_idea) if seed_idea else ''}
+{('Topics India is talking about this week (loose theme inspiration only - never use real names, events or people): ' + '; '.join(tr)) if tr else ''}"""
+    n1 = max(10, n_sc // 3)
+    user = head + f"""
 Return JSON:
-{{"title_hi": "film title in Hindi (Devanagari)", "title_en": "same title in English", "tagline_hi": "one punchy Hinglish line",
- "logline_hi": "2 sentence story summary in Hinglish",
- "characters": [{{"name": "short Indian name", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|mentor|friend|other",
+{{"title_hi": "film title in Hindi (Devanagari), 1-3 words, catchy", "title_en": "same title in English",
+ "seo_title_en": "YouTube title under 70 characters with high-search words (e.g. New Hindi Action Movie, Full Movie, 2026)",
+ "tags": ["15 YouTube search tags, Hindi/English mix"], "hashtags": ["5 hashtags"],
+ "tagline_hi": "one punchy Hinglish line", "logline_hi": "2 sentence story summary in Hinglish",
+ "act_plan_hi": "3 lines: act 1, act 2 (with interval twist), act 3 climax",
+ "characters": [{{"name": "short Indian name", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|mentor|comedian|friend|mother|father",
                   "look_en": "very specific visual description in English: face, hair, build, clothes, colours (for a video model)"}}],
  "scenes": [{{"loc_en": "specific location described in English", "time": "day|night|dusk|dawn|rain",
-             "mood": "one of {MOODS}", "summary_hi": "what happens, 1-2 Hindi sentences", "who": ["names"]}}]}}
-Rules: 4 to 6 characters. Exactly {n_sc} scenes in a three-act structure: strong hook in scene 1, interval twist near the middle,
-a huge mass climax and an emotional ending. Locations must be visually varied (Indian cities, villages, forests, ports, palaces, labs, highways)."""
+             "mood": "one of {MOODS}", "summary_hi": "what happens, 1-2 Hinglish sentences", "who": ["names"]}}]}}
+Rules: 5 to 7 characters (hero, heroine, villain, comedian sidekick, a parent, others). Give ONLY the first {n1} scenes now (act 1, ending on a strong hook).
+Locations must be visually varied (Indian cities, villages, forests, ports, palaces, labs, highways, markets)."""
     plan = llm.ask_json(SYS, user, max_new=6000)
-    plan["scenes"] = plan["scenes"][:n_sc]
+    while len(plan["scenes"]) < n_sc:
+        have = len(plan["scenes"]); k = min(n1, n_sc - have)
+        part = "act 2 with the interval twist in the middle of the whole film" if have < n_sc * 0.6 else "act 3 with the huge climax fight and emotional ending"
+        u = head + f"""
+Film: {plan['title_en']} - {plan.get('logline_hi','')}
+Act plan: {plan.get('act_plan_hi','')}
+Characters: {json.dumps([{x: c.get(x) for x in ('name','role')} for c in plan['characters']], ensure_ascii=False)}
+Scenes so far (short): {' | '.join(s['summary_hi'][:70] for s in plan['scenes'][-12:])}
+Write the next {k} scenes (scenes {have+1}-{have+k} of {n_sc}), covering {part}. Keep a mix of action, comedy, romance and emotion.
+Return a JSON list of scenes with the same fields as before (loc_en, time, mood, summary_hi, who)."""
+        more = llm.ask_json(SYS, u, max_new=5000)
+        more = more.get("scenes", []) if isinstance(more, dict) else more
+        more = [s for s in more if isinstance(s, dict) and s.get("summary_hi")]
+        if not more: break
+        plan["scenes"] += more[:k]
+    plan["scenes"] = plan["scenes"][:n_sc]; plan["target_min"] = target
     chars = {c["name"]: c for c in plan["characters"]}
     for i, sc in enumerate(plan["scenes"]):
         u = f"""Film: {plan['title_en']} — {plan.get('logline_hi','')}
@@ -334,7 +368,7 @@ def make_teaser(plan, shot_files, music, day):
     json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — Teaser {day} | Sunday 6 PM Premiere 🎬",
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस रविवार शाम 6 बजे सिर्फ़ Global Movie पर।\n"
                        f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovie #Shorts",
-               "tags": ["AI movie", "Hindi movie", "AI film", "Global Movie", plan["title_en"], "new hindi movie 2026"]},
+               "tags": list(dict.fromkeys([t for t in (plan.get("tags") or []) if isinstance(t, str)][:15] + ["AI movie", "Hindi movie", "movie teaser", "Global Movie", plan["title_en"], "new hindi movie 2026"]))[:30]},
               open(f"{W}/teaser.json", "w"), ensure_ascii=False)
     log("teaser ready", L)
 
@@ -408,11 +442,14 @@ def assemble(plan, shot_files, music):
         "[0:v]crop=iw:iw*9/16,scale=1280:720:flags=lanczos,eq=contrast=1.15:saturation=1.25[b];[b][1:v]overlay=0:0",
         "-q:v", "2", f"{W}/thumbnail.jpg"])
     ch = "\n".join(f"{int(t//3600)}:{int(t%3600//60):02d}:{int(t%60):02d} {txt}" for t, txt, _ in chapters)
-    json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | Full Hindi AI Movie 2026 | GLOBAL FUNN AI Films"[:100],
+    seo = plan.get("seo_title_en") or "New Hindi Action Movie 2026"
+    tags = [t for t in (plan.get("tags") or []) if isinstance(t, str)][:20]
+    hashtags = " ".join("#" + h.lstrip("#").replace(" ", "") for h in (plan.get("hashtags") or [])[:5] if isinstance(h, str))
+    json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | {seo}"[:100],
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\n0:00:00 शुरुआत\n{ch}\n\n"
                        f"A GLOBAL FUNN AI original film. Story, visuals, voices and music are AI generated (original story, fictional characters).\n"
-                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n#AIMovie #HindiMovie #FullMovie #GlobalMovie",
-               "tags": ["AI movie", "full hindi movie", "hindi movie 2026", "AI film", "new movie", "Global Movie", plan["title_en"], "action movie", "south style movie"],
+                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
+               "tags": list(dict.fromkeys(tags + ["AI movie", "full hindi movie", "hindi movie 2026", "new hindi movie", "action comedy movie", "Global Movie", plan["title_en"]]))[:30],
                "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
     log("MOVIE READY", round(t_cursor / 60, 1), "min")
 

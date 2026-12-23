@@ -265,7 +265,7 @@ function movieCard(){
    ${m.has_key?`<button class="btn" onclick="movieBench()">⚡ Speed test (pehli baar)</button> <button class="btn s" onclick="movieOn(${!m.enabled})">${m.enabled?"⏸ Weekly movie band":"▶ Weekly movie chalu"}</button>`:""}
    <p class="mut">Weekly movie: ${m.enabled?"✅ chalu":"band (speed test safal hote hi apne aap chalu hogi)"}</p>
    ${b?`<p class="mut">Speed test: ${st(b.state)} ${b.result?esc(JSON.stringify(b.result)):""}</p>`:""}
-   ${w.id?`<p><b>Is hafte:</b> ${esc(w.title||"kahani likhi ja rahi hai…")}<br><span class="mut">${esc(w.style||"")}</span></p><ul>${days}</ul>
+   ${w.id?`<p><b>Is hafte:</b> ${esc(w.title||"kahani likhi ja rahi hai…")} <span class="mut">(lakshya ${w.target_min||60} min${w.coverage!=null?`, shots ${Math.round(w.coverage*100)}% bane`:""})</span><br><span class="mut">${esc(w.style||"")}</span></p><ul>${days}</ul>
      <p class="mut">Final film: ${w.assemble?st(w.assemble.state)+(w.minutes?` — ${w.minutes} min`:""):"Sunday ko"}${w.last_error?" · ⚠️ "+esc(w.last_error):""}</p>`:""}
   </div>`;
 }

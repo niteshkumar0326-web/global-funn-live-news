@@ -103,8 +103,12 @@ def new_week(s):
         style = f"Bollywood: {random.choice(BOLLY)}; South: {random.choice(SOUTH)}; Hollywood: {random.choice(HOLLY)}"
         if style not in used: break
     render_days = max(1, (sun - t.date()).days)  # today .. Saturday
+    # films grow a little every week (60 -> 120 min), but only when last week's GPU time covered most of its shots
+    last = next((h for h in reversed(s.get("history", [])) if h.get("target_min")), None)
+    target = 60 if not last else min(120, last["target_min"] + (10 if (last.get("coverage") or 0) >= 0.7 else 0))
     w = {"id": t.strftime("%Gw%V") + ("" if t.weekday() == 0 else t.strftime("-%a").lower()), "start": t.date().isoformat(),
-         "sunday": sun.isoformat(), "style": style, "days": [], "budget": int(min(600, 1650 / render_days)), "assemble": None}
+         "sunday": sun.isoformat(), "style": style, "days": [], "budget": int(min(600, 1650 / render_days)), "assemble": None,
+         "target_min": target}
     s["styles_used"] = (list(used) + [style])[-30:]
     s["week"] = w; s.setdefault("history", [])
     log("new week", w["id"], style, "budget/day", w["budget"])
@@ -123,6 +127,8 @@ def on_day_done(w, d):
     fetch(d["slug"], dst, r"^(teaser\.mp4|teaser\.json|progress\.json|run_log\.txt|movie\.json)$")
     try: d["progress"] = json.load(open(f"{dst}/progress.json"))
     except Exception: d["progress"] = {}
+    pr = d["progress"]
+    if pr.get("n_shots"): w["coverage"] = round(pr.get("total", 0) / pr["n_shots"], 2)
     try:
         plan = json.load(open(f"{dst}/movie.json"))
         w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["n_shots"] = plan.get("n_shots")
@@ -197,7 +203,7 @@ def tick():
         failed_today = next((d for d in w["days"] if d["date"] == today and d["state"] in ("error", "cancel")), None)
         n = len(good) + 1
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
-        cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "scenes": 44}
+        cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60)}
         try:
             push(slug, cfg, good, gpu=True)
             if failed_today: failed_today.update({"slug": slug, "state": "pushed", "tries": failed_today.get("tries", 1) + 1})
@@ -229,7 +235,7 @@ def bench():
 def info():
     s = st(); w = s.get("week") or {}
     return {"has_key": bool(creds()), "enabled": s.get("enabled", False), "slot": slot(), "week": w, "bench": s.get("bench"),
-            "history": [{k: h.get(k) for k in ("id", "title", "minutes", "done")} for h in s.get("history", [])[-6:]]}
+            "history": [{k: h.get(k) for k in ("id", "title", "minutes", "target_min", "coverage", "done")} for h in s.get("history", [])[-6:]]}
 
 
 def set_enabled(on):
