@@ -359,7 +359,27 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public()}
+
+
+_CF = {"at": 0, "res": None}
+def _keys_public():
+    """Only yes/no and a check result, never a key."""
+    import urllib.request, json as _j, time as _t
+    s = pulse.settings(); out = {k: bool((s.get(k) or "").strip()) for k in ("gemini_key", "cf_account", "cf_token", "kaggle_key", "pollinations_key")}
+    acc, tok = (s.get("cf_account") or "").strip(), (s.get("cf_token") or "").strip()
+    if acc and tok and (_t.time() - _CF["at"] > 300 or _CF.get("sig") != hash(acc + tok)):
+        res = {}
+        for name, url in (("user_token", "https://api.cloudflare.com/client/v4/user/tokens/verify"), ("account_token", f"https://api.cloudflare.com/client/v4/accounts/{acc}/tokens/verify"),
+                          ("account_ai", f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/models/search?per_page=1")):
+            try:
+                d = _j.load(urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Bearer " + tok}), timeout=15))
+                res[name] = {"ok": bool(d.get("success")), "status": (d.get("result") or {}).get("status") if isinstance(d.get("result"), dict) else None}
+            except Exception as e:
+                res[name] = {"ok": False, "error": str(e)[:120]}
+        _CF.update(at=_t.time(), res=res, sig=hash(acc + tok))
+    if _CF["res"]: out["cloudflare_check"] = _CF["res"]
+    return out
 
 
 def _songs_public():
