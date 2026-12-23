@@ -432,7 +432,22 @@ def text_png(path, size, items, boxes=()):
 def make_teaser(plan, shot_files, music, day):
     if len(shot_files) < 3: log("teaser skip: too few shots"); return
     rnd = random.Random(day * 7 + 3)
-    ids = sorted(shot_files); pick = sorted(rnd.sample(ids, min(9, len(ids))))
+    # Bollywood-style campaign: each day's reel sells one thing, by days left to release
+    left = int(CFG.get("days_left", 3))
+    kind = "first_look" if left >= 5 else {4: "hero", 3: "villain", 2: "love_comedy", 1: "trailer"}.get(left, "trailer")
+    roles = {c.get("role"): c for c in plan.get("characters", [])}
+    shots = {s["id"]: s for sc in plan["scenes"] for s in sc["shots"]}
+    n_sc = len(plan["scenes"]); safe = {i for i in shot_files if shots.get(i, {}).get("scene", 0) < n_sc * 0.8}  # never show the climax
+    want = {"hero": ["hero"], "villain": ["villain"], "love_comedy": ["heroine", "comedian"], "first_look": ["hero", "heroine"], "trailer": ["hero", "villain", "heroine"]}[kind]
+    names = {roles[r]["name"] for r in want if r in roles}
+    pool = [i for i in safe if names & set(shots.get(i, {}).get("who", []))] or sorted(safe) or sorted(shot_files)
+    moods = {i: plan["scenes"][shots[i]["scene"]].get("mood") for i in pool if i in shots}
+    hook = [i for i in pool if moods.get(i) in ("action", "epic", "tense")]
+    n_pick = 12 if kind == "trailer" else 9
+    pick = sorted(rnd.sample(pool, min(n_pick, len(pool))))
+    if hook:  # hook: the most dramatic shot first (first 3 seconds decide if people keep watching)
+        h = rnd.choice(hook); pick = [h] + [x for x in pick if x != h]
+    ids = pick
     font = get_font(); d = "/tmp/teaser"; os.makedirs(d, exist_ok=True); parts = []
     for n, sid in enumerate(pick):
         o = f"{d}/p{n}.mp4"
@@ -441,13 +456,20 @@ def make_teaser(plan, shot_files, music, day):
             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", o]); parts.append(o)
     open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
     sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/v.mp4")
-    line = [plan.get("tagline_hi", ""), plan.get("logline_hi", "").split("।")[0], plan["title_hi"] + f" — इस {REL_HI} शाम 6 बजे"][min(2, (day - 1) % 3)]
+    star = roles.get({"hero": "hero", "villain": "villain", "love_comedy": "heroine"}.get(kind, "hero"), {})
+    line = {"first_look": plan.get("tagline_hi", ""), "hero": star.get("catchphrase_hi", ""), "villain": star.get("catchphrase_hi", ""),
+            "love_comedy": star.get("catchphrase_hi", "") or plan.get("tagline_hi", ""),
+            "trailer": plan.get("logline_hi", "").split("।")[0] + f"। {plan['title_hi']} — कल शाम 6 बजे"}[kind] or plan.get("tagline_hi", "")
+    label = {"first_look": "FIRST LOOK", "hero": f"MEET {star.get('name','').upper()}", "villain": f"VILLAIN • {star.get('name','').upper()}",
+             "love_comedy": "LOVE + COMEDY", "trailer": "OFFICIAL TRAILER"}[kind]
+    count = "कल शाम 6 बजे" if left <= 1 else f"{left} दिन बाकी • इस {REL_HI} 6 PM"
     vo = f"{d}/vo.mp3"; have_vo = tts(line or plan["title_hi"], vo, "hi-IN-MadhurNeural", "-10Hz", "-8%")
     mus = music.get("epic") or music.get("action") or next(iter(music.values()), None)
     L = dur(f"{d}/v.mp4")
     ov = text_png(f"{d}/ov.png", (1080, 1920), [(plan["title_hi"], 96, (255, 255, 255, 255), 70, 4),
-                                                  (f"Teaser {day}  •  इस {REL_HI} 6 PM  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
-                  boxes=[(0, 260, 140), (-220, 220, 140)])
+                                                  (label, 52, (255, 210, 63, 255), 190, 2), ((line or "")[:60], 44, (255, 255, 255, 255), -300, 3),
+                                                  (f"{count}  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
+                  boxes=[(0, 260, 140), (-380, 380, 150)])
     vf = None
     ins = ["-i", f"{d}/v.mp4", "-loop", "1", "-i", ov]; fc = [f"[0:v][1:v]overlay=0:0:shortest=1,fade=t=out:st={L-0.8:.2f}:d=0.8[vo]"]
     if mus: ins += ["-stream_loop", "-1", "-i", mus]
@@ -459,7 +481,7 @@ def make_teaser(plan, shot_files, music, day):
     cmd = ["ffmpeg", "-y", *ins, "-filter_complex", ";".join(fc), "-map", "[vo]"] + (["-map", "[a]"] if a else [])
     cmd += ["-t", str(L), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-shortest", f"{W}/teaser.mp4"]
     sh(cmd)
-    json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — Teaser {day} | {REL_EN} 6 PM Premiere 🎬",
+    json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — {label.title()} | {REL_EN} 6 PM Premiere 🎬", "kind": kind,
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस {REL_HI} शाम 6 बजे सिर्फ़ Global Movie पर।\n"
                        f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovie #Shorts",
                "tags": list(dict.fromkeys([t for t in (plan.get("tags") or []) if isinstance(t, str)][:15] + ["AI movie", "Hindi movie", "movie teaser", "Global Movie", plan["title_en"], "new hindi movie 2026"]))[:30]},

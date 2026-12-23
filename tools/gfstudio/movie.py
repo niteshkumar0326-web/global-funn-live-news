@@ -408,7 +408,8 @@ def tick():
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
         cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
                "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704"),
-               "max_shots_day": 900, "doctor_notes": doctor_notes()}
+               "max_shots_day": 900, "doctor_notes": doctor_notes(),
+               "days_left": (datetime.date.fromisoformat(w["sunday"]) - t.date()).days}
         # writer order: Gemini while the paid plan lasts (setting movie_writer="own" switches it off); our own AI on Kaggle is the fallback
         if n == 1 and not good and (pulse.settings().get("movie_writer") or "gemini") == "gemini":
             plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
