@@ -314,8 +314,10 @@ def gemini_plan(w, cfg):
     if not key: return None
     try:
         g = _kernel_ns(cfg); llm = GeminiLLM(key); log("screenplay via Gemini", llm.model)
-        plan = g["write_plan"](llm); plan["writer"] = f"gemini:{llm.model}"
-        return plan if plan.get("n_shots", 0) >= 40 else None
+        # Gemini's free quota is small: it writes the cast and the scene outline (few big calls);
+        # our own AI on Kaggle then writes every scene's shots and dialogue (many small calls)
+        plan = g["write_plan"](llm, outline_only=True); plan["writer"] = f"gemini:{llm.model} + own AI shots"
+        return plan if len(plan.get("scenes", [])) >= 30 else None
     except Exception as e:
         w["note"] = f"Gemini kahani nahi likh paya, Kaggle likhega: {e}"[:300]; log("gemini plan fail", e); return None
 

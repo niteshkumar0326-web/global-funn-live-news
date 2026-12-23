@@ -155,7 +155,7 @@ Return JSON: {{"why_hi": "2 Hinglish lines why this cast will be a hit",
     log("cast:", ", ".join(f"{c['name']}({c['role']})" for c in chars))
     return chars, cast.get("why_hi", "")
 
-def write_plan(llm):
+def write_plan(llm, outline_only=False):
     target = int(CFG.get("target_min", 165)); n_sc = int(CFG.get("scenes", round(target * 0.85)))
     style = CFG.get("style", "South masala action with a Hollywood heist twist and Bollywood family emotion")
     seed_idea = CFG.get("seed", ""); tr = trends()
@@ -202,8 +202,16 @@ Return a JSON list of scenes with the same fields as before (loc_en, time, mood,
     for sc in plan["scenes"]:
         sc.setdefault("loc_en", "an Indian city street"); sc.setdefault("time", "day"); sc.setdefault("summary_hi", "")
         if sc.get("mood") not in MOODS: sc["mood"] = "calm"
+    plan["style"] = style; plan["week"] = CFG.get("week")
+    if outline_only: return plan
+    return finish_plan(llm, plan)
+
+
+def finish_plan(llm, plan):
+    """Shot breakdown for every scene (many small calls): our own AI on Kaggle can do this part for free."""
     chars = {c["name"]: c for c in plan["characters"]}
     for i, sc in enumerate(plan["scenes"]):
+        if sc.get("shots"): continue
         u = f"""Film: {plan['title_en']} — {plan.get('logline_hi','')}
 Characters: {json.dumps([{k: c[k] for k in ('name','role','gender')} for c in plan['characters']], ensure_ascii=False)}
 Previous scene: {plan['scenes'][i-1]['summary_hi'] if i else 'none (this is the opening)'}
@@ -225,7 +233,7 @@ Mix wide establishing shots, close-ups, slow-motion hero shots, drone shots and 
             looks = "; ".join(chars[n]["look_en"] for n in s.get("who", []) if n in chars)
             s["prompt"] = (f"{s['cam_en']}. {looks}. Setting: {sc['loc_en']}, {sc['time']}. Indian feature film, cinematic 35mm film still, "
                            f"anamorphic lens, dramatic {sc['mood']} lighting, rich colour grade, shallow depth of field, film grain, highly detailed").strip()
-    plan["n_shots"] = k; plan["style"] = style; plan["week"] = CFG.get("week")
+    plan["n_shots"] = k
     return plan
 
 # ---------------- music (MusicGen small, free) ----------------
@@ -557,7 +565,11 @@ def main():
         return
     if MODE == "render":
         if plan_f: plan = json.load(open(plan_f))
-        elif CFG.get("plan"): plan = CFG["plan"]; log("screenplay from CreatorPulse (Gemini)")
+        elif CFG.get("plan"):
+            plan = CFG["plan"]; log("screenplay from CreatorPulse (Gemini):", plan.get("title_en"))
+            if not plan.get("n_shots"):  # Gemini wrote cast + scenes; our own AI breaks scenes into shots here
+                llm = LLM(); plan = finish_plan(llm, plan)
+                del llm; import gc, torch; gc.collect(); torch.cuda.empty_cache()
         else:
             llm = LLM(); plan = write_plan(llm)
             del llm; import gc, torch; gc.collect(); torch.cuda.empty_cache()
