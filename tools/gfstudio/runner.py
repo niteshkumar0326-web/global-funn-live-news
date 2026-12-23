@@ -465,6 +465,13 @@ class H(SimpleHTTPRequestHandler):
             try: msg, ok = "✅ " + html.escape(pulse.oauth_callback(qs)) + " connect ho gaya!", True
             except Exception as e: msg, ok = "❌ " + html.escape(str(e)[:300]), False
             return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
+        if p == "/api/pulse/meta/start":  # invite link for another person's Facebook (no PIN; the invite key is the permission)
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                import meta; url = meta.start_from_invite((qs.get("inv") or [""])[0])
+                self.send_response(302); self.send_header("Location", url); self.send_header("Cache-Control", "no-store"); self.end_headers(); return
+            except Exception as e:
+                return self.page(400, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>❌ {html.escape(str(e)[:200])}</h2>")
         if p == "/api/pulse/meta/callback":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             try:

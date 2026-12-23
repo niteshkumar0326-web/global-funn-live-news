@@ -20,7 +20,21 @@ JOBS = queue.Queue()
 log = lambda *a: pulse.log("[meta]", *a)
 
 
-def acct(): return pulse._load("meta.json", {})
+def accounts():
+    """every connected Facebook login (owner's, Julie's, ...), keyed by Facebook user id"""
+    m = pulse._load("meta.json", {})
+    if m.get("user_token") and not m.get("accounts"):  # one-account file from before
+        m = {"accounts": {"legacy": {k: m[k] for k in ("user", "user_token", "pages", "connected_at") if k in m}}}
+    return m.get("accounts", {})
+
+
+def acct():
+    """all Pages from all connected accounts, as one list"""
+    pages = []
+    for uid, a in accounts().items():
+        for p in a.get("pages", []): pages.append({**p, "account": a.get("user", ""), "uid": uid})
+    users = [a.get("user", "") for a in accounts().values()]
+    return {"user": ", ".join(u for u in users if u), "pages": pages}
 
 
 def graph(path, method="GET", params=None, timeout=60):
@@ -75,8 +89,12 @@ def callback(qs):
     for p in d.get("data", []):
         ig = p.get("instagram_business_account") or {}
         pages.append({"id": p["id"], "name": p["name"], "token": p["access_token"], "ig_id": ig.get("id", ""), "ig_user": ig.get("username", "")})
-    me = graph("me", params={"fields": "name", "access_token": utok})
-    pulse._save("meta.json", {"user": me.get("name", ""), "user_token": utok, "pages": pages, "connected_at": pulse.now().isoformat(timespec="minutes")})
+    me = graph("me", params={"fields": "id,name", "access_token": utok})
+    with pulse.LOCK:
+        accs = accounts(); new_ids = {q["id"] for q in pages}
+        if any(p["id"] in new_ids for p in accs.get("legacy", {}).get("pages", [])): accs.pop("legacy")  # same person reconnecting
+        accs[me.get("id", "x")] = {"user": me.get("name", ""), "user_token": utok, "pages": pages, "connected_at": pulse.now().isoformat(timespec="minutes")}
+        pulse._save("meta.json", {"accounts": accs})
     automap(pages)
     log("connected", me.get("name"), [p["name"] for p in pages])
     return f"{me.get('name', 'Facebook')} — {len(pages)} Page(s)"
@@ -106,16 +124,41 @@ def set_map(slot, page_id, on=True, ig=True):
         pulse._save("channels.json", cs)
 
 
-def disconnect():
-    try: os.remove(f"{pulse.PD}/meta.json")
-    except FileNotFoundError: pass
+def disconnect(uid=None):
+    """remove one Facebook account (or all when uid is empty); channels mapped to its Pages stop posting"""
+    with pulse.LOCK:
+        accs = accounts()
+        gone = [p["id"] for k, a in accs.items() if not uid or k == uid for p in a.get("pages", [])]
+        accs = {k: a for k, a in accs.items() if uid and k != uid}
+        pulse._save("meta.json", {"accounts": accs})
+        cs = pulse.slots()
+        for c in cs:
+            if c.get("fb_page") in gone: c.update(fb_page="", meta_on=False)
+        pulse._save("channels.json", cs)
+
+
+INVITES = "meta_invites.json"
+
+
+def invite():
+    """a link another person (e.g. Julie) opens on her own phone to connect HER Facebook + Instagram; valid 7 days"""
+    with pulse.LOCK:
+        inv = {k: t for k, t in pulse._load(INVITES, {}).items() if t > time.time()}
+        k = secrets.token_urlsafe(18); inv[k] = time.time() + 7 * 86400; pulse._save(INVITES, inv)
+    return pulse.PUBLIC_BASE + "/api/pulse/meta/start?inv=" + k
+
+
+def start_from_invite(k):
+    if pulse._load(INVITES, {}).get(k, 0) < time.time(): raise RuntimeError("Yeh link purana ho gaya — CreatorPulse se naya link banwaiye")
+    return oauth_url()
 
 
 def info():
     a = acct(); s = pulse.settings()
     return {"app": bool(s.get("meta_app_id") and s.get("meta_app_secret")), "app_id": s.get("meta_app_id", ""), "redirect_uri": REDIRECT,
-            "user": a.get("user", ""), "connected_at": a.get("connected_at", ""),
-            "pages": [{k: p[k] for k in ("id", "name", "ig_id", "ig_user")} for p in a.get("pages", [])],
+            "user": a.get("user", ""), "connected_at": "",
+            "accounts": [{"uid": k, "user": x.get("user", ""), "connected_at": x.get("connected_at", ""), "pages": len(x.get("pages", []))} for k, x in accounts().items()],
+            "pages": [{k: p[k] for k in ("id", "name", "ig_id", "ig_user", "account")} for p in a.get("pages", [])],
             "map": {c["slot"]: {"fb_page": c.get("fb_page", ""), "on": bool(c.get("meta_on")), "ig": c.get("meta_ig", True)} for c in pulse.slots()}}
 
 

@@ -257,7 +257,7 @@ function metaCard(){
   const m = S.meta || {}; const pages = m.pages || [];
   const rows = (S.channels||[]).map(c => { const mp = (m.map||{})[c.slot] || {};
     return `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><b style="min-width:150px">${esc(c.name)}</b>
-      <select onchange="metaMap('${c.slot}',this.value,true)"><option value="">— Facebook/Instagram par mat bhejo —</option>${pages.map(p=>`<option value="${p.id}" ${mp.fb_page===p.id?"selected":""}>${esc(p.name)}${p.ig_user?" + IG @"+esc(p.ig_user):" (IG nahi juda)"}</option>`).join("")}</select></div>`; }).join("");
+      <select onchange="metaMap('${c.slot}',this.value,true)"><option value="">— Facebook/Instagram par mat bhejo —</option>${pages.map(p=>`<option value="${p.id}" ${mp.fb_page===p.id?"selected":""}>${esc(p.name)}${p.ig_user?" + IG @"+esc(p.ig_user):" (IG nahi juda)"}${p.account?" — "+esc(p.account):""}</option>`).join("")}</select></div>`; }).join("");
   return `<div class="card"><h2>📘 Facebook + 📸 Instagram (Reels)</h2>
    <p class="mut">Har Short YouTube par jaate hi channel ke Facebook Page aur uske Instagram par Reel ban kar jayega.</p>
    ${m.app ? "" : `<p class="mut">1) developers.facebook.com par ek Business app banaiye, "Facebook Login for Business" jodiye. 2) Valid OAuth Redirect URI mein yeh daaliye:</p>`}
@@ -266,7 +266,9 @@ function metaCard(){
    <label>Meta App Secret ${m.app?"(save hai)":""}</label><input id="s_msec" type="password" autocomplete="off">
    <p></p><button class="btn g" onclick="saveMeta()">App save</button>
    ${m.app ? `<button class="btn" onclick="metaConnect()">${m.user?"🔄 Dobara connect":"🔗 Facebook connect"}</button>` : ""}
-   ${m.user ? `<p class="mut">✅ ${esc(m.user)} — ${pages.length} Page juda (${esc(m.connected_at||"")}) · <a href="#" onclick="metaOff();return false">hataiye</a></p>${rows}` : ""}
+   ${(m.accounts||[]).map(a=>`<p class="mut">✅ ${esc(a.user)} — ${a.pages} Page (${esc(a.connected_at||"")}) · <a href="#" onclick="metaOff('${esc(a.uid)}');return false">hataiye</a></p>`).join("")}
+   ${m.app ? `<button class="btn g s" onclick="metaInvite()">➕ Dusra Facebook account (jaise Julie ji) jodne ka link</button><div id="metaInv"></div>` : ""}
+   ${pages.length ? rows : ""}
   </div>`;
 }
 async function saveMeta(){ const v=k=>document.getElementById(k).value;
@@ -274,7 +276,8 @@ async function saveMeta(){ const v=k=>document.getElementById(k).value;
 async function metaConnect(){ try { const r = await api("/api/pulse/meta_oauth_url",{}); location.href = r.url; } catch(e){ toast(e.message); } }
 async function metaMap(slot, page, on){ try { await api("/api/pulse/meta_map",{slot, fb_page:page, on}); toast(page?"Juda ✅":"Band kiya"); boot(); } catch(e){ toast(e.message); } }
 async function metaRetry(id){ try { await api("/api/pulse/meta_retry",{id}); toast("Facebook/Instagram par dobara bhej rahe hain"); } catch(e){ toast(e.message); } }
-async function metaOff(){ if(!confirm("Facebook connection hataayein?")) return; try { await api("/api/pulse/meta_disconnect",{}); boot(); } catch(e){ toast(e.message); } }
+async function metaOff(uid){ if(!confirm("Yeh Facebook account hataayein?")) return; try { await api("/api/pulse/meta_disconnect",{uid}); boot(); } catch(e){ toast(e.message); } }
+async function metaInvite(){ try { const r = await api("/api/pulse/meta_invite",{}); document.getElementById("metaInv").innerHTML = `<p class="mut">Yeh link us vyakti ko bhejiye. Woh apne phone/computer par kholkar apna Facebook login karein aur Allow dabayein (7 din chalega):</p><input readonly value="${esc(r.url)}" onclick="this.select()">`; } catch(e){ toast(e.message); } }
 async function loadJson(inp){ const f = inp.files[0]; if(!f) return;
   try { const j = JSON.parse(await f.text()); const w = j.web || j.installed || {};
     if (!w.client_id || !w.client_secret) return toast("Yeh sahi file nahi lagti");

@@ -547,7 +547,9 @@ def api(method, path, qs, body):
         if p == "meta_map":
             import meta; meta.set_map(body.get("slot", ""), body.get("fb_page", ""), body.get("on", True), body.get("ig", True)); return 200, state()
         if p == "meta_disconnect":
-            import meta; meta.disconnect(); return 200, state()
+            import meta; meta.disconnect(body.get("uid")); return 200, state()
+        if p == "meta_invite":
+            import meta; return 200, {"url": meta.invite()}
         if p == "meta_retry":
             import meta; return 200, meta.retry(body.get("id"))
         if p == "channel_add": channel_add(body); return 200, state()
