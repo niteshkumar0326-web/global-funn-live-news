@@ -4,3 +4,8 @@
 - Villain is introduced with one chilling scene that shows his power before he meets the hero.
 - Interval twist at the exact middle; climax fight is the longest action block; end on emotion, then a hint of a sequel.
 - Every 10 minutes something changes (twist, song-like montage, comedy beat or fight). No two talky scenes back to back.
+- (2026-12-23) Heroine needs her own goal and one scene where she saves the hero or changes the plan; give her the interval-twist reveal at least once.
+- (2026-12-23) Comedy: one fixed sidekick with a repeatable catchphrase (Hinglish, clean, U/A) that pays off in the climax; no comedy in the 10 minutes before the climax.
+- (2026-12-23) Dialogue: every main character gets 2 short punch lines (max 8 words) that work as a reel caption; villain's line is calm, not shouting.
+- (2026-12-23) Climax: hero wins because of something planted in the first 30 minutes (an object, a skill, a promise), not luck.
+- (2026-12-23) SEO title: "<2-word Hindi title> (<English title>) | Full Hindi AI Movie 2026 | <genre> Action"; keep the Hindi word easy to search.
