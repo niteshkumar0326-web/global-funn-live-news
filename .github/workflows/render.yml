@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      selftest:
+        description: "Test the render setup only (renders one sample, sends nothing)"
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -30,6 +35,7 @@ jobs:
         run: |
           TOKEN=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=gfstudio-render" | jq -r .value)
           N=$(curl -s -m 25 -H "Authorization: Bearer $TOKEN" "$STUDIO_URL/api/remote/peek" | jq -r '.waiting // 0' || echo 0)
+          [ "${{ inputs.selftest }}" = "true" ] && N=selftest
           echo "waiting=$N"; echo "waiting=$N" >> "$GITHUB_OUTPUT"
 
       - name: Check out engine (live-news-v2)
@@ -78,4 +84,5 @@ jobs:
           NICE: "0"
           OMP_NUM_THREADS: "4"
           BUDGET_MIN: "300"
+          SELFTEST: ${{ inputs.selftest && '1' || '0' }}
         run: python -u remote_render.py
