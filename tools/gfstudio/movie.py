@@ -218,7 +218,15 @@ class GeminiLLM:
             try:
                 t = self.ask(sys_msg, user, max_new, 0.85 - 0.1 * i)
                 t = _re.sub(r"```(json)?", "", t); a = min([x for x in (t.find("{"), t.find("[")) if x >= 0] or [0]); b = max(t.rfind("}"), t.rfind("]"))
-                return json.loads(_re.sub(r",\s*([}\]])", r"\1", t[a:b + 1]))
+                body = _re.sub(r",\s*([}\]])", r"\1", t[a:b + 1])
+                try: return json.loads(body)
+                except Exception:
+                    try:
+                        import json_repair  # fixes the small JSON slips long Hindi answers sometimes have
+                        v = json_repair.loads(body)
+                        if v: return v
+                    except ImportError: pass
+                    raise
             except Exception as e: last = e
         raise RuntimeError(f"Gemini JSON: {last}")
 

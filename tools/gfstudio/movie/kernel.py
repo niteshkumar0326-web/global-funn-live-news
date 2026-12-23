@@ -167,7 +167,7 @@ Style mix: {style}.
     cast, why = cast_film(llm, head)
     head += "\nFINAL CAST (use exactly these characters, their looks, voices and catchphrases): " + json.dumps(
         [{x: c.get(x) for x in ("name", "role", "persona_en", "voice_hi", "catchphrase_hi", "arc_hi")} for c in cast], ensure_ascii=False)
-    n1 = max(10, n_sc // 3)
+    n1 = min(20, max(10, n_sc // 3))  # small chunks: long JSON answers break more often
     user = head + f"""
 Return JSON:
 {{"title_hi": "film title in Hindi (Devanagari), 1-3 words, catchy", "title_en": "same title in English",
