@@ -26,6 +26,11 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 LOCK = threading.Lock(); STATE_F = DATA + "/studio_state.json"
 
 
+def uuid_hex():
+    import uuid
+    return uuid.uuid4().hex[:12]
+
+
 def now(): return datetime.datetime.now(IST)
 def log(*a): print(now().strftime("%d %b %H:%M:%S"), *a, flush=True)
 
@@ -72,7 +77,7 @@ def cine(out):
     except Exception as e: log("cine skipped", e)
 
 
-def make(meta):
+def make(meta, post=True):
     tid, mod = meta["id"], meta["module"]; reel = meta.get("reel")
     m = importlib.import_module(mod)
     run([sys.executable, "tts.py", mod], "tts long")
@@ -95,18 +100,18 @@ def make(meta):
     for d in glob.glob(f"{WORK}/{m.OUTNAME}*") + (glob.glob(f"{WORK}/{r.OUTNAME}*") if reel else []):
         shutil.rmtree(d, ignore_errors=True)
     log("DONE", tid)
-    try: pulse.on_video_made(tid, only=os.environ.get("TOPIC_SLOT", "gf"))
-    except Exception as e: log("pulse autoplan", e)
+    if post: post_job({"type": "topic", "meta": meta}, tid)
+    return tid
 
 
-def make_bgm(job):
+def make_bgm(job, post=True):
     parts = job.split(":"); slot, day = parts[1], parts[2]; k = parts[3] if len(parts) > 3 else "0"
     pre = parts[4] if len(parts) > 4 else BGM.get(slot, "bhakti")
     out = f"{OUT}/bgm-{slot}-{day}-{k}"; seed = abs(hash((slot, day, k))) % (1 << 30)
     run([sys.executable, "bgm.py", pre, out, str(seed), BGM_MIN], "bgm " + slot)
     cine(out)
-    try: pulse.autoplan(slot, os.path.basename(out))
-    except Exception as e: log("bgm plan", e)
+    if post: post_job({"type": "bgm", "slot": slot}, os.path.basename(out))
+    return os.path.basename(out)
 
 
 def sync_content():
@@ -141,37 +146,65 @@ def next_episode():
     return None
 
 
-def make_show(job):
+def resolve_show(job):
+    """decide what a show job will render (uses this server's state: which episodes are already used)"""
     _, slot, day, k, kind = job.split(":")
     c = next((x for x in pulse.slots() if x["slot"] == slot), None)
     if not c: raise RuntimeError("channel nahi mila " + slot)
+    spec = {"type": "show", "job": job, "slot": slot, "day": day, "k": k, "kind": kind, "name": c["name"], "ep": None}
     if kind == "katha":
         ep = next_series()
-        if not ep: log("katha: koi naya episode nahi — mantra jaap banega"); kind = "bhakti"
-        else:
-            out = f"{OUT}/show-{slot}-{day}-{k}"
-            run([sys.executable, "katha.py", ep, out, c["name"]], "katha " + slot)
-            cine(out)
-            STATE["katha_used"][os.path.basename(out)] = os.path.basename(ep); save_state(STATE)
-            try: pulse.autoplan(slot, os.path.basename(out))
-            except Exception as e: log("katha plan", e)
-            return
-    if kind == "toon":
+        if not ep: log("katha: koi naya episode nahi — mantra jaap banega"); spec["kind"] = "bhakti"
+        else: spec["ep"] = os.path.basename(ep)
+    elif kind == "toon":
         ep = next_episode()
-        if not ep: log("toon: naya episode nahi bacha — episodes/ mein kahani jodiye"); return
-        out = f"{OUT}/show-{slot}-{day}-{k}"
-        run([sys.executable, "toon.py", ep, out, c["name"]], "toon " + slot)
-        cine(out)
-        STATE["toon_used"][os.path.basename(out)] = os.path.basename(ep); save_state(STATE)
-        try: pulse.autoplan(slot, os.path.basename(out))
-        except Exception as e: log("toon plan", e)
-        return
-    out = f"{OUT}/show-{slot}-{day}-{k}"; dn = (datetime.date.fromisoformat(day) - datetime.date(2026, 12, 1)).days * 2 + int(k)
-    seed = zlib.crc32(f"{slot}{day}{k}".encode()) % (1 << 30)
-    run([sys.executable, "show.py", kind, out, str(seed), str(dn), c["name"]], "show " + slot)
+        if not ep: log("toon: naya episode nahi bacha — episodes/ mein kahani jodiye"); return None
+        spec["ep"] = os.path.basename(ep)
+    return spec
+
+
+def render_show(spec):
+    """render a resolved show job; touches no server state, so it runs the same here or on a GitHub runner"""
+    slot, day, k, kind = spec["slot"], spec["day"], spec["k"], spec["kind"]
+    out = f"{OUT}/show-{slot}-{day}-{k}"
+    if kind == "katha":
+        run([sys.executable, "katha.py", f"{APP}/series/{spec['ep']}", out, spec["name"]], "katha " + slot)
+    elif kind == "toon":
+        run([sys.executable, "toon.py", f"{APP}/episodes/{spec['ep']}", out, spec["name"]], "toon " + slot)
+    else:
+        dn = (datetime.date.fromisoformat(day) - datetime.date(2026, 12, 1)).days * 2 + int(k)
+        seed = zlib.crc32(f"{slot}{day}{k}".encode()) % (1 << 30)
+        run([sys.executable, "show.py", kind, out, str(seed), str(dn), spec["name"]], "show " + slot)
     cine(out)
-    try: pulse.autoplan(slot, os.path.basename(out))
-    except Exception as e: log("show plan", e)
+    return os.path.basename(out)
+
+
+def make_show(job):
+    spec = resolve_show(job)
+    if spec: post_job(spec, render_show(spec))
+
+
+def resolve(job):
+    if job.startswith("bgm:"): return {"type": "bgm", "job": job, "slot": job.split(":")[1]}
+    if job.startswith("show:"): return resolve_show(job)
+    meta = next((t for t in topics() if t["id"] == job), None)
+    return {"type": "topic", "job": job, "meta": meta} if meta else None
+
+
+def render(spec):
+    if spec["type"] == "bgm": return make_bgm(spec["job"], post=False)
+    if spec["type"] == "show": return render_show(spec)
+    return make(spec["meta"], post=False)
+
+
+def post_job(spec, name):
+    """after a render (here or on GitHub): remember used episodes, then plan the uploads"""
+    try:
+        if spec["type"] == "show" and spec.get("ep") and spec["kind"] in ("katha", "toon"):
+            STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
+        if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=os.environ.get("TOPIC_SLOT", "gf"))
+        else: pulse.autoplan(spec["slot"], name)
+    except Exception as e: log("post", name, e)
 
 
 def cleanup(days=None):
@@ -198,13 +231,21 @@ def disk_guard():
 def worker():
     while True:
         try:
+            stale = remote_take_stale()
+            if stale and disk_guard():
+                job, spec = stale
+                with LOCK: STATE["running"] = job
+                try: post_job(spec, render(spec))
+                except Exception as e: log("ERROR", job, e); STATE["errors"][job] = str(e)[-400:]
+                with LOCK: STATE["running"] = None; save_state(STATE)
+                continue
             with LOCK:
                 # daily auto topic
                 today = now().strftime("%Y-%m-%d")
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = int(os.environ.get("PER_DAY", "2"))
-                    todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"]][:per]
+                    todo = [t["id"] for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {})][:per]
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     cap = int(os.environ.get("BACKLOG", "9")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
@@ -231,11 +272,14 @@ def worker():
                 STATE["errors"]["disk"] = "VPS disk almost full - renders paused until space is free"
                 time.sleep(600); continue
             STATE["errors"].pop("disk", None)
-            meta = None if job.startswith(("bgm:", "show:")) else next((t for t in topics() if t["id"] == job), None)
             try:
-                if job.startswith("bgm:"): make_bgm(job)
-                elif job.startswith("show:"): make_show(job)
-                elif meta: make(meta)
+                spec = resolve(job)
+                if spec and remote_ready():
+                    with LOCK:
+                        STATE.setdefault("remote", {})[job] = {"spec": spec, "status": "waiting", "t": time.time(), "tries": 0}; save_state(STATE)
+                    log("REMOTE queued (GitHub)", job)
+                elif spec:
+                    post_job(spec, render(spec))
                 STATE["errors"].pop(job, None)
             except Exception as e:
                 log("ERROR", job, e); STATE["errors"][job] = str(e)[-400:]
@@ -276,10 +320,58 @@ def status():
         except Exception: pass
     ts = [{"id": t["id"], "topic": t.get("topic", t.get("title", "")), "made": made(t["id"])} for t in topics()]
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
-            "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(), "topics": ts, "videos": vids}
+            "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
+            "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids}
 
 
 PACK_LOCK, PACK_BUSY = threading.Lock(), set()
+
+# ---- GitHub render offload -------------------------------------------------------------------------------
+# Heavy renders run on GitHub Actions (public repo = free runners, 4 vCPU / 16 GB). The runner pulls a job from
+# /api/remote/claim, renders it with this same code, and posts the finished folder back as a zip. It proves who it
+# is with a GitHub OIDC token (no shared secret to leak). If no runner checks in, or a job stalls, this server
+# renders it itself as before, so nothing is ever lost.
+GH_REPO = os.environ.get("GH_RENDER_REPO", "niteshkumar0326-web/global-funn-live-news")
+GH_WORKFLOW = GH_REPO + "/.github/workflows/render.yml@refs/heads/"
+OIDC_AUD = "gfstudio-render"
+WAIT_MIN, CLAIM_MIN = int(os.environ.get("REMOTE_WAIT_MIN", "90")), int(os.environ.get("REMOTE_CLAIM_MIN", "150"))
+try:
+    import jwt
+    _JWKS = jwt.PyJWKClient("https://token.actions.githubusercontent.com/.well-known/jwks", cache_keys=True, lifespan=3600)
+except Exception:
+    jwt = None
+
+
+def gh_claims(tok):
+    """verify a GitHub Actions OIDC token: signed by GitHub, for this repo's render workflow, for us"""
+    if not jwt or not tok: return None
+    try:
+        key = _JWKS.get_signing_key_from_jwt(tok).key
+        c = jwt.decode(tok, key, algorithms=["RS256"], audience=OIDC_AUD, issuer="https://token.actions.githubusercontent.com")
+    except Exception as e:
+        log("oidc reject", str(e)[:120]); return None
+    if c.get("repository") != GH_REPO or not str(c.get("job_workflow_ref", "")).startswith(GH_WORKFLOW): return None
+    if c.get("event_name") not in ("schedule", "workflow_dispatch"): return None
+    return c
+
+
+def remote_ready():
+    return os.environ.get("OFFLOAD", "1") == "1" and jwt is not None and time.time() - STATE.get("remote_seen", 0) < 1800
+
+
+def remote_take_stale():
+    """a job GitHub never picked up, stalled on, or reported as failed: hand it back to this server"""
+    with LOCK:
+        for job, r in list(STATE.get("remote", {}).items()):
+            age = (time.time() - r["t"]) / 60
+            if r["status"] == "claimed" and age > CLAIM_MIN and r["tries"] < 2:
+                r.update(status="waiting", t=time.time()); save_state(STATE); continue
+            if r["status"] == "local" or (r["status"] == "waiting" and age > WAIT_MIN) or (r["status"] == "claimed" and age > CLAIM_MIN):
+                STATE["remote"].pop(job); save_state(STATE)
+                log("REMOTE fallback -> local", job, r["status"])
+                return job, r["spec"]
+    return None
 
 
 class H(SimpleHTTPRequestHandler):
@@ -375,14 +467,79 @@ class H(SimpleHTTPRequestHandler):
             return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
         if p.startswith("/api/pulse/"): return self.pulse("GET")
         if p == "/api/pack": return self.pack()
+        if p == "/api/remote/claim": return self.remote_claim()
+        if p == "/api/remote/peek": return self.remote_peek()
         if p in ("/", "/api/status"): return self.j(200, status())
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
+    def gh(self):
+        a = self.headers.get("Authorization", "")
+        return gh_claims(a[7:].strip() if a.lower().startswith("bearer ") else "")
+    def remote_claim(self):
+        c = self.gh()
+        if not c: return self.j(403, {"error": "github token rejected"})
+        with LOCK:
+            STATE["remote_seen"] = time.time()
+            wait = sorted(((j, r) for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting"), key=lambda x: x[1]["t"])
+            if not wait: save_state(STATE); return self.j(200, {"spec": None})
+            job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
+        log("REMOTE claimed", job, "run", c.get("run_id"))
+        return self.j(200, {"spec": r["spec"]})
+    def remote_peek(self):
+        if not self.gh(): return self.j(403, {"error": "github token rejected"})
+        with LOCK:
+            STATE["remote_seen"] = time.time(); save_state(STATE)
+            n = sum(r["status"] == "waiting" for r in STATE.get("remote", {}).values())
+        return self.j(200, {"waiting": n})
+    def remote_result(self):
+        c = self.gh()
+        if not c: return self.j(403, {"error": "github token rejected"})
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        job, name = (qs.get("job") or [""])[0], (qs.get("name") or [""])[0]
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        r = STATE.get("remote", {}).get(job)
+        if not r or r["status"] != "claimed": return self.j(409, {"error": "job is not claimed"})
+        if not re.fullmatch(r"[\w.-]{1,120}", name) or name.startswith("."): return self.j(400, {"error": "bad name"})
+        if n <= 0 or n > 4e9 or shutil.disk_usage(DATA).free < n * 2.2 + 1e9: return self.j(507, {"error": "no space"})
+        tmp = f"{WORK}/remote_{uuid_hex()}"; os.makedirs(tmp)
+        try:
+            with open(tmp + "/r.zip", "wb") as fh:
+                left = n
+                while left > 0:
+                    b = self.rfile.read(min(1 << 20, left))
+                    if not b: raise RuntimeError("upload cut short")
+                    fh.write(b); left -= len(b)
+            import zipfile
+            with zipfile.ZipFile(tmp + "/r.zip") as z:
+                for m in z.namelist():
+                    if not m.startswith(name + "/") or ".." in m.split("/") or m.startswith("/"): raise RuntimeError("unsafe zip entry " + m[:80])
+                z.extractall(tmp + "/x")
+            dst = f"{OUT}/{name}"
+            shutil.rmtree(dst, ignore_errors=True); shutil.move(f"{tmp}/x/{name}", dst)
+        except Exception as e:
+            shutil.rmtree(tmp, ignore_errors=True); log("REMOTE ingest fail", job, e)
+            return self.j(400, {"error": str(e)[:200]})
+        shutil.rmtree(tmp, ignore_errors=True)
+        with LOCK: STATE["remote"].pop(job, None); STATE["errors"].pop(job, None); save_state(STATE)
+        log("REMOTE done", job, "->", name)
+        post_job(r["spec"], name)
+        return self.j(200, {"ok": True})
+    def remote_fail(self, body):
+        c = self.gh()
+        if not c: return self.j(403, {"error": "github token rejected"})
+        job = str(body.get("job", ""))
+        with LOCK:
+            r = STATE.get("remote", {}).get(job)
+            if r: r["status"] = "local"; save_state(STATE)
+        log("REMOTE failed, will render here", job, str(body.get("error", ""))[:200])
+        return self.j(200, {"ok": True})
     def do_POST(self):
         if self.path.startswith("/research"): return self.research("POST")
+        if self.path.split("?")[0] == "/api/remote/result": return self.remote_result()
         try: body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)) or b"{}")
         except Exception: body = {}
         if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)
+        if self.path.split("?")[0] == "/api/remote/fail": return self.remote_fail(body)
         if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         tid = str(body.get("id", ""))
