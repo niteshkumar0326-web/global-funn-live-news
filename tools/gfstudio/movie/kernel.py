@@ -226,7 +226,13 @@ def gpu_worker(dev_i, jobs, emb_dir, outdir, deadline, dtype_name, q):
     dev = f"cuda:{dev_i}"
     try:
         pipe, steps, mname = load_pipe(dev, dtype_name)
-        q.put(("model", dev, mname, dtype_name))
+        cache = "off"
+        if CFG.get("cache", True):
+            try:
+                from diffusers.hooks import apply_first_block_cache, FirstBlockCacheConfig
+                apply_first_block_cache(pipe.transformer, FirstBlockCacheConfig(threshold=float(CFG.get("cache_th", 0.08)))); cache = "fbc"
+            except Exception as ce: print(dev, "cache off:", ce, flush=True)
+        q.put(("model", dev, mname, dtype_name + "+" + cache))
         for sid in jobs:
             if time.time() > deadline: break
             e, m = torch.load(f"{emb_dir}/{sid}.pt")
@@ -401,8 +407,12 @@ def assemble(plan, shot_files, music):
                 v, p, r = voice_for(plan, s.get("speaker", "narrator"))
                 if tts(line, a, v, p, r): L = dur(a)
             clip_d = FRAMES / FPS
-            D = max(clip_d, L + 0.35); slow = min(1.45, D / clip_d)
-            vf = (f"setpts={slow:.3f}*PTS," + ("hflip,crop=iw*0.88:ih*0.88,scale=768:512," if reuse else "") +
+            hero = bool(re.search(r"slow[- ]?mo|slow motion|drone|aerial|hero|establishing|epic|wide shot", s.get("cam_en", ""), re.I)) or s["id"] % 5 == 0
+            want = 2.0 if hero else 1.0
+            D = max(clip_d * want, L + 0.35); slow = min(2.2, max(want, D / clip_d))
+            mi = (f"minterpolate=fps={int(round(FPS * slow))}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,setpts={slow:.3f}*PTS,fps={FPS},"
+                  if slow > 1.15 else f"setpts={slow:.3f}*PTS,")
+            vf = (mi + ("hflip,crop=iw*0.88:ih*0.88,scale=768:512," if reuse else "") +
                   f"tpad=stop_mode=clone:stop_duration={max(0, D - clip_d * slow) + 0.05:.2f},{VF}")
             o = f"{d}/s{s['id']:04d}.mp4"
             ins = ["-i", src] + (["-i", a] if L else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])

@@ -164,8 +164,8 @@ def tick():
     w = s.get("week")
     # bench (first-time speed test); a bench that renders real shots switches the weekly movie on
     b = s.get("bench")
-    if b and b.get("state") in ("pushed", "running"):
-        k = status(b["slug"]); b["state"] = "running" if k in ("running", "queued") else k
+    if b and b.get("state") in ("pushed", "running", "queued"):
+        k = status(b["slug"]); b["state"] = k
         if k in ("complete", "error", "cancel"):
             dst = f"{pulse.OUT}/movie_bench"; shutil.rmtree(dst, ignore_errors=True)
             try:
@@ -179,10 +179,10 @@ def tick():
         if t.weekday() == 6: return  # Sunday: next week starts Monday
         if w: s["history"] = (s.get("history", []) + [w])[-20:]
         w = new_week(s); save(s)
-    running = next((d for d in w["days"] if d["state"] in ("pushed", "running")), None)
+    running = next((d for d in w["days"] if d["state"] in ("pushed", "running", "queued")), None)
     a = w.get("assemble")
     if running:
-        k = status(running["slug"]); running["state"] = "running" if k in ("running", "queued") else k
+        k = status(running["slug"]); running["state"] = k
         if k == "complete":
             try: on_day_done(w, running)
             except Exception as e: running["note"] = f"download fail: {e}"[:300]; log("day fetch", e)
@@ -190,8 +190,8 @@ def tick():
             try: fetch(running["slug"], f"{outdir(w)}/day{running['day']}_err", r"^(run_log\.txt|progress\.json)$")
             except Exception: pass
         save(s); return
-    if a and a["state"] in ("pushed", "running"):
-        k = status(a["slug"]); a["state"] = "running" if k in ("running", "queued") else k
+    if a and a["state"] in ("pushed", "running", "queued"):
+        k = status(a["slug"]); a["state"] = k
         if k == "complete":
             try: on_assemble_done(w); w["done"] = True
             except Exception as e: a["note"] = f"download/plan fail: {e}"[:300]; log("assemble fetch", e)
