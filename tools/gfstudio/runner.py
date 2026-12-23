@@ -226,6 +226,24 @@ def worker():
             traceback.print_exc(); time.sleep(60)
 
 
+_DISK = {"t": 0, "v": None}
+
+
+def disk():
+    """free space on the data disk and what uses it (cached 10 min; du over /data is not free on 1 vCPU)"""
+    if time.time() - _DISK["t"] < 600 and _DISK["v"]: return _DISK["v"]
+    u = shutil.disk_usage(DATA); top = {}
+    for d in glob.glob(DATA + "/*") + glob.glob(OUT + "/*") + glob.glob(WORK + "/*"):
+        try:
+            r = subprocess.run(["du", "-sm", d], capture_output=True, text=True, timeout=60)
+            top[d] = int(r.stdout.split()[0])
+        except Exception: pass
+    big = sorted(top.items(), key=lambda kv: -kv[1])[:12]
+    _DISK.update(t=time.time(), v={"total_gb": round(u.total / 1e9, 1), "used_gb": round(u.used / 1e9, 1), "free_gb": round(u.free / 1e9, 1),
+                                   "biggest_mb": [[k.replace(DATA, ""), v] for k, v in big]})
+    return _DISK["v"]
+
+
 def status():
     vids = []
     for f in sorted(glob.glob(OUT + "/*/meta.json"), key=os.path.getmtime, reverse=True):
@@ -233,7 +251,7 @@ def status():
         except Exception: pass
     ts = [{"id": t["id"], "topic": t.get("topic", t.get("title", "")), "made": made(t["id"])} for t in topics()]
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
-            "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "topics": ts, "videos": vids}
+            "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(), "topics": ts, "videos": vids}
 
 
 PACK_LOCK, PACK_BUSY = threading.Lock(), set()
