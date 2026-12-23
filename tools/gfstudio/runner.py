@@ -465,6 +465,12 @@ class H(SimpleHTTPRequestHandler):
             try: msg, ok = "✅ " + html.escape(pulse.oauth_callback(qs)) + " connect ho gaya!", True
             except Exception as e: msg, ok = "❌ " + html.escape(str(e)[:300]), False
             return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
+        if p == "/api/pulse/meta/callback":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                import meta; msg = "✅ " + html.escape(meta.callback(qs)) + " connect ho gaya!"
+            except Exception as e: msg = "❌ " + html.escape(str(e)[:300])
+            return self.page(200, f"<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;background:#0b1020;color:#fff;padding:30px;text-align:center'><h2>{msg}</h2><p><a style='color:#7dd3fc' href='../../../ui'>CreatorPulse par wapas jaiye</a></p>")
         if p.startswith("/api/pulse/"): return self.pulse("GET")
         if p == "/api/pack": return self.pack()
         if p == "/api/remote/claim": return self.remote_claim()

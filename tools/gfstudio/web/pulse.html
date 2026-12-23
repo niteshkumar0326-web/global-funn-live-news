@@ -104,7 +104,7 @@ function home(){
 function postRow(p){
   const src = p.src ? `${V}/out/${p.src}` : "";
   return `<div class="post"><div class="row"><span class="pill p-${p.status}">${esc(p.status)}</span><b>${esc(p.title)}</b></div>
-   <div class="mut">${esc(chName(p.slot))} · ${({short:"Short",long:"Long",bgm:"🎵 BGM",bgm_short:"🎵 BGM Short"})[p.kind]||p.kind} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}</div>
+   <div class="mut">${esc(chName(p.slot))} · ${({short:"Short",long:"Long",bgm:"🎵 BGM",bgm_short:"🎵 BGM Short"})[p.kind]||p.kind} · ${fmt(p.publish_at)}${p.yt_id?` · <a style="color:var(--acc)" target="_blank" href="https://youtu.be/${esc(p.yt_id)}">YouTube</a>`:""}${p.fb_id?" · 📘 FB":""}${p.ig_id?" · 📸 IG":""}${(p.fb_error||p.ig_error)?` · <a href="#" style="color:#fca5a5" title="${esc((p.fb_error||"")+" "+(p.ig_error||""))}" onclick="metaRetry('${p.id}');return false">⚠️ FB/IG dobara</a>`:""}</div>
    ${p.error?`<div class="mut" style="color:#fca5a5">${esc(p.error)}</div>`:""}${p.note?`<div class="mut">${esc(p.note)}</div>`:""}${p.thumb_note?`<div class="mut">${esc(p.thumb_note)}</div>`:""}
    <div class="row" style="margin-top:6px">${src?`<a class="btn g s" href="${src}" target="_blank" rel="noopener" download>⬇ Video</a>`:""}${p.thumb?`<a class="btn g s" href="${B}/out/${esc(p.thumb)}" download>⬇ Thumb</a>`:""}
    <button class="btn g s" onclick='copyMeta(${JSON.stringify(p.id)})'>📋 Title/Desc</button>
@@ -251,8 +251,30 @@ function settings(){
    ${["gemini_key|Gemini (aistudio.google.com/apikey)","groq_key|Groq (console.groq.com/keys)","openrouter_key|OpenRouter (openrouter.ai/keys)","cf_account|Cloudflare Account ID","cf_token|Cloudflare Workers AI token"].map(x=>{const [k,l]=x.split("|");return `<label>${l} ${(s.ai_keys||{})[k]?"(save hai)":""}</label><input id="ak_${k}" type="password" autocomplete="off">`}).join("")}
    <label>Upload mode</label><select id="s_mode"><option value="manual" ${s.mode==="manual"?"selected":""}>Manual — samay par "Due", main khud upload karunga</option><option value="api" ${s.mode==="api"?"selected":""}>Auto-upload (API)</option></select>
    <label><input type="checkbox" id="s_aud" style="width:auto" ${s.audited?"checked":""}> YouTube API audit paas ho gaya</label><p></p>
-   <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${modeNote()}`);
+   <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${metaCard()}${modeNote()}`);
 }
+function metaCard(){
+  const m = S.meta || {}; const pages = m.pages || [];
+  const rows = (S.channels||[]).map(c => { const mp = (m.map||{})[c.slot] || {};
+    return `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><b style="min-width:150px">${esc(c.name)}</b>
+      <select onchange="metaMap('${c.slot}',this.value,true)"><option value="">— Facebook/Instagram par mat bhejo —</option>${pages.map(p=>`<option value="${p.id}" ${mp.fb_page===p.id?"selected":""}>${esc(p.name)}${p.ig_user?" + IG @"+esc(p.ig_user):" (IG nahi juda)"}</option>`).join("")}</select></div>`; }).join("");
+  return `<div class="card"><h2>📘 Facebook + 📸 Instagram (Reels)</h2>
+   <p class="mut">Har Short YouTube par jaate hi channel ke Facebook Page aur uske Instagram par Reel ban kar jayega.</p>
+   ${m.app ? "" : `<p class="mut">1) developers.facebook.com par ek Business app banaiye, "Facebook Login for Business" jodiye. 2) Valid OAuth Redirect URI mein yeh daaliye:</p>`}
+   <label>OAuth Redirect URI</label><input readonly value="${esc(m.redirect_uri||"")}" onclick="this.select()">
+   <label>Meta App ID</label><input id="s_mid" value="${esc(m.app_id||"")}" autocomplete="off">
+   <label>Meta App Secret ${m.app?"(save hai)":""}</label><input id="s_msec" type="password" autocomplete="off">
+   <p></p><button class="btn g" onclick="saveMeta()">App save</button>
+   ${m.app ? `<button class="btn" onclick="metaConnect()">${m.user?"🔄 Dobara connect":"🔗 Facebook connect"}</button>` : ""}
+   ${m.user ? `<p class="mut">✅ ${esc(m.user)} — ${pages.length} Page juda (${esc(m.connected_at||"")}) · <a href="#" onclick="metaOff();return false">hataiye</a></p>${rows}` : ""}
+  </div>`;
+}
+async function saveMeta(){ const v=k=>document.getElementById(k).value;
+  try { await api("/api/pulse/settings",{meta_app_id:v("s_mid"),meta_app_secret:v("s_msec")}); toast("Meta app save ho gaya"); boot(); } catch(e){ toast(e.message); } }
+async function metaConnect(){ try { const r = await api("/api/pulse/meta_oauth_url",{}); location.href = r.url; } catch(e){ toast(e.message); } }
+async function metaMap(slot, page, on){ try { await api("/api/pulse/meta_map",{slot, fb_page:page, on}); toast(page?"Juda ✅":"Band kiya"); boot(); } catch(e){ toast(e.message); } }
+async function metaRetry(id){ try { await api("/api/pulse/meta_retry",{id}); toast("Facebook/Instagram par dobara bhej rahe hain"); } catch(e){ toast(e.message); } }
+async function metaOff(){ if(!confirm("Facebook connection hataayein?")) return; try { await api("/api/pulse/meta_disconnect",{}); boot(); } catch(e){ toast(e.message); } }
 async function loadJson(inp){ const f = inp.files[0]; if(!f) return;
   try { const j = JSON.parse(await f.text()); const w = j.web || j.installed || {};
     if (!w.client_id || !w.client_secret) return toast("Yeh sahi file nahi lagti");

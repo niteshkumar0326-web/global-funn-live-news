@@ -56,6 +56,7 @@ def upscale_4k(folder):
         r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", p, "-vf", f"scale={W}:{H}:flags=lanczos,unsharp=5:5:0.6:5:5:0.0",
                             "-c:v", "libx264", "-preset", "faster", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
         if r.returncode == 0 and os.path.getsize(tmp) > 10000:
+            if v == "short.mp4": shutil.copy(p, os.path.join(folder, "short_1080.mp4"))  # Facebook/Instagram Reels copy
             os.replace(tmp, p); print(f"4K {v}: {W}x{H} in {time.time() - t0:.0f}s, {os.path.getsize(p) / 1e6:.0f} MB", flush=True)
         else:
             print("4K skipped for", v, flush=True)

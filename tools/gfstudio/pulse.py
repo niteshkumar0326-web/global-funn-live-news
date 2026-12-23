@@ -295,6 +295,9 @@ def publisher():
                     vid = upload(due); upd = {"status": "uploaded", "yt_id": vid, "uploaded_at": now().isoformat(timespec="minutes"),
                                               "note": "" if settings().get("audited") else "Audit se pehle API upload private-lock ho sakta hai"}
                     log("uploaded", due["id"], vid)
+                    try:
+                        import meta; meta.enqueue({**due, "yt_id": vid})  # Shorts also go to the Facebook Page + Instagram
+                    except Exception as e: log("meta queue", e)
                 except Exception as e:
                     msg = str(e)
                     if "quotaExceeded" in msg or "uploadLimitExceeded" in msg or "rateLimitExceeded" in msg:
@@ -437,13 +440,19 @@ def state():
     return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token")},
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
-            "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
+            "meta": _meta_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
+
+
+def _meta_info():
+    try:
+        import meta; return meta.info()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])
@@ -512,7 +521,11 @@ def fix_video(slot, vid, title=None, desc=None, tags=None):
     log("doctor fixed", slot, vid); return {"ok": True, "title": r.get("snippet", {}).get("title")}
 
 
-def start(): threading.Thread(target=publisher, daemon=True).start()
+def start():
+    threading.Thread(target=publisher, daemon=True).start()
+    try:
+        import meta; meta.start()
+    except Exception as e: log("meta start", e)
 
 
 def api(method, path, qs, body):
@@ -529,6 +542,14 @@ def api(method, path, qs, body):
         if p == "settings": save_settings(body); return 200, state()
         if p == "oauth_url": return 200, {"url": oauth_url(body.get("slot", "gf"))}
         if p == "disconnect": disconnect(body.get("slot", "")); return 200, state()
+        if p == "meta_oauth_url":
+            import meta; return 200, {"url": meta.oauth_url()}
+        if p == "meta_map":
+            import meta; meta.set_map(body.get("slot", ""), body.get("fb_page", ""), body.get("on", True), body.get("ig", True)); return 200, state()
+        if p == "meta_disconnect":
+            import meta; meta.disconnect(); return 200, state()
+        if p == "meta_retry":
+            import meta; return 200, meta.retry(body.get("id"))
         if p == "channel_add": channel_add(body); return 200, state()
         if p == "channel_remove": channel_remove(body.get("slot", "")); return 200, state()
         if p == "post": return 200, add_post({k: v for k, v in body.items() if k != "pin"})
