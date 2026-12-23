@@ -37,7 +37,8 @@ for s in cfg["songs"]:
     done.append(s["id"]); print("song ok", s["id"], round(time.time() - t0), "s", flush=True)
 json.dump(done, open("/kaggle/working/songs/done.json", "w"))
 ''')
-    r = subprocess.run("cd /tmp/ace && .venv/bin/python gen_gf.py", shell=True, capture_output=True, text=True)
+    # T4 is pre-Ampere: float16 overflows to NaN in ACE-Step, so run in float32
+    r = subprocess.run("cd /tmp/ace && ACESTEP_DTYPE=float32 .venv/bin/python gen_gf.py", shell=True, capture_output=True, text=True, env={**os.environ, "ACESTEP_DTYPE": "float32"})
     log(r.stdout[-4000:]); log(r.stderr[-4000:])
     for f in glob.glob(f"{W}/songs/*.flac"):  # small mp3s for the VPS
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, "-b:a", "192k", f[:-5] + ".mp3"]); os.remove(f)

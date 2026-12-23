@@ -28,6 +28,8 @@ def bhajans():
 def tick():
     s = st()
     if not movie.creds()[0]: return
+    for j in s["jobs"].values():  # an old 'done' job that gave no audio counts as failed (so it is tried again)
+        if j["state"] == "done" and not any(i in s["audio"] for i in j["ids"]): j["state"] = "failed"; j["tries"] = j.get("tries", 0) + 1
     for slug, j in list(s["jobs"].items()):
         if j["state"] in ("done", "failed"): continue
         k = movie.status(slug)
@@ -84,5 +86,5 @@ def _logtail(slug, n=1800):
 
 
 def public():
-    s = st(); jobs = {k: {**v, **({"log": _logtail(k)} if v.get("state") == "done" and not any(m in s["audio"] for m in v["ids"]) else {})} for k, v in s["jobs"].items()}
+    s = st(); jobs = {k: {**v, **({"log": _logtail(k)} if v.get("state") in ("done", "failed") and not any(m in s["audio"] for m in v["ids"]) else {})} for k, v in s["jobs"].items()}
     return {"jobs": jobs, "with_audio": list(s["audio"]), "made": s["made"]}
