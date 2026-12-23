@@ -388,7 +388,34 @@ PROGRESS = {}
 # ---------------- voice ----------------
 VOICES = {"male": ["hi-IN-MadhurNeural"], "female": ["hi-IN-SwaraNeural"]}
 PITCH = ["+0Hz", "-8Hz", "+8Hz", "-14Hz", "+14Hz", "-4Hz"]
+_KOK = []
+def kokoro():
+    """Our own voice model (Kokoro, open source, runs on the Kaggle machine): no online service needed."""
+    if _KOK: return _KOK[0]
+    try:
+        pip("kokoro-onnx==0.6.1", "soundfile"); from kokoro_onnx import Kokoro
+        R = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"; os.makedirs("/tmp/kok", exist_ok=True)
+        for f, u in (("k.onnx", "kokoro-v1.0.int8.onnx"), ("v.bin", "voices-v1.0.bin")):
+            if not os.path.exists(f"/tmp/kok/{f}"): sh(["curl", "-sL", "-o", f"/tmp/kok/{f}", f"{R}/{u}"])
+        _KOK.append(Kokoro("/tmp/kok/k.onnx", "/tmp/kok/v.bin")); log("kokoro voice ready")
+    except Exception as e: log("kokoro unavailable, edge-tts fallback", repr(e)[:200]); _KOK.append(None)
+    return _KOK[0]
+
 def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%"):
+    k = kokoro()
+    if k is not None and CFG.get("voice_engine", "kokoro") == "kokoro":
+        try:
+            import soundfile as sf
+            hz = int(re.sub(r"[^0-9-]", "", pitch) or 0); fem = "Swara" in voice
+            kv = ("hf_alpha" if hz >= 0 else "hf_beta") if fem else ("hm_omega" if hz <= 0 else "hm_psi")
+            sp = 1.0 + int(re.sub(r"[^0-9-]", "", rate) or 0) / 100.0
+            a, sr = k.create(text, voice=kv, speed=max(0.75, min(1.25, sp)), lang="hi")
+            wav = out + ".wav"; sf.write(wav, a, sr)
+            f = 1 + max(-14, min(14, hz)) / 200.0  # small pitch change so several characters sharing a voice still sound different
+            af = f"asetrate={sr}*{f:.3f},aresample={sr},atempo={1/f:.3f}" if abs(hz) >= 4 else "anull"
+            r = sh(["ffmpeg", "-y", "-i", wav, "-af", af, "-ar", "24000", out], check=False)
+            if r.returncode == 0 and os.path.getsize(out) > 800: return True
+        except Exception as e: log("kokoro line fail, edge-tts", repr(e)[:150])
     for i in range(4):
         r = sh([sys.executable, "-m", "edge_tts", "--voice", voice, f"--pitch={pitch}", f"--rate={rate}", "--text", text, "--write-media", out], check=False)
         if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 800: return True
