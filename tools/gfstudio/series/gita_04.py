@@ -1,0 +1,27 @@
+SERIES = "गीता ज्ञान • जीवन की सीख"; CHANNEL = "Julie Bhakti Sagar"; SEED = 24
+TITLE = "गीता अध्याय 4 की सीख (ज्ञान योग) | भगवान बार-बार क्यों आते हैं? | Bhagavad Gita Chapter 4"
+DESC = ("श्रीमद् भगवद् गीता अध्याय 4 — ज्ञान कर्म संन्यास योग। ये ज्ञान सबसे पहले किसे मिला, कृष्ण के अवतार का रहस्य, "
+        "'यदा यदा हि धर्मस्य', कर्म में अकर्म, गुरु से सीखने का तरीका, और श्रद्धा से ज्ञान — आसान भाषा में, रोज़ की ज़िंदगी के उदाहरणों के साथ।\n"
+        "चित्र AI से बनाए गए हैं।\n#BhagavadGita #GitaGyan #JnanaYoga #Krishna")
+TAGS = ["bhagavad gita", "gita adhyay 4", "gyan yog", "gita chapter 4", "yada yada hi dharmasya", "gita gyan", "krishna updesh", "life lessons gita", "geeta saar"]
+SHORT_HEAD = "गीता अध्याय 4"; SHORT_TITLE = "भगवान धरती पर कब आते हैं? 🙏 गीता अध्याय 4 #Shorts"
+THUMB = {"text": "यदा यदा हि धर्मस्य", "sub": "गीता अध्याय 4 की सीख", "set": "dawn", "symbol": "chariot"}
+ART_STYLE = 'Indian devotional epic oil painting inspired by Raja Ravi Varma, warm golden light, cinematic wide composition, rich colors, highly detailed, no text, no watermark'
+SCENES = [
+ dict(art='Lord Krishna glowing with divine light rising above a dark stormy world, people looking up with hope, dramatic sky', set="dawn", symbol="om", zoom=(1.2, 1.45), say="जब-जब दुनिया में अधर्म बढ़ता है, भगवान ख़ुद आते हैं। ये वादा, ख़ुद कृष्ण ने किया है। सुनिए!", sfx=[("ding", 0)]),
+ dict(kind="title", set="battlefield", title="गीता अध्याय 4", sub="ज्ञान योग • भगवान बार-बार क्यों आते हैं", dur=4.2, sfx=[("sting", 0)]),
+ dict(art='Krishna and Arjuna seated on a golden chariot between two armies at sunrise, flags fluttering', set="battlefield", say="जय श्री कृष्ण! पिछले अध्याय में, कृष्ण ने सिखाया था, काम से भागो मत, काम को यज्ञ समझो। अब चौथे अध्याय में, बात आगे बढ़ती है।", symbol="chariot"),
+ dict(art='The radiant sun god receiving wisdom from Lord Vishnu in a cosmic golden sky, ancient divine scene', set="dawn", say="कृष्ण कहते हैं, ये योग मैंने सबसे पहले, सूर्यदेव विवस्वान को सिखाया था। फिर मनु को, और राजा इक्ष्वाकु को। समय के साथ, ये ज्ञान खो गया।", zoom=(1.0, 1.25)),
+ dict(art='Arjuna looking puzzled with folded hands asking Krishna a question, soft evening light on the chariot', set="dusk", say="अर्जुन हैरान हुए। बोले, आपका जन्म तो अभी हुआ है, और सूर्यदेव तो बहुत पहले के हैं। फिर आपने उन्हें कैसे सिखाया?", figures=[("prince", 560, 640, 1.1, 1)]),
+ dict(art='Krishna smiling with a cosmic aura, many faint images of past ages behind him, mystical', set="night", say="कृष्ण मुस्कुराए। बोले, अर्जुन, तुम्हारे और मेरे, बहुत जन्म हो चुके हैं। मैं उन सबको जानता हूँ, तुम नहीं जानते।", symbol="om", sfx=[("ding", 1.0)]),
+ dict(art='Krishna raising his hand in blessing over a world in turmoil, light breaking through dark clouds', kind="quote", set="dawn", shloka="यदा यदा हि धर्मस्य ग्लानिर्भवति भारत", say="जब-जब धर्म की हानि होती है, और अधर्म बढ़ता है, तब-तब मैं, ख़ुद को प्रकट करता हूँ।", sfx=[("ding", .3)]),
+ dict(art='Good people being protected under a glowing divine shield while darkness retreats, symbolic, hopeful', kind="quote", set="temple", shloka="परित्राणाय साधूनां विनाशाय च दुष्कृताम्", say="अच्छे लोगों की रक्षा के लिए, बुराई के अंत के लिए, और धर्म को फिर से मज़बूत करने के लिए, मैं हर युग में आता हूँ।"),
+ dict(art='A calm Indian mother cooking for her family with a peaceful smile, warm kitchen light, selfless service', set="town", say="फिर कृष्ण कहते हैं, जो फल की चिंता छोड़कर काम करता है, वो काम करते हुए भी, बंधन में नहीं बँधता। जैसे माँ, बिना हिसाब रखे, सबके लिए खाना बनाती है।", symbol="diya"),
+ dict(art='A young student bowing respectfully before a wise teacher under a banyan tree, asking a question, ashram', kind="quote", set="ashram", shloka="तद्विद्धि प्रणिपातेन परिप्रश्नेन सेवया", say="ज्ञान कैसे मिले? झुककर, विनम्रता से। सच्चे सवाल पूछकर। और सेवा करके। आगे देखिए, गीता के हिसाब से, दुनिया की सबसे पवित्र चीज़ क्या है।", sfx=[("sting", 9.0)]),
+ dict(art='A brilliant fire burning away dry wood into light, sparks rising into night sky, symbolic', set="night", say="कृष्ण कहते हैं, जैसे जलती आग, लकड़ी को राख कर देती है, वैसे ही ज्ञान की आग, सारे कर्मों के बंधन जला देती है।", zoom=(1.0, 1.25)),
+ dict(art='A shining lamp of knowledge glowing in a dark room, a child reading a book beside it, peaceful', kind="quote", set="river", shloka="न हि ज्ञानेन सदृशं पवित्रमिह विद्यते", say="इस दुनिया में, ज्ञान जैसा पवित्र, और कुछ भी नहीं। और ये ज्ञान मिलता है उसे, जिसमें श्रद्धा हो, और जो मन को साध ले।", symbol="lotus"),
+ dict(art='Arjuna standing tall with his bow, determined and confident, Krishna beside him at sunrise', set="battlefield", say="आख़िर में कृष्ण कहते हैं, अर्जुन, ज्ञान की तलवार से, अपने मन के संदेह को काटो। उठो, और योग में स्थित होकर, अपना कर्म करो।", figures=[("prince", 640, 640, 1.25, 1)], sfx=[("thud", 4.0)]),
+ dict(kind="card", title="गीता अध्याय 4 की 4 सीख", items=[("star", "अंधेरा कितना भी हो, अच्छाई की जीत होती है"), ("star", "फल की चिंता छोड़ो, तो काम बोझ नहीं लगता"), ("star", "सीखना है तो विनम्र बनो, सवाल पूछो"), ("star", "शक को ज्ञान से काटो, फिर पूरे मन से काम करो")],
+      say="तो याद रखिए चार बातें: अच्छाई की जीत होती है। फल की चिंता छोड़ो। सीखना है, तो विनम्र बनो। और शक को, ज्ञान से काटो।"),
+ dict(kind="outro", set="temple", symbol="om", say="अगले अध्याय में, कर्म संन्यास योग की बात करेंगे, यानी, सब छोड़ देना बेहतर है, या काम करते रहना? जय श्री कृष्ण! वीडियो अच्छा लगे तो लाइक और सब्सक्राइब ज़रूर करें।", sfx=[("ding", 0)]),
+]
