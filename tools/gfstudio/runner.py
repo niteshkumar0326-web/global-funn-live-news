@@ -292,6 +292,9 @@ def worker():
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
                     except Exception as e: log("cleanup", e)
+                    try:
+                        import inspire; inspire.refresh(); log("inspiration channels refreshed")
+                    except Exception as e: log("inspire", e)
                     STATE["last_auto"] = today; save_state(STATE)
                 job = STATE["queue"][0] if STATE["queue"] else None
                 if job: STATE["running"] = job
@@ -352,7 +355,13 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public()}
+
+
+def _inspire_public():
+    try:
+        import inspire; return inspire.public()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 def _movie_public():

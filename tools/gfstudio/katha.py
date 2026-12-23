@@ -191,6 +191,7 @@ def symbol(cr, kind, x, y, s, t):
 
 
 _S = {}
+CH_NAME = [""]  # channel name for the watermark (set in build)
 ICONS = {"train": "🚆", "plane": "✈", "bus": "🚌", "hotel": "🏨", "food": "🍲", "clock": "🕓", "temple": "🛕", "star": "⭐", "map": "📍", "tip": "💡", "money": "₹"}
 
 
@@ -224,6 +225,7 @@ def icon(cr, kind, x, y, s=1.0):
 
 # ---------------- build ----------------
 def build(ep, out, stills=False):
+    CH_NAME[0] = getattr(ep, "CHANNEL", "")
     os.makedirs(out, exist_ok=True)
     voice = getattr(ep, "VOICE", "hf_alpha"); spd = getattr(ep, "SPEED", .98)
     tl, t = [], 0.0
@@ -268,11 +270,11 @@ def build(ep, out, stills=False):
     def scene_frame(cr, e, tt):
         sc = e["sc"]; lt = tt - e["t0"]; u = lt / max(.01, e["dur"]); kind = sc.get("kind", "scene")
         if kind in ("scene", "title", "outro", "quote"):
-            # retention: a new camera framing every ~6 s inside a long scene (wide -> push-in -> pan -> low angle)
+            # retention: a new camera framing every ~4 s inside a long scene (like the owner's reference documentary)
             SHOTS = [((1.0, 1.1), 0, 0), ((1.35, 1.5), -180, -40), ((1.15, 1.2), 160, 0), ((1.5, 1.6), 140, -60), ((1.05, 1.18), -120, 20)]
-            si = int(lt // 6) if kind == "scene" and e["dur"] > 9 else 0
+            si = int(lt // 4) if kind == "scene" and e["dur"] > 6 else 0
             (z0, z1), sx0, sy0 = SHOTS[(si + hash(sc.get("say", "")) % 3 * (si > 0)) % len(SHOTS)] if si else (sc.get("zoom", (1.0, 1.12)), 0, 0)
-            uu = ((lt - si * 6) / 6) if si or (kind == "scene" and e["dur"] > 9) else u
+            uu = ((lt - si * 4) / 4) if si or (kind == "scene" and e["dur"] > 6) else u
             z = z0 + (z1 - z0) * ease(min(1, uu)); px = sc.get("pan", 0) * (u - .5) + sx0 * (1 - .3 * uu)
             cr.save(); cr.translate(640, 360); cr.scale(z, z); cr.translate(-640 - px, -360 - sy0)
             art = arts.get(sc.get("art"))

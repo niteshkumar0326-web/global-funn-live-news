@@ -54,10 +54,10 @@ def ensure_cli():
     subprocess.run(["pip", "install", "-q", "--no-cache-dir", "kaggle>=1.8"], capture_output=True, timeout=600)
 
 
-def push(slug, cfg, sources=(), gpu=True):
+def push(slug, cfg, sources=(), gpu=True, kernel="movie/kernel.py", marker="CFG = {}  # <-- filled by movie.py"):
     user = creds()[0]
     d = f"/tmp/kpush/{slug}"; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    src = open(f"{HERE}/movie/kernel.py", encoding="utf-8").read().replace("CFG = {}  # <-- filled by movie.py", "import json as _j; CFG = _j.loads(" + repr(json.dumps(cfg, ensure_ascii=False)) + ")", 1)
+    src = open(f"{HERE}/{kernel}", encoding="utf-8").read().replace(marker, "import json as _j; CFG = _j.loads(" + repr(json.dumps(cfg, ensure_ascii=False)) + ")", 1)
     open(f"{d}/kernel.py", "w", encoding="utf-8").write(src)
     meta = {"id": f"{user}/{slug}", "title": slug, "code_file": "kernel.py", "language": "python", "kernel_type": "script",
             "is_private": True, "enable_gpu": gpu, "enable_internet": True, "dataset_sources": [], "competition_sources": [],

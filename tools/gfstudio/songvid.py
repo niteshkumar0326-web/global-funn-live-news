@@ -1,0 +1,93 @@
+"""Song video: original devotional song (audio from songs/song_kernel.py) + photoreal AI art with slow camera, crossfades,
+title card and a lower-third, then the cinematic pass. python songvid.py <bhajan.py> <song.mp3> <out_dir>
+-> video.mp4, short.mp4, thumbnail.jpg, meta.json (picked up by CreatorPulse autoplan)."""
+import os, sys, json, math, importlib, subprocess, datetime
+import numpy as np, cv2
+APP = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, APP)
+FPS = 24
+
+
+def dur(f):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], capture_output=True, text=True)
+    return float(r.stdout.strip() or 0)
+
+
+def text_rgba(size, lines):
+    from PIL import Image, ImageDraw, ImageFont, features
+    im = Image.new("RGBA", size, (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    eng = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+    for txt, fs, col, y, box in lines:
+        if not txt: continue
+        f = ImageFont.truetype(f"{APP}/fonts/Mukta-ExtraBold.ttf", fs, layout_engine=eng)
+        while d.textlength(txt, font=f) > size[0] * .9 and fs > 18: fs -= 3; f = ImageFont.truetype(f"{APP}/fonts/Mukta-ExtraBold.ttf", fs, layout_engine=eng)
+        w = d.textlength(txt, font=f); yy = y if y >= 0 else size[1] + y
+        if box: d.rounded_rectangle([(size[0] - w) / 2 - 24, yy - 8, (size[0] + w) / 2 + 24, yy + fs * 1.35], 18, fill=(0, 0, 0, 140))
+        d.text(((size[0] - w) / 2, yy), txt, font=f, fill=col, stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    a = np.array(im); return a[..., :3][..., ::-1].astype(np.float32), a[..., 3:4].astype(np.float32) / 255
+
+
+def load_art(ep, W, H):
+    import aiart
+    out = []
+    for i, pr in enumerate(ep.ART):
+        p = aiart.fetch(f"{pr}, {ep.ART_STYLE}", 1344, 768, seed=abs(hash(ep.ID)) % 9999 + i)
+        img = cv2.imread(p) if p else None
+        if img is None:  # soft saffron gradient if no art
+            g = np.linspace(0, 1, H)[:, None, None]; img = (np.array([20, 60, 120]) * (1 - g) + np.array([40, 140, 230]) * g).astype(np.uint8) * np.ones((1, W, 1), np.uint8)
+        out.append(img)
+    return out
+
+
+def frame_of(img, W, H, u, k):
+    """slow push-in / pan (Ken Burns), alternating direction per image"""
+    h0, w0 = img.shape[:2]; s = max(W / w0, H / h0) * (1.06 + .08 * u)
+    dx = (w0 * s - W) * (.5 + .35 * (u - .5) * (1 if k % 2 else -1)); dy = (h0 * s - H) * (.5 + .2 * (u - .5))
+    M = np.float32([[s, 0, -dx], [0, s, -dy]])
+    return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+
+def render(ep, arts, audio, path, W, H, t0, t1, title_secs=7.0):
+    L = t1 - t0; n = int(L * FPS); per = L / len(arts); xf = 1.2
+    t_rgb, t_a = text_rgba((W, H), [(ep.TITLE.split("|")[0].strip(), int(H * .085), (255, 255, 255, 255), int(H * .38), False),
+                                    ("🎵 " + ep.CHANNEL, int(H * .045), (255, 210, 80, 255), int(H * .52), False)])
+    l_rgb, l_a = text_rgba((W, H), [("🎵 " + ep.TITLE.split("|")[0].strip() + "  •  " + ep.CHANNEL, int(H * .034), (255, 255, 255, 255), -int(H * .085), True)])
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-ss", str(t0), "-t", str(L), "-i", audio, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                          "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],
+                         stdin=subprocess.PIPE)
+    for i in range(n):
+        t = i / FPS; k = min(len(arts) - 1, int(t / per)); u = (t - k * per) / per
+        fr = frame_of(arts[k], W, H, u, k).astype(np.float32)
+        if k + 1 < len(arts) and t > (k + 1) * per - xf:  # crossfade into the next image
+            a = (t - ((k + 1) * per - xf)) / xf; fr = fr * (1 - a) + frame_of(arts[k + 1], W, H, 0, k + 1).astype(np.float32) * a
+        if t < title_secs:
+            a = min(1, t / .8, (title_secs - t) / .8) * t_a; fr = fr * (1 - a * .35) + t_rgb * a
+        elif t < L - 3:
+            a = min(1, (t - title_secs) / 1.0) * l_a; fr = fr * (1 - a) + l_rgb * a
+        fr *= min(1, t / .8, (L - t) / 1.2)  # fade from/to black
+        p.stdin.write(np.clip(fr, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close(); p.wait()
+    return p.returncode == 0
+
+
+def main(ep_path, audio, out):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(ep_path)))
+    ep = importlib.import_module(os.path.basename(ep_path)[:-3]); os.makedirs(out, exist_ok=True)
+    D = dur(audio)
+    arts = load_art(ep, 1280, 720)
+    render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D)
+    s0 = min(max(0, D * .28), max(0, D - 55)); vert = [cv2.resize(a[:, max(0, (a.shape[1] - int(a.shape[0] * 9 / 16)) // 2):][:, :int(a.shape[0] * 9 / 16)], (720, 1280)) for a in arts]
+    render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 720, 1280, s0, min(D, s0 + 52), title_secs=4.0)
+    th = frame_of(arts[min(1, len(arts) - 1)], 1280, 720, .5, 0).astype(np.float32)
+    rgb, a = text_rgba((1280, 720), [(getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()), 96, (255, 225, 90, 255), 470, False), ("नया भजन", 48, (255, 255, 255, 255), 60, True)])
+    cv2.imwrite(f"{out}/thumbnail.jpg", np.clip(th * (1 - a) + rgb * a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "bhajan", "episode": ep.ID, "title": ep.TITLE[:100], "desc": ep.DESC,
+            "tags": ep.TAGS, "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts #Bhajan", "short_tags": ep.TAGS,
+            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(D, 1),
+            "note": "AI music + voice: YouTube par 'Altered or synthetic content' = Yes."}
+    json.dump(meta, open(f"{out}/meta.json", "w"), ensure_ascii=False, indent=1)
+    print("songvid done", out, round(D, 1), flush=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], sys.argv[3])

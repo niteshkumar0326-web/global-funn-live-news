@@ -1,0 +1,68 @@
+"""Inspiration channels the owner follows (topics only — our scripts, images, voice and music are always our own).
+Once a day the engine reads each channel's public video list (titles, length, views) and keeps it in
+/data/pulse/inspire.json; the public status shows it, and the daily writer turns new topics into our own episodes."""
+import os, re, json, time, urllib.request
+
+DATA = os.environ.get("GF_DATA", "/data"); F = f"{DATA}/pulse/inspire.json"
+CHANNELS = {"UCyVYa8485Ox6kPFPu8jZolw": {"name": "Ravi worldtube", "for": ["jb", "cf2b45e"], "style": "long photoreal itihas/rahasya documentary"}}
+
+
+def _get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "hi-IN,hi;q=0.9,en;q=0.8"})
+    with urllib.request.urlopen(req, timeout=40) as r: return r.read().decode("utf-8", "ignore")
+
+
+def _walk(o, out):
+    if isinstance(o, dict):
+        vr = o.get("videoRenderer")
+        if isinstance(vr, dict) and vr.get("videoId"):
+            t = "".join(x.get("text", "") for x in vr.get("title", {}).get("runs", []))
+            out.append({"id": vr["videoId"], "title": t, "views": (vr.get("viewCountText") or {}).get("simpleText", ""),
+                        "length": (vr.get("lengthText") or {}).get("simpleText", "")})
+        lv = o.get("lockupViewModel")
+        if isinstance(lv, dict) and lv.get("contentId"):
+            md = (lv.get("metadata") or {}).get("lockupMetadataViewModel") or {}
+            t = (md.get("title") or {}).get("content", "")
+            parts = json.dumps(md.get("metadata", {}), ensure_ascii=False)
+            v = re.search(r'"content": "([^"]*(?:views|व्यूज़|K|M)[^"]*)"', parts)
+            out.append({"id": lv["contentId"], "title": t, "views": v.group(1) if v else ""})
+        for v in o.values(): _walk(v, out)
+    elif isinstance(o, list):
+        for v in o: _walk(v, out)
+
+
+def videos(cid):
+    html = _get(f"https://www.youtube.com/channel/{cid}/videos")
+    m = re.search(r"var ytInitialData = (\{.*?\});</script>", html, re.S)
+    out = []
+    if m:
+        try: _walk(json.loads(m.group(1)), out)
+        except Exception: pass
+    seen, res = set(), []
+    for v in out:
+        if v["title"] and v["id"] not in seen: seen.add(v["id"]); res.append(v)
+    return res
+
+
+def load():
+    try: return json.load(open(F))
+    except Exception: return {}
+
+
+def refresh(force=False):
+    s = load()
+    if not force and time.time() - s.get("at", 0) < 20 * 3600: return s
+    for cid, c in CHANNELS.items():
+        try:
+            vs = videos(cid); old = {v["id"] for v in s.get(cid, {}).get("videos", [])}
+            s[cid] = {**c, "videos": vs[:60], "new": [v for v in vs if old and v["id"] not in old][:10] or s.get(cid, {}).get("new", [])}
+        except Exception as e: s.setdefault(cid, dict(c))["error"] = str(e)[:200]
+    s["at"] = time.time()
+    os.makedirs(os.path.dirname(F), exist_ok=True); json.dump(s, open(F, "w"), ensure_ascii=False, indent=1)
+    return s
+
+
+def public():
+    s = load()
+    return {cid: {k: v.get(k) for k in ("name", "for", "style", "new", "error")} | {"latest": [x["title"] for x in v.get("videos", [])[:12]]}
+            for cid, v in s.items() if isinstance(v, dict)}
