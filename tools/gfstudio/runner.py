@@ -359,7 +359,7 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public()}
 
 
 _CF = {"at": 0, "res": None}
@@ -380,6 +380,12 @@ def _keys_public():
         _CF.update(at=_t.time(), res=res, sig=hash(acc + tok))
     if _CF["res"]: out["cloudflare_check"] = _CF["res"]
     return out
+
+
+def _images_public():
+    try:
+        import images; return images.public()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 def _songs_public():
@@ -557,6 +563,7 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/pack": return self.pack()
         if p == "/api/remote/claim": return self.remote_claim()
         if p == "/api/remote/peek": return self.remote_peek()
+        if p == "/api/remote/art": return self.remote_art()
         if p in ("/", "/api/status"): return self.j(200, status())
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
@@ -573,6 +580,15 @@ class H(SimpleHTTPRequestHandler):
             job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
         log("REMOTE claimed", job, "run", c.get("run_id"))
         return self.j(200, {"spec": r["spec"]})
+    def remote_art(self):
+        """our own factory image for a GitHub render (GitHub-signed token only)"""
+        if not self.gh(): return self.j(403, {"error": "github token rejected"})
+        k = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
+        if not re.fullmatch(r"f_[0-9a-f]{18}", k): return self.j(400, {"error": "bad key"})
+        f = os.path.join(os.environ.get("GF_AIART", "/data/aiart"), k + ".jpg")
+        if not os.path.exists(f): return self.j(404, {"error": "no image"})
+        b = open(f, "rb").read(); self.send_response(200); self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def remote_peek(self):
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
         with LOCK:

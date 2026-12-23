@@ -1,6 +1,7 @@
 """Song video: original devotional song (audio from songs/song_kernel.py) + photoreal AI art with slow camera, crossfades,
 title card and a lower-third, then the cinematic pass. python songvid.py <bhajan.py> <song.mp3> <out_dir>
 -> video.mp4, short.mp4, thumbnail.jpg, meta.json (picked up by CreatorPulse autoplan)."""
+import hashlib
 import os, sys, json, math, importlib, subprocess, datetime
 import numpy as np, cv2
 APP = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, APP)
@@ -30,7 +31,7 @@ def load_art(ep, W, H):
     import aiart
     out = []
     for i, pr in enumerate(ep.ART):
-        p = aiart.fetch(f"{pr}, {ep.ART_STYLE}", 1344, 768, seed=abs(hash(ep.ID)) % 9999 + i)
+        p = aiart.fetch(f"{pr}, {ep.ART_STYLE}", 1344, 768, seed=int(hashlib.md5(ep.ID.encode()).hexdigest()[:4], 16) + i)
         img = cv2.imread(p) if p else None
         if img is None:  # soft saffron gradient if no art
             g = np.linspace(0, 1, H)[:, None, None]; img = (np.array([20, 60, 120]) * (1 - g) + np.array([40, 140, 230]) * g).astype(np.uint8) * np.ones((1, W, 1), np.uint8)

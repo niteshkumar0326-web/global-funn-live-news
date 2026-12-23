@@ -4,7 +4,7 @@ or POLLINATIONS_KEY) -> anonymous Pollinations (slow: ~1 image / 45 s). Rejects 
 import os, json, time, hashlib, urllib.request, urllib.parse, base64
 import numpy as np, cv2
 
-CACHE = os.environ.get("GF_AIART", "/data/aiart"); os.makedirs(CACHE, exist_ok=True)
+CACHE = os.environ.get("GF_AIART") or os.path.join(os.environ.get("GF_DATA", "/data"), "aiart"); os.makedirs(CACHE, exist_ok=True)
 _last = [0.0]
 
 
@@ -67,8 +67,30 @@ def _gemini(prompt):
     except Exception: return None
 
 
+def pkey(prompt, w, h):
+    """key of an image made by our own Kaggle image factory (images.py): prompt + size, no seed"""
+    return "f_" + hashlib.sha1(f"{prompt}|{w}x{h}".encode()).hexdigest()[:18]
+
+
+def _factory(prompt, w, h):
+    """our own image first: local cache (VPS), else ask the VPS for it when rendering on GitHub"""
+    k = pkey(prompt, w, h); path = f"{CACHE}/{k}.jpg"
+    if os.path.exists(path): return path
+    if os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
+        try:
+            u, t = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"], os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+            tok = json.loads(_get(u + "&audience=gfstudio-render", {"Authorization": "Bearer " + t}, 30))["value"]
+            st = os.environ.get("STUDIO_URL", "http://201.18.192.185:8090").rstrip("/")
+            data = _get(f"{st}/api/remote/art?k={k}", {"Authorization": "Bearer " + tok}, 60)
+            if data and data[:2] == b"\xff\xd8": open(path, "wb").write(data); return path
+        except Exception: pass
+    return None
+
+
 def fetch(prompt, w=1280, h=720, seed=1, retries=3):
     """returns path of a cached JPEG, or None (caller falls back to drawn sets)"""
+    own = _factory(prompt, w, h)
+    if own: return own
     hid = hashlib.sha1(f"{prompt}|{w}x{h}|{seed}".encode()).hexdigest()[:16]; path = f"{CACHE}/{hid}.jpg"
     if os.path.exists(path): return path
     q = urllib.parse.quote(prompt[:900]); key = _key()
