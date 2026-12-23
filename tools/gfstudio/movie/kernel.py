@@ -46,27 +46,36 @@ def jparse(txt):
     return json.loads(s)
 
 class LLM:
+    """Our own writer: an open model on Kaggle's free GPU (no paid service needed)."""
     def __init__(self):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-        name = CFG.get("llm", "Qwen/Qwen2.5-7B-Instruct")
-        self.tok = AutoTokenizer.from_pretrained(name)
-        q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
-        self.m = AutoModelForCausalLM.from_pretrained(name, quantization_config=q, device_map="auto", torch_dtype=torch.float16)
-        log("LLM ready", name)
+        last = None
+        for name in [CFG.get("llm", "Qwen/Qwen3-14B"), "Qwen/Qwen3-8B", "Qwen/Qwen2.5-7B-Instruct"]:
+            try:
+                self.tok = AutoTokenizer.from_pretrained(name)
+                q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
+                self.m = AutoModelForCausalLM.from_pretrained(name, quantization_config=q, device_map="auto", dtype=torch.float16)
+                self.name = name; log("LLM ready", name); return
+            except Exception as e: last = e; log("LLM load fail", name, repr(e)[:300])
+        raise RuntimeError(f"no LLM: {last}")
     def ask(self, sys_msg, user, max_new=3000, temp=0.85):
         import torch
         msgs = [{"role": "system", "content": sys_msg}, {"role": "user", "content": user}]
-        ids = self.tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt").to(self.m.device)
+        kw = dict(add_generation_prompt=True, return_tensors="pt", return_dict=True)
+        try: enc = self.tok.apply_chat_template(msgs, enable_thinking=False, **kw)
+        except TypeError: enc = self.tok.apply_chat_template(msgs, **kw)
+        enc = {k_: v.to(self.m.device) for k_, v in enc.items()}
         with torch.no_grad():
-            out = self.m.generate(ids, max_new_tokens=max_new, do_sample=True, temperature=temp, top_p=0.92, repetition_penalty=1.05)
-        return self.tok.decode(out[0][ids.shape[1]:], skip_special_tokens=True)
+            out = self.m.generate(**enc, max_new_tokens=max_new, do_sample=True, temperature=temp, top_p=0.92, repetition_penalty=1.05)
+        txt = self.tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
+        return re.sub(r"<think>.*?</think>", "", txt, flags=re.S)
     def ask_json(self, sys_msg, user, max_new=3000, tries=4):
         last = None
         for i in range(tries):
             try: return jparse(self.ask(sys_msg, user, max_new, temp=0.85 - 0.1 * i))
-            except Exception as e: last = e; log("json retry", i, e)
-        raise RuntimeError(f"LLM JSON fail: {last}")
+            except Exception as e: last = e; log("json retry", i, repr(e)[:300])
+        raise RuntimeError(f"LLM JSON fail: {last!r}")
 
 SYS = ("You are the head writer of GLOBAL FUNN AI Films, an Indian studio making ORIGINAL feature films in Hinglish (everyday Hindi mixed with natural English words, the way young urban India talks and modern Bollywood films speak). "
        "Write Hindi words in Devanagari and English words in Roman letters inside the same sentence, e.g. 'यह plan risky है, पर हमारे पास और कोई option नहीं।' "
@@ -89,7 +98,7 @@ def trends():
     except Exception: return []
 
 def write_plan(llm):
-    target = int(CFG.get("target_min", 60)); n_sc = int(CFG.get("scenes", round(target * 0.75)))
+    target = int(CFG.get("target_min", 120)); n_sc = int(CFG.get("scenes", round(target * 0.75)))
     style = CFG.get("style", "South masala action with a Hollywood heist twist and Bollywood family emotion")
     seed_idea = CFG.get("seed", ""); tr = trends()
     head = f"""Create a brand-new original Hinglish feature film for an Indian audience, about {target} minutes long.

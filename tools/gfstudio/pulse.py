@@ -458,7 +458,7 @@ def _meta_info():
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key", "movie_minutes", "movie_writer"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])
@@ -563,6 +563,8 @@ def api(method, path, qs, body):
             import meta; return 200, meta.retry(body.get("id"))
         if p == "movie_bench":
             import movie; return 200, movie.bench()
+        if p == "movie_restart":
+            import movie; return 200, movie.restart_week()
         if p == "movie_test":
             import movie; return 200, movie.test_ai()
         if p == "movie_enable":

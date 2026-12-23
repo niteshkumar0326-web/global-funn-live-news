@@ -111,8 +111,7 @@ def new_week(s):
         if style not in used: break
     render_days = max(1, (sun - t.date()).days)  # today .. Saturday
     # films grow a little every week (60 -> 120 min), but only when last week's GPU time covered most of its shots
-    last = next((h for h in reversed(s.get("history", [])) if h.get("target_min")), None)
-    target = 60 if not last else min(120, last["target_min"] + (10 if (last.get("coverage") or 0) >= 0.7 else 0))
+    target = int(pulse.settings().get("movie_minutes") or 120)  # full 2-hour films
     rh, ren = REL_NAMES[sun.weekday()]
     w = {"id": sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else ""), "start": t.date().isoformat(),
          "sunday": sun.isoformat(), "release_hi": rh, "release_en": ren, "style": style, "days": [],
@@ -311,7 +310,8 @@ def tick():
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
         cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
                "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704")}
-        if n == 1 and not good:
+        # writer order: our own AI on Kaggle first; Gemini (free Helium) only if our AI failed today or is chosen in settings
+        if n == 1 and not good and (failed_today or pulse.settings().get("movie_writer") == "gemini"):
             plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
             if plan: cfg["plan"] = plan; w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["writer"] = "gemini"
         try:
@@ -352,6 +352,15 @@ def test_ai():
     out["kaggle"] = {"ok": bool(creds())}
     st_ = st(); st_["ai_test"] = {**out, "at": now().isoformat(timespec="minutes")}; save(st_)
     return out
+
+
+def restart_week():
+    """Start this week's film again with the current settings (e.g. new length)."""
+    s = st(); w = s.get("week")
+    if w: w["done"] = True; w["note"] = "naye setting se dobara shuru"; s["history"] = (s.get("history", []) + [w])[-20:]
+    s["week"] = None; save(s)
+    threading.Thread(target=lambda: (LOCK.acquire(), tick(), LOCK.release()), daemon=True).start()
+    return info()
 
 
 def bench():
