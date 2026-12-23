@@ -12,6 +12,7 @@ import pulse
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_F = "movie_state.json"
 LOCK = threading.RLock()
+WAKE = threading.Event()
 IST = pulse.IST
 
 BOLLY = ["family honour and sacrifice", "a mother's emotional bond", "brothers torn apart and reunited", "a love story against all odds",
@@ -345,6 +346,8 @@ def tick():
         if t.hour < 2: return
         failed_today = next((d for d in w["days"] if d["date"] == today and d["state"] in ("error", "cancel")), None)
         n = len(good) + 1
+        want = int(pulse.settings().get("movie_minutes") or 165)
+        if not good and w.get("target_min") != want: w["target_min"] = want  # length setting changed before any shot was made
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
         cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
                "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704"),
@@ -393,13 +396,19 @@ def test_ai():
     return out
 
 
+RESTART = threading.Event()
+
+
 def restart_week():
-    """Start this week's film again with the current settings (e.g. new length)."""
+    """Start this week's film again with the current settings (e.g. new length). Done by the worker, never blocks the page."""
+    RESTART.set(); WAKE.set()
+    return {**info(), "note": "agle kuch minute mein naye setting se dobara shuru hogi"}
+
+
+def _do_restart():
     s = st(); w = s.get("week")
     if w: w["done"] = True; w["note"] = "naye setting se dobara shuru"; s["history"] = (s.get("history", []) + [w])[-20:]
-    s["week"] = None; save(s)
-    threading.Thread(target=lambda: (LOCK.acquire(), tick(), LOCK.release()), daemon=True).start()
-    return info()
+    s["week"] = None; save(s); RESTART.clear(); log("week restarted by owner")
 
 
 def bench():
@@ -423,9 +432,11 @@ def worker():
     time.sleep(60)
     while True:
         try:
-            with LOCK: tick()
+            with LOCK:
+                if RESTART.is_set(): _do_restart()
+                tick()
         except Exception: traceback.print_exc()
-        time.sleep(600)
+        WAKE.wait(600); WAKE.clear()
 
 
 def start():
