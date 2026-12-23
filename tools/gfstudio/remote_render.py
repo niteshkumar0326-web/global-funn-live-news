@@ -6,7 +6,7 @@ stored anywhere. Stops when the queue is empty or the time budget is used.
 
 Env: STUDIO_URL (default http://201.18.192.185:8090), BUDGET_MIN (default 300), GF_DATA (work dir).
 """
-import os, sys, json, time, zipfile, shutil, urllib.request, urllib.error, urllib.parse, traceback
+import os, sys, json, time, zipfile, shutil, subprocess, urllib.request, urllib.error, urllib.parse, traceback
 
 STUDIO = os.environ.get("STUDIO_URL", "http://201.18.192.185:8090").rstrip("/")
 BUDGET = time.time() + int(os.environ.get("BUDGET_MIN", "300")) * 60
@@ -33,6 +33,32 @@ def claim():
         except Exception as e:
             print("claim failed:", e, flush=True); time.sleep(10 * (i + 1))
     return None
+
+
+def upscale_4k(folder):
+    """GitHub runners have CPU to spare: lift the finished long video and Short to 4K (2160p) before sending.
+    YouTube streams 4K uploads with its higher-bitrate encodes, so even upscaled videos look sharper there.
+    The 30-minute music beds stay 1080p (4K would only make them huge)."""
+    if os.environ.get("UPSCALE_4K", "1") != "1":
+        return
+    meta = {}
+    try: meta = json.load(open(os.path.join(folder, "meta.json")))
+    except Exception: pass
+    for v in ("video.mp4", "short.mp4"):
+        p = os.path.join(folder, v)
+        if not os.path.exists(p) or (v == "video.mp4" and (meta.get("kind") == "bgm" or os.path.basename(folder).startswith("bgm-"))):
+            continue
+        w, h = [int(x) for x in subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", p], text=True).strip().split(",")[:2]]
+        if max(w, h) >= 3000:
+            continue
+        W, H = (3840, 2160) if w >= h else (2160, 3840)
+        t0 = time.time(); tmp = p + ".4k.mp4"
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", p, "-vf", f"scale={W}:{H}:flags=lanczos,unsharp=5:5:0.6:5:5:0.0",
+                            "-c:v", "libx264", "-preset", "faster", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", tmp])
+        if r.returncode == 0 and os.path.getsize(tmp) > 10000:
+            os.replace(tmp, p); print(f"4K {v}: {W}x{H} in {time.time() - t0:.0f}s, {os.path.getsize(p) / 1e6:.0f} MB", flush=True)
+        else:
+            print("4K skipped for", v, flush=True)
 
 
 def send(job, name, out_dir):
@@ -66,7 +92,7 @@ def selftest():
     runner.BGM_MIN = "1"
     for spec in ({"type": "topic", "job": "t", "meta": next(t for t in runner.topics() if t["id"] == os.environ.get("SELFTEST_TOPIC", "otp"))},
                  {"type": "bgm", "job": "bgm:gf:2026-12-23:9:focus", "slot": "gf"}):
-        t0 = time.time(); name = runner.render(spec)
+        t0 = time.time(); name = runner.render(spec); upscale_4k(os.path.join(runner.OUT, name))
         files = {f: round(os.path.getsize(os.path.join(runner.OUT, name, f)) / 1e6, 1) for f in os.listdir(os.path.join(runner.OUT, name))}
         print(f"SELFTEST {spec['type']} -> {name} in {time.time() - t0:.0f}s {files}", flush=True)
 
@@ -87,6 +113,7 @@ def main():
             name = runner.render(spec)
             if not name or not os.path.isdir(os.path.join(runner.OUT, name)):
                 raise RuntimeError("render made nothing")
+            upscale_4k(os.path.join(runner.OUT, name))
             if not send(job, name, runner.OUT):
                 raise RuntimeError("could not deliver the result")
             shutil.rmtree(os.path.join(runner.OUT, name), ignore_errors=True)
