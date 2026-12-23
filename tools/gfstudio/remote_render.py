@@ -59,7 +59,21 @@ def send(job, name, out_dir):
     return False
 
 
+def selftest():
+    """render one topic video (voice + engine + cinematic pass) and one short music bed here, send nothing"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import runner
+    runner.BGM_MIN = "1"
+    for spec in ({"type": "topic", "job": "t", "meta": next(t for t in runner.topics() if t["id"] == os.environ.get("SELFTEST_TOPIC", "otp"))},
+                 {"type": "bgm", "job": "bgm:gf:2026-12-23:9:focus", "slot": "gf"}):
+        t0 = time.time(); name = runner.render(spec)
+        files = {f: round(os.path.getsize(os.path.join(runner.OUT, name, f)) / 1e6, 1) for f in os.listdir(os.path.join(runner.OUT, name))}
+        print(f"SELFTEST {spec['type']} -> {name} in {time.time() - t0:.0f}s {files}", flush=True)
+
+
 def main():
+    if os.environ.get("SELFTEST") == "1":
+        return selftest()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import runner  # same engine code as the VPS; GF_DATA points at this runner's scratch space
     done = 0
