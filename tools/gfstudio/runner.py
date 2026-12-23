@@ -174,10 +174,25 @@ def make_show(job):
     except Exception as e: log("show plan", e)
 
 
-def cleanup():
-    cut = time.time() - KEEP_DAYS * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
+def cleanup(days=None):
+    cut = time.time() - (KEEP_DAYS if days is None else days) * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
     for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*"):
         if os.path.getmtime(d) < cut and os.path.basename(d) not in keep: shutil.rmtree(d, ignore_errors=True)
+
+
+def disk_guard():
+    """keep the VPS disk from filling up: below 4 GB free, delete uploaded music/show folders older than a day and old
+    Filmora packs; below 1.5 GB, hold new renders (the queue waits) instead of failing them half-way"""
+    free = shutil.disk_usage(DATA).free / 1e9
+    if free < 4:
+        log(f"disk low ({free:.1f} GB free): cleaning")
+        try: cleanup(days=1)
+        except Exception as e: log("cleanup", e)
+        for z in glob.glob(OUT + "/*/filmora_pack.zip"):
+            if os.path.getmtime(z) < time.time() - 86400: os.remove(z)
+        _DISK["t"] = 0
+        free = shutil.disk_usage(DATA).free / 1e9
+    return free >= 1.5
 
 
 def worker():
@@ -211,6 +226,11 @@ def worker():
                 if job: STATE["running"] = job
             if not job:
                 time.sleep(30); continue
+            if not disk_guard():
+                with LOCK: STATE["running"] = None
+                STATE["errors"]["disk"] = "VPS disk almost full - renders paused until space is free"
+                time.sleep(600); continue
+            STATE["errors"].pop("disk", None)
             meta = None if job.startswith(("bgm:", "show:")) else next((t for t in topics() if t["id"] == job), None)
             try:
                 if job.startswith("bgm:"): make_bgm(job)

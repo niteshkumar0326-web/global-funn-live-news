@@ -270,6 +270,9 @@ def upload(p):
 
 
 QUOTA = {"until": datetime.datetime(2000, 1, 1, tzinfo=IST)}
+try:  # the quota hold survives restarts, so a restart never fires held uploads early
+    QUOTA["until"] = datetime.datetime.fromisoformat(_load("quota.json", {}).get("until", "2000-01-01T00:00+05:30"))
+except Exception: pass
 
 
 def publisher():
@@ -297,6 +300,8 @@ def publisher():
                     if "quotaExceeded" in msg or "uploadLimitExceeded" in msg or "rateLimitExceeded" in msg:
                         r = now().replace(hour=13, minute=40, second=0, microsecond=0)  # quota resets at midnight Pacific
                         QUOTA["until"] = r if r > now() else r + datetime.timedelta(days=1)
+                        try: _save("quota.json", {"until": QUOTA["until"].isoformat()})
+                        except Exception: pass
                         upd = {"status": "scheduled", "note": "Aaj ki YouTube upload limit poori — limit reset hone par apne aap upload hoga"}
                         log("quota hit, hold till", QUOTA["until"])
                     else:
