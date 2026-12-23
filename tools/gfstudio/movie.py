@@ -176,7 +176,8 @@ class GeminiLLM:
             names = [x["name"].split("/")[-1] for x in ms if "generateContent" in x.get("supportedGenerationMethods", [])]
             lite = sorted([n for n in names if "flash-lite" in n and "preview" not in n and "tts" not in n], reverse=True)
             flash = sorted([n for n in names if "flash" in n and "lite" not in n and "preview" not in n and "image" not in n and "tts" not in n], reverse=True)
-            self.model = (lite or flash or names)[0]
+            helium = [n for n in names if n == "gemini-helium"] or sorted([n for n in names if "helium" in n and "preview" not in n], reverse=True)
+            self.model = (helium or lite or flash or names)[0]  # Helium: free tier, strongest free writer (Dec 2026)
         except Exception as e: raise RuntimeError(f"Gemini models: {e}")
         self.last = 0
     def ask(self, sys_msg, user, max_new=6000, temp=0.85):
@@ -334,6 +335,25 @@ def tick():
         w["done"] = True; save(s)
 
 
+def test_ai():
+    """Quick check of the helper apps (no key is ever returned)."""
+    out = {}
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    if key:
+        try:
+            g = GeminiLLM(key); r = g.ask_json("Reply with JSON only.", 'Return {"ok": true, "line": "ek chhoti Hinglish punch line"}', max_new=200)
+            out["gemini"] = {"ok": True, "model": g.model, "sample": str(r.get("line", ""))[:120] if isinstance(r, dict) else str(r)[:120]}
+        except Exception as e: out["gemini"] = {"ok": False, "error": str(e)[:300]}
+    else: out["gemini"] = {"ok": False, "error": "key nahi hai"}
+    os.makedirs(f"{pulse.OUT}/movie_test", exist_ok=True)
+    ok = cf_image("cinematic Indian movie poster, hero in rain at night, neon lights, no text", f"{pulse.OUT}/movie_test/cf.jpg", 512, 512)
+    s = pulse.settings()
+    out["cloudflare"] = {"ok": ok, **({} if ok else {"error": "token/account ID nahi hai ya galat hai" if not (s.get("cf_token") and s.get("cf_account")) else "Cloudflare ne mana kiya (logs dekhiye)"})}
+    out["kaggle"] = {"ok": bool(creds())}
+    st_ = st(); st_["ai_test"] = {**out, "at": now().isoformat(timespec="minutes")}; save(st_)
+    return out
+
+
 def bench():
     s = st(); slug = "gf-movie-bench-" + now().strftime("%m%d%H%M")
     push(slug, {"mode": "bench", "budget_min": 60}, (), gpu=True)
@@ -343,7 +363,7 @@ def bench():
 
 def info():
     s = st(); w = s.get("week") or {}
-    return {"has_key": bool(creds()), "enabled": s.get("enabled", False), "slot": slot(), "week": w, "bench": s.get("bench"),
+    return {"has_key": bool(creds()), "ai_test": s.get("ai_test"), "enabled": s.get("enabled", False), "slot": slot(), "week": w, "bench": s.get("bench"),
             "history": [{k: h.get(k) for k in ("id", "title", "minutes", "target_min", "coverage", "done")} for h in s.get("history", [])[-6:]]}
 
 

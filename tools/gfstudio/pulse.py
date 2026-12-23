@@ -563,6 +563,8 @@ def api(method, path, qs, body):
             import meta; return 200, meta.retry(body.get("id"))
         if p == "movie_bench":
             import movie; return 200, movie.bench()
+        if p == "movie_test":
+            import movie; return 200, movie.test_ai()
         if p == "movie_enable":
             import movie; return 200, movie.set_enabled(body.get("on", True))
         if p == "channel_add": channel_add(body); return 200, state()

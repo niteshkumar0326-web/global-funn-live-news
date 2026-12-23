@@ -264,6 +264,8 @@ function movieCard(){
    <p></p><button class="btn g" onclick="saveKaggle()">Kaggle save</button>
    ${m.has_key?`<button class="btn" onclick="movieBench()">⚡ Speed test (pehli baar)</button> <button class="btn s" onclick="movieOn(${!m.enabled})">${m.enabled?"⏸ Weekly movie band":"▶ Weekly movie chalu"}</button>`:""}
    <p class="mut">Weekly movie: ${m.enabled?"✅ chalu":"band (speed test safal hote hi apne aap chalu hogi)"}</p>
+   <button class="btn s" onclick="movieTest()">🧪 AI jaanch (Gemini + Cloudflare)</button>
+   ${m.ai_test?`<p class="mut">${["gemini","cloudflare","kaggle"].map(k=>{const t=m.ai_test[k]||{};return `${k}: ${t.ok?"✅":"❌"} ${esc(t.model||"")} ${esc(t.sample||t.error||"")}`}).join("<br>")} <br>(${esc(m.ai_test.at||"")})</p>`:""}
    ${b?`<p class="mut">Speed test: ${st(b.state)} ${b.result?esc(JSON.stringify(b.result)):""}</p>`:""}
    ${w.id?`<p><b>Is hafte:</b> ${esc(w.title||"kahani likhi ja rahi hai…")} <span class="mut">(lakshya ${w.target_min||60} min${w.coverage!=null?`, shots ${Math.round(w.coverage*100)}% bane`:""})</span><br><span class="mut">${esc(w.style||"")}</span></p><ul>${days}</ul>
      <p class="mut">Final film: ${w.assemble?st(w.assemble.state)+(w.minutes?` — ${w.minutes} min`:""):(w.release_en||"Release")+" ko"}${w.last_error?" · ⚠️ "+esc(w.last_error):""}</p>`:""}
@@ -272,6 +274,7 @@ function movieCard(){
 async function saveKaggle(){ const v=k=>document.getElementById(k).value.trim();
   try { await api("/api/pulse/settings",{kaggle_user:v("s_kgu"),kaggle_key:v("s_kgk")}); toast("Kaggle save ho gaya"); boot(); } catch(e){ toast(e.message); } }
 async function movieBench(){ try { await api("/api/pulse/movie_bench",{}); toast("Speed test Kaggle par shuru — 30–60 min"); boot(); } catch(e){ toast(e.message); } }
+async function movieTest(){ toast("Jaanch ho rahi hai…"); try { await api("/api/pulse/movie_test",{}); boot(); } catch(e){ toast(e.message); } }
 async function movieOn(on){ try { await api("/api/pulse/movie_enable",{on}); boot(); } catch(e){ toast(e.message); } }
 function metaCard(){
   const m = S.meta || {}; const pages = m.pages || [];
