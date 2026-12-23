@@ -125,12 +125,12 @@ def sync_content():
     except Exception as e: log("sync fail", e)
 
 
-SERIES_ORDER = ["ramayan", "mandir", "gita"]
+SERIES_ORDER = ["ramayan", "mandir", "gita", "rahasya"]  # rahasya = long photoreal itihas/rahasya documentary
 
 
 # GLOBAL FUNN Bhakti's own story series (written daily, never shared with Julie's channel)
 FILMI_ORDER = ["filmi"]  # Global Movie's daily research video between the weekly films
-KAHANI_ORDER = ["kahani", "tirth"]  # bhakti story + tirth corridor/vikas research explainer, one each a day
+KAHANI_ORDER = ["kahani", "tirth", "itihas"]  # bhakti story + tirth corridor/vikas research explainer, one each a day
 
 
 def next_series(order=None, turn="katha_turn"):
