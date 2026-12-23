@@ -167,6 +167,7 @@ def on_assemble_done(w):
                         "thumb": os.path.relpath(f"{dst}/thumbnail.jpg", pulse.OUT), "title": m["title"], "desc": m["desc"],
                         "tags": m["tags"], "publish_at": t.isoformat(timespec="minutes"), "ai": True})
     w["assemble"]["post"] = p["id"]; w["minutes"] = m.get("minutes"); log("movie planned", p["id"], t, m.get("minutes"), "min")
+    own_doctor(w)
     # the day folders are no longer needed once the film exists (teasers already uploaded or planned)
 
 
@@ -235,10 +236,52 @@ class GeminiLLM:
         raise RuntimeError(f"Gemini JSON: {last}")
 
 
+OWN_DOCTOR_F = f"{pulse.DATA}/pulse/movie_doctor_notes.md" if hasattr(pulse, "DATA") else "/data/pulse/movie_doctor_notes.md"
+CLAUDE_UNTIL = datetime.date(2027, 1, 17)
+
+
 def doctor_notes():
-    """Notes our script doctor (Claude) keeps in the repo: movie/doctor/notes.md."""
-    try: return open(f"{HERE}/movie/doctor/notes.md", encoding="utf-8").read()[-3000:]
-    except Exception: return ""
+    """Lessons for the screenplay writer: Claude's notes in the repo (movie/doctor/notes.md) + our own doctor's notes on the VPS."""
+    out = ""
+    for f in (f"{HERE}/movie/doctor/notes.md", OWN_DOCTOR_F):
+        try: out += open(f, encoding="utf-8").read()[-2500:] + "\n"
+        except Exception: pass
+    return out[-4000:]
+
+
+def claude_doctor_active():
+    """Claude reviews daily until CLAUDE_UNTIL; after that, or if its notes have not changed for 8 days, our own doctor takes over."""
+    if now().date() > CLAUDE_UNTIL: return False
+    import hashlib
+    try: h = hashlib.md5(open(f"{HERE}/movie/doctor/notes.md", "rb").read()).hexdigest()
+    except Exception: return False
+    s = st(); d = s.setdefault("doctor", {})
+    if d.get("hash") != h: d.update(hash=h, since=time.time()); save(s)
+    return time.time() - d.get("since", time.time()) < 8 * 86400
+
+
+def own_doctor(w):
+    """Weekly self-review after the film is made (auto shift when Claude stops): Gemini first, else nothing (Kaggle's own AI reviews next week's plan)."""
+    if claude_doctor_active(): return
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    try: plan = json.load(open(sorted(glob.glob(f"{outdir(w)}/day*/movie.json"))[0]))
+    except Exception: return
+    brief = {"title": plan.get("title_en"), "cast": [{k: c.get(k) for k in ("name", "role", "persona_en", "catchphrase_hi")} for c in plan.get("characters", [])],
+             "scenes": [s.get("summary_hi", "")[:90] for s in plan.get("scenes", [])][:160], "coverage": w.get("coverage"), "minutes": w.get("minutes")}
+    if not key: return
+    try:
+        llm = GeminiLLM(key)
+        r = llm.ask_json("You are a senior Bollywood script doctor. Reply with JSON only.",
+                         "Review this AI Hinglish film and give 5 short, concrete lessons for NEXT week's film (hooks, hero/heroine/villain entries, "
+                         "interval twist, climax, pacing, comedy, punch lines, SEO title). Return {\"lessons\": [\"...\"]}.\n" + json.dumps(brief, ensure_ascii=False), 2000)
+        ls = [str(x)[:200] for x in (r.get("lessons") or [])][:6]
+        if ls:
+            old = ""
+            try: old = open(OWN_DOCTOR_F, encoding="utf-8").read()
+            except Exception: pass
+            txt = (old + f"\n# {w['id']} ({llm.model})\n" + "\n".join("- " + x for x in ls)).strip().splitlines()[-80:]
+            open(OWN_DOCTOR_F, "w", encoding="utf-8").write("\n".join(txt) + "\n"); log("own doctor lessons", len(ls))
+    except Exception as e: log("own doctor fail", e)
 
 
 def public_info():
