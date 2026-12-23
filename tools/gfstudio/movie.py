@@ -178,7 +178,7 @@ class GeminiLLM:
             ms = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}&pageSize=200")["models"]
             names = [x["name"].split("/")[-1] for x in ms if "generateContent" in x.get("supportedGenerationMethods", [])]
             bad = ("tts", "image", "embedding", "audio", "live", "vision")
-            names = [n for n in names if not any(b in n for b in bad)]
+            names = [n for n in names if n.startswith("gemini") and not any(b in n for b in bad)]
             def pick(word): return sorted([n for n in names if word in n], key=lambda n: ("preview" in n or "exp" in n, n), reverse=False)
             want = (pulse.settings().get("movie_gemini_model") or "").strip()
             order = ([want] if want in names else []) + pick("neon") + pick("pro") + pick("helium") + \
@@ -193,11 +193,14 @@ class GeminiLLM:
             if wait > 0: time.sleep(wait)
             self.last = time.time()
             body = {"systemInstruction": {"parts": [{"text": sys_msg}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
-                    "generationConfig": {"temperature": temp, "maxOutputTokens": max_new, "responseMimeType": "application/json"}}
+                    "generationConfig": {"temperature": temp, "maxOutputTokens": max(8192, max_new * 2), "responseMimeType": "application/json"}}
             try:
                 r = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.key}",
                               "POST", body, timeout=300)
-                return r["candidates"][0]["content"]["parts"][0]["text"]
+                parts = r["candidates"][0].get("content", {}).get("parts", [])
+                txt = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                if not txt.strip(): raise RuntimeError("empty answer " + str(r["candidates"][0].get("finishReason")))
+                return txt
             except Exception as e:
                 es = str(e)
                 if ("429" in es or "RESOURCE_EXHAUSTED" in es) and attempt >= 1 or "404" in es or "403" in es or "PERMISSION" in es:
