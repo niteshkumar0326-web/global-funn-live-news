@@ -289,7 +289,7 @@ def public_info():
     s = st(); w = dict(s.get("week") or {}); w.pop("plan", None)
     cast = []
     try:
-        plan = json.load(open(sorted(glob.glob(f"{outdir(w)}/day*/movie.json"))[0]))
+        plan = json.load(open((sorted(glob.glob(f"{outdir(w)}/day*/movie.json")) + glob.glob(f"{outdir(w)}/plan_gemini.json"))[0]))
         cast = [{x: c.get(x) for x in ("name", "role", "persona_en", "catchphrase_hi")} for c in plan.get("characters", [])]
         w["title"] = w.get("title") or f"{plan.get('title_hi','')} ({plan.get('title_en','')})"
     except Exception: pass
@@ -412,7 +412,9 @@ def tick():
         # writer order: Gemini while the paid plan lasts (setting movie_writer="own" switches it off); our own AI on Kaggle is the fallback
         if n == 1 and not good and (pulse.settings().get("movie_writer") or "gemini") == "gemini":
             plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
-            if plan: cfg["plan"] = plan; w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["writer"] = "gemini"
+            if plan:
+                cfg["plan"] = plan; w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["writer"] = "gemini"; w.pop("note", None)
+                os.makedirs(outdir(w), exist_ok=True); json.dump(plan, open(f"{outdir(w)}/plan_gemini.json", "w"), ensure_ascii=False)
         try:
             push(slug, cfg, good, gpu=True)
             if failed_today: failed_today.update({"slug": slug, "state": "pushed", "tries": failed_today.get("tries", 1) + 1})
