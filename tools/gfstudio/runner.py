@@ -322,7 +322,13 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public()}
+
+
+def _movie_public():
+    try:
+        import movie; return movie.public_info()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 PACK_LOCK, PACK_BUSY = threading.Lock(), set()

@@ -111,9 +111,13 @@ def new_week(s):
         if style not in used: break
     render_days = max(1, (sun - t.date()).days)  # today .. Saturday
     # films grow a little every week (60 -> 120 min), but only when last week's GPU time covered most of its shots
-    target = int(pulse.settings().get("movie_minutes") or 120)  # full 2-hour films
+    target = int(pulse.settings().get("movie_minutes") or 165)  # Bollywood hits run 2h30-3h; aim 2h45
     rh, ren = REL_NAMES[sun.weekday()]
-    w = {"id": sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else ""), "start": t.date().isoformat(),
+    wid = sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else "")
+    taken = {h.get("id") for h in s.get("history", [])}
+    for suf in ["", "b", "c", "d", "e", "f", "g"]:
+        if wid + suf not in taken: wid += suf; break
+    w = {"id": wid, "start": t.date().isoformat(),
          "sunday": sun.isoformat(), "release_hi": rh, "release_en": ren, "style": style, "days": [],
          "budget": int(min(600, 1650 / max(1, render_days))), "assemble": None,
          "target_min": target}
@@ -205,6 +209,29 @@ class GeminiLLM:
                 return json.loads(_re.sub(r",\s*([}\]])", r"\1", t[a:b + 1]))
             except Exception as e: last = e
         raise RuntimeError(f"Gemini JSON: {last}")
+
+
+def doctor_notes():
+    """Notes our script doctor (Claude) keeps in the repo: movie/doctor/notes.md."""
+    try: return open(f"{HERE}/movie/doctor/notes.md", encoding="utf-8").read()[-3000:]
+    except Exception: return ""
+
+
+def public_info():
+    """Read-only film status (no keys) for the public status page, the phone and the daily script-doctor check."""
+    s = st(); w = dict(s.get("week") or {}); w.pop("plan", None)
+    cast = []
+    try:
+        plan = json.load(open(sorted(glob.glob(f"{outdir(w)}/day*/movie.json"))[0]))
+        cast = [{x: c.get(x) for x in ("name", "role", "persona_en", "catchphrase_hi")} for c in plan.get("characters", [])]
+        w["title"] = w.get("title") or f"{plan.get('title_hi','')} ({plan.get('title_en','')})"
+    except Exception: pass
+    errs = []
+    for f in sorted(glob.glob(f"{outdir(w)}/*err*/*.txt") + glob.glob(f"{outdir(w)}/day*/run_log.txt"))[-2:]:
+        try: errs.append({"file": f.replace(pulse.OUT, ""), "tail": open(f, encoding="utf-8", errors="ignore").read()[-1500:]})
+        except Exception: pass
+    return {"enabled": s.get("enabled", False), "week": w, "cast": cast, "logs": errs,
+            "history": [{k: h.get(k) for k in ("id", "title", "target_min", "coverage", "done")} for h in s.get("history", [])[-6:]]}
 
 
 def _kernel_ns(cfg):
@@ -309,9 +336,10 @@ def tick():
         n = len(good) + 1
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
         cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
-               "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704")}
-        # writer order: our own AI on Kaggle first; Gemini (free Helium) only if our AI failed today or is chosen in settings
-        if n == 1 and not good and (failed_today or pulse.settings().get("movie_writer") == "gemini"):
+               "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704"),
+               "max_shots_day": 900, "doctor_notes": doctor_notes()}
+        # writer order: Gemini while the paid plan lasts (setting movie_writer="own" switches it off); our own AI on Kaggle is the fallback
+        if n == 1 and not good and (pulse.settings().get("movie_writer") or "gemini") == "gemini":
             plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
             if plan: cfg["plan"] = plan; w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["writer"] = "gemini"
         try:

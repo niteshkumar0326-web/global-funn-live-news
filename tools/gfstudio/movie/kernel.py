@@ -97,14 +97,76 @@ def trends():
         return [x for x in t if not re.search(r"\d{2,}", x)][:12]
     except Exception: return []
 
+
+HERO_TYPES = [
+ "intense brooding angry-young-man vigilante who fights a corrupt system (classic 70s rebel image)",
+ "charming romantic hero with open-arms swagger, witty one-liners and deep emotional scenes",
+ "muscular good-hearted 'bhai' tough guy with simple values, shirt-off fights and comic timing",
+ "rugged bearded mass hero with slow-motion walk entries, smoke, punch dialogues (South mass wave)",
+ "suave stylish spy/agent in sleek suits with high-tech stunts and cool calm",
+ "small-town everyman with sharp desi comedy, huge heart and unexpected courage",
+ "dark obsessive anti-hero with violent rage, family wounds and a tender core",
+ "disciplined fearless cop or soldier with iron will and patriotic fire"]
+HEROINE_TYPES = [
+ "fierce independent heroine who fights alongside the hero and has her own mission",
+ "bubbly talkative small-town girl who creates comic chaos and steals scenes",
+ "graceful classical dancer with quiet strength and a secret past",
+ "sharp investigative journalist or cop who out-thinks everyone",
+ "rebellious modern city girl with biker attitude and a sharp tongue",
+ "emotional girl-next-door, pride of her family, with hidden courage"]
+VILLAIN_TYPES = [
+ "calm suave businessman villain who smiles softly while threatening",
+ "loud theatrical don with an iconic catchphrase and a grand den (classic 80s villain image)",
+ "cold psychopathic mastermind with chilling stillness and slow speech",
+ "corrupt powerful politician-landlord who owns the whole town",
+ "tech billionaire running a secret AI conspiracy",
+ "best friend turned betrayer, charming outside and bitter inside",
+ "huge intimidating brute enforcer who barely speaks"]
+
+def cast_film(llm, head):
+    """Casting room: 3 options per lead, critique, then one final original cast. Leads decide the whole film."""
+    rnd = random.Random(str(CFG.get("week")) + str(CFG.get("style")))
+    hint = {"hero": rnd.sample(HERO_TYPES, 3), "heroine": rnd.sample(HEROINE_TYPES, 3), "villain": rnd.sample(VILLAIN_TYPES, 3)}
+    u1 = head + f"""
+You are the casting director. The hero, heroine and villain decide if this film becomes a hit.
+Screen-persona directions to explore (one option per direction): {json.dumps(hint)}
+A lead's persona may FEEL close to the famous screen image of a big Bollywood or South star, but every character must be fully original:
+invented name, invented face and look, never name, copy or describe any real actor, never a lookalike of a real person.
+Return JSON: {{"hero": [3 options], "heroine": [3 options], "villain": [3 options]}}, each option
+{{"name": "short Indian name", "age": 30, "persona_en": "screen persona in 1 line", "hook_hi": "why audience will love/fear them, 1 Hinglish line",
+  "look_en": "specific face shape, skin tone, eyes, hair, facial hair, build, height, signature costume with colours, one accessory",
+  "catchphrase_hi": "one mass Hinglish punch line", "signature_move_en": "one visual signature (walk, gesture, weapon, move)"}}"""
+    opts = llm.ask_json(SYS, u1, max_new=5000)
+    u2 = head + f"""
+Casting options: {json.dumps(opts, ensure_ascii=False)}
+Score every option 1-10 on: star power, freshness, hero-villain contrast, hero-heroine chemistry, fit with the style mix.
+Pick the best hero, heroine and villain (you may improve them), then add 3 to 4 supporting characters
+(a comedian sidekick, a parent or mentor, and others the story needs).
+Return JSON: {{"why_hi": "2 Hinglish lines why this cast will be a hit",
+ "characters": [{{"name": "", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|comedian|friend|mother|father|mentor|other",
+   "persona_en": "", "look_en": "very specific, same every time: face, skin tone, eyes, hair, facial hair, build, signature costume and colours, accessory",
+   "voice_hi": "how they talk (tone, words they use)", "catchphrase_hi": "", "signature_move_en": "", "backstory_hi": "2 lines", "arc_hi": "how they change by the end"}}]}}"""
+    cast = llm.ask_json(SYS, u2, max_new=5000)
+    chars = [c for c in cast.get("characters", []) if isinstance(c, dict) and c.get("name")]
+    for c in chars:
+        c.setdefault("role", "other"); c.setdefault("gender", "male"); c.setdefault("look_en", "")
+    roles = {c["role"] for c in chars}
+    if not {"hero", "heroine", "villain"} <= roles: raise RuntimeError(f"cast missing leads: {roles}")
+    log("cast:", ", ".join(f"{c['name']}({c['role']})" for c in chars))
+    return chars, cast.get("why_hi", "")
+
 def write_plan(llm):
-    target = int(CFG.get("target_min", 120)); n_sc = int(CFG.get("scenes", round(target * 0.75)))
+    target = int(CFG.get("target_min", 165)); n_sc = int(CFG.get("scenes", round(target * 0.85)))
     style = CFG.get("style", "South masala action with a Hollywood heist twist and Bollywood family emotion")
     seed_idea = CFG.get("seed", ""); tr = trends()
     head = f"""Create a brand-new original Hinglish feature film for an Indian audience, about {target} minutes long.
 Style mix: {style}.
 {('Starting spark: ' + seed_idea) if seed_idea else ''}
-{('Topics India is talking about this week (loose theme inspiration only - never use real names, events or people): ' + '; '.join(tr)) if tr else ''}"""
+{('Topics India is talking about this week (loose theme inspiration only - never use real names, events or people): ' + '; '.join(tr)) if tr else ''}
+{('Lessons from our script doctor (follow them): ' + CFG['doctor_notes']) if CFG.get('doctor_notes') else ''}"""
+    cast, why = cast_film(llm, head)
+    head += "\nFINAL CAST (use exactly these characters, their looks, voices and catchphrases): " + json.dumps(
+        [{x: c.get(x) for x in ("name", "role", "persona_en", "voice_hi", "catchphrase_hi", "arc_hi")} for c in cast], ensure_ascii=False)
     n1 = max(10, n_sc // 3)
     user = head + f"""
 Return JSON:
@@ -113,13 +175,12 @@ Return JSON:
  "tags": ["15 YouTube search tags, Hindi/English mix"], "hashtags": ["5 hashtags"],
  "tagline_hi": "one punchy Hinglish line", "logline_hi": "2 sentence story summary in Hinglish",
  "act_plan_hi": "3 lines: act 1, act 2 (with interval twist), act 3 climax",
- "characters": [{{"name": "short Indian name", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|mentor|comedian|friend|mother|father",
-                  "look_en": "very specific visual description in English: face, hair, build, clothes, colours (for a video model)"}}],
  "scenes": [{{"loc_en": "specific location described in English", "time": "day|night|dusk|dawn|rain",
              "mood": "one of {MOODS}", "summary_hi": "what happens, 1-2 Hinglish sentences", "who": ["names"]}}]}}
-Rules: 5 to 7 characters (hero, heroine, villain, comedian sidekick, a parent, others). Give ONLY the first {n1} scenes now (act 1, ending on a strong hook).
+Rules: use only the final cast. Give the hero a big mass entry, the heroine a memorable entry, and the villain a chilling introduction. Give ONLY the first {n1} scenes now (act 1, ending on a strong hook).
 Locations must be visually varied (Indian cities, villages, forests, ports, palaces, labs, highways, markets)."""
-    plan = llm.ask_json(SYS, user, max_new=6000)
+    plan = llm.ask_json(SYS, user, max_new=8000)
+    plan["characters"] = cast; plan["cast_why_hi"] = why
     while len(plan["scenes"]) < n_sc:
         have = len(plan["scenes"]); k = min(n1, n_sc - have)
         part = "act 2 with the interval twist in the middle of the whole film" if have < n_sc * 0.6 else "act 3 with the huge climax fight and emotional ending"
@@ -286,7 +347,7 @@ def render_shots(plan, already, deadline_min):
     log(f"shots total {plan['n_shots']}, done earlier {len(already)}, todo {len(todo)}")
     if not todo: return []
     emb_dir = "/tmp/emb"; os.makedirs(emb_dir, exist_ok=True)
-    take = todo[:400]
+    take = todo[:int(CFG.get("max_shots_day", 900))]
     embs = encode_prompts({s["id"]: s["prompt"] for s in take} | {"neg": "worst quality, blurry, distorted face, deformed hands, jittery, watermark, text"})
     for k, v in embs.items(): torch.save(v, f"{emb_dir}/{k}.pt")
     shot_dir = f"{W}/shots"; os.makedirs(shot_dir, exist_ok=True)
