@@ -1,5 +1,5 @@
 # Original devotional song (lyrics written for GLOBAL FUNN AI; free to use on our channels)
-ID = "bhajan_demo01"; SLOT = "jb"; CHANNEL = "Julie Bhakti Sagar"
+ID = "bhajan_01"; SLOT = "jb"; CHANNEL = "Julie Bhakti Sagar"
 TITLE = "श्याम तेरी बंसी पुकारे | नया कृष्ण भजन 2026 | Krishna Bhajan | Julie Bhakti Sagar"
 SHORT_TITLE = "श्याम तेरी बंसी पुकारे 🙏 नया कृष्ण भजन #Shorts"
 DESC = "एक नया, मधुर कृष्ण भजन — मन को शांति देने वाला। गीत और संगीत AI की मदद से बनाए गए हैं (मौलिक रचना)।\nजय श्री कृष्ण! 🙏\n#KrishnaBhajan #Bhajan #JulieBhaktiSagar"

@@ -536,6 +536,7 @@ def start():
     except Exception as e: log("meta start", e)
     try:
         import movie; movie.start()
+        import songs; songs.start()  # original bhajans with ACE-Step on Kaggle
     except Exception as e: log("movie start", e)
 
 
