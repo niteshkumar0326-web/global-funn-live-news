@@ -50,7 +50,7 @@ def kg(args, timeout=900):
 
 def ensure_cli():
     if shutil.which("kaggle"): return
-    subprocess.run(["pip", "install", "-q", "--no-cache-dir", "kaggle>=1.7"], capture_output=True, timeout=600)
+    subprocess.run(["pip", "install", "-q", "--no-cache-dir", "kaggle>=1.8"], capture_output=True, timeout=600)
 
 
 def push(slug, cfg, sources=(), gpu=True):
