@@ -177,14 +177,18 @@ class GeminiLLM:
         try:
             ms = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}&pageSize=200")["models"]
             names = [x["name"].split("/")[-1] for x in ms if "generateContent" in x.get("supportedGenerationMethods", [])]
-            lite = sorted([n for n in names if "flash-lite" in n and "preview" not in n and "tts" not in n], reverse=True)
-            flash = sorted([n for n in names if "flash" in n and "lite" not in n and "preview" not in n and "image" not in n and "tts" not in n], reverse=True)
-            helium = [n for n in names if n == "gemini-helium"] or sorted([n for n in names if "helium" in n and "preview" not in n], reverse=True)
-            self.model = (helium or lite or flash or names)[0]  # Helium: free tier, strongest free writer (Dec 2026)
+            bad = ("tts", "image", "embedding", "audio", "live", "vision")
+            names = [n for n in names if not any(b in n for b in bad)]
+            def pick(word): return sorted([n for n in names if word in n], key=lambda n: ("preview" in n or "exp" in n, n), reverse=False)
+            want = (pulse.settings().get("movie_gemini_model") or "").strip()
+            order = ([want] if want in names else []) + pick("neon") + pick("pro") + pick("helium") + \
+                    [n for n in pick("flash") if "lite" not in n] + pick("flash-lite")
+            self.models = list(dict.fromkeys(order or names))  # best model the paid plan gives first, cheaper ones as fallback
+            self.model = self.models[0]
         except Exception as e: raise RuntimeError(f"Gemini models: {e}")
         self.last = 0
     def ask(self, sys_msg, user, max_new=6000, temp=0.85):
-        for attempt in range(5):
+        for attempt in range(8):
             wait = 7 - (time.time() - self.last)
             if wait > 0: time.sleep(wait)
             self.last = time.time()
@@ -192,11 +196,15 @@ class GeminiLLM:
                     "generationConfig": {"temperature": temp, "maxOutputTokens": max_new, "responseMimeType": "application/json"}}
             try:
                 r = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.key}",
-                              "POST", body, timeout=180)
+                              "POST", body, timeout=300)
                 return r["candidates"][0]["content"]["parts"][0]["text"]
             except Exception as e:
-                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e): time.sleep(30 * (attempt + 1)); continue
-                if attempt == 4: raise
+                es = str(e)
+                if ("429" in es or "RESOURCE_EXHAUSTED" in es) and attempt >= 1 or "404" in es or "403" in es or "PERMISSION" in es:
+                    i = self.models.index(self.model)  # this model's quota is used up or not allowed: step down to the next one
+                    if i + 1 < len(self.models): log("gemini model", self.model, "->", self.models[i + 1], es[:120]); self.model = self.models[i + 1]; continue
+                if "429" in es or "RESOURCE_EXHAUSTED" in es: time.sleep(30 * (attempt + 1)); continue
+                if attempt == 7: raise
                 time.sleep(5)
         raise RuntimeError("Gemini limit")
     def ask_json(self, sys_msg, user, max_new=6000, tries=3):
@@ -370,7 +378,7 @@ def test_ai():
     if key:
         try:
             g = GeminiLLM(key); r = g.ask_json("Reply with JSON only.", 'Return {"ok": true, "line": "ek chhoti Hinglish punch line"}', max_new=200)
-            out["gemini"] = {"ok": True, "model": g.model, "sample": str(r.get("line", ""))[:120] if isinstance(r, dict) else str(r)[:120]}
+            out["gemini"] = {"ok": True, "model": g.model, "models": g.models[:6], "sample": str(r.get("line", ""))[:120] if isinstance(r, dict) else str(r)[:120]}
         except Exception as e: out["gemini"] = {"ok": False, "error": str(e)[:300]}
     else: out["gemini"] = {"ok": False, "error": "key nahi hai"}
     os.makedirs(f"{pulse.OUT}/movie_test", exist_ok=True)
