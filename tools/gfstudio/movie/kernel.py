@@ -436,7 +436,7 @@ def assemble(plan, shot_files, music):
     names = "   •   ".join(f"{c['name']}" for c in plan["characters"])
     cp = text_png(f"{d}/credits.png", (1920, 1080), [(plan["title_hi"], 96, (255, 255, 255, 255), 310, 0), (names, 40, (204, 204, 204, 255), 510, 0),
                                                      ("A GLOBAL FUNN AI Original  •  AI generated film", 44, (255, 210, 63, 255), 630, 0),
-                                                     ("Subscribe  •  नई फ़िल्म हर बुधवार और रविवार", 48, (255, 255, 255, 255), 750, 0)])
+                                                     ("Subscribe  •  नई फ़िल्म हर रविवार", 48, (255, 255, 255, 255), 750, 0)])
     sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1920x1080:d=9:r=24", "-loop", "1", "-i", cp, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
         "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,fade=t=in:d=1,format=yuv420p[v]", "-map", "[v]", "-map", "2:a", "-t", "9", *ENC, cr]); segs.append(cr); t_cursor += 9
     open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in segs))
@@ -468,7 +468,7 @@ def assemble(plan, shot_files, music):
     json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | {seo}"[:100],
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\n0:00:00 शुरुआत\n{ch}\n\n"
                        f"A GLOBAL FUNN AI original film. Story, visuals, voices and music are AI generated (original story, fictional characters).\n"
-                       f"नई फ़िल्म हर बुधवार और रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
+                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
                "tags": list(dict.fromkeys(tags + ["AI movie", "full hindi movie", "hindi movie 2026", "new hindi movie", "action comedy movie", "Global Movie", plan["title_en"]]))[:30],
                "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
     log("MOVIE READY", round(t_cursor / 60, 1), "min")

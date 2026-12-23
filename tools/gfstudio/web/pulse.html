@@ -257,8 +257,8 @@ function movieCard(){
   const m = S.movie || {}; const w = m.week || {}; const b = m.bench;
   const st = x => ({complete:"✅ poora",running:"⏳ chal raha",pushed:"⏳ shuru",queued:"⏳ line mein",error:"❌ error",cancel:"⛔ ruka"}[x] || esc(x||""));
   const days = (w.days||[]).map(d=>`<li>Din ${d.day} (${esc(d.date)}): ${st(d.state)}${d.progress&&d.progress.total!=null?` — ${d.progress.total}/${d.progress.n_shots} shots`:""}${d.post?" · teaser upload line mein":""}${d.note?" · "+esc(d.note):""}</li>`).join("");
-  return `<div class="card"><h2>🎬 AI Movie — har Wednesday + Sunday nayi Hindi film</h2>
-   <p class="mut">Kaggle ke free GPU par roz shots bante hain, release se pehle roz ek teaser Short, Wednesday aur Sunday 6 PM poori film — channel: <b>${esc(chName(m.slot||"c0cba58"))}</b>.</p>
+  return `<div class="card"><h2>🎬 AI Movie — har Sunday nayi badi Hindi film</h2>
+   <p class="mut">Kaggle ke free GPU par roz shots bante hain, Mon–Sat roz promo (teaser/reel), Sunday 6 PM poori film — channel: <b>${esc(chName(m.slot||"c0cba58"))}</b>.</p>
    <label>Kaggle username</label><input id="s_kgu" value="globalfunnai" autocomplete="off">
    <label>Kaggle API token ${m.has_key?"(save hai — badalna ho tabhi daaliye)":"(kaggle.com → Settings → API Tokens → Generate, wahi yahan paste kijiye)"}</label><input id="s_kgk" type="password" autocomplete="off">
    <p></p><button class="btn g" onclick="saveKaggle()">Kaggle save</button>

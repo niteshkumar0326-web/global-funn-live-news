@@ -92,7 +92,7 @@ def fetch(slug, dst, pattern=None):
             if os.path.isfile(f) and not re.search(pattern, os.path.basename(f)): os.remove(f)
 
 
-RELEASE = (2, 6)  # Wednesday and Sunday, 18:00 IST
+RELEASE = (6,)  # one big film a week: Sunday 18:00 IST (add 2 here for a Wednesday film too)
 REL_NAMES = {2: ("बुधवार", "Wednesday"), 6: ("रविवार", "Sunday")}
 
 
@@ -114,9 +114,9 @@ def new_week(s):
     last = next((h for h in reversed(s.get("history", [])) if h.get("target_min")), None)
     target = 60 if not last else min(120, last["target_min"] + (10 if (last.get("coverage") or 0) >= 0.7 else 0))
     rh, ren = REL_NAMES[sun.weekday()]
-    w = {"id": sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else "b"), "start": t.date().isoformat(),
+    w = {"id": sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else ""), "start": t.date().isoformat(),
          "sunday": sun.isoformat(), "release_hi": rh, "release_en": ren, "style": style, "days": [],
-         "budget": int(min(600, 1650 / 5)), "assemble": None,
+         "budget": int(min(600, 1650 / max(1, render_days))), "assemble": None,
          "target_min": target}
     s["styles_used"] = (list(used) + [style])[-30:]
     s["week"] = w; s.setdefault("history", [])
