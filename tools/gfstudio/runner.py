@@ -238,7 +238,12 @@ def disk():
             r = subprocess.run(["du", "-sm", d], capture_output=True, text=True, timeout=60)
             top[d] = int(r.stdout.split()[0])
         except Exception: pass
-    big = sorted(top.items(), key=lambda kv: -kv[1])[:12]
+    for d in ("/tmp", "/root", "/var", "/usr", "/app", "/opt", "/home"):  # this container's own layer (outside /data)
+        try:
+            r = subprocess.run(["du", "-xsm", d], capture_output=True, text=True, timeout=120)
+            top["container:" + d] = int(r.stdout.split()[0])
+        except Exception: pass
+    big = sorted(top.items(), key=lambda kv: -kv[1])[:14]
     _DISK.update(t=time.time(), v={"total_gb": round(u.total / 1e9, 1), "used_gb": round(u.used / 1e9, 1), "free_gb": round(u.free / 1e9, 1),
                                    "biggest_mb": [[k.replace(DATA, ""), v] for k, v in big]})
     return _DISK["v"]
