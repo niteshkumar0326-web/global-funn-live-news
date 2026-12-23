@@ -22,7 +22,8 @@ def sh(cmd, check=True):
 def pip(*p): sh([sys.executable, "-m", "pip", "install", "-q", "-U", *p], check=False)
 
 MODE = CFG.get("mode", "bench"); BUDGET = float(CFG.get("budget_min", 240))
-WIDTH, HEIGHT, FRAMES, FPS = 768, 512, 97, 24
+WIDTH, HEIGHT = [int(x) for x in CFG.get("res", "1216x704").split("x")]; FRAMES, FPS = 97, 24
+REL_HI = CFG.get("release_hi", "रविवार"); REL_EN = CFG.get("release_en", "Sunday")
 MOODS = ["tense", "calm", "sad", "happy", "action", "mystery", "romantic", "epic"]
 
 # ---------------- inputs from earlier days ----------------
@@ -126,6 +127,11 @@ Return a JSON list of scenes with the same fields as before (loc_en, time, mood,
         if not more: break
         plan["scenes"] += more[:k]
     plan["scenes"] = plan["scenes"][:n_sc]; plan["target_min"] = target
+    plan["characters"] = [c for c in plan.get("characters", []) if isinstance(c, dict) and c.get("name")]
+    for c in plan["characters"]: c.setdefault("role", "other"); c.setdefault("gender", "male"); c.setdefault("look_en", "")
+    for sc in plan["scenes"]:
+        sc.setdefault("loc_en", "an Indian city street"); sc.setdefault("time", "day"); sc.setdefault("summary_hi", "")
+        if sc.get("mood") not in MOODS: sc["mood"] = "calm"
     chars = {c["name"]: c for c in plan["characters"]}
     for i, sc in enumerate(plan["scenes"]):
         u = f"""Film: {plan['title_en']} — {plan.get('logline_hi','')}
@@ -243,7 +249,10 @@ def gpu_worker(dev_i, jobs, emb_dir, outdir, deadline, dtype_name, q):
             if steps <= 8: kw.update(decode_timestep=0.05, decode_noise_scale=0.025)
             if steps > 8:
                 ne, nm = torch.load(f"{emb_dir}/neg.pt"); kw.update(negative_prompt_embeds=ne.to(dev, pipe.transformer.dtype), negative_prompt_attention_mask=nm.to(dev))
-            frames = pipe(**kw).frames[0]
+            try: frames = pipe(**kw).frames[0]
+            except torch.cuda.OutOfMemoryError:
+                torch.cuda.empty_cache(); kw.update(width=768, height=512); q.put(("note", dev, "OOM -> 768x512"))
+                frames = pipe(**kw).frames[0]
             arr = np.asarray(frames[len(frames) // 2], dtype=np.float32)
             bad = (not np.isfinite(arr).all()) or arr.mean() < 2 or arr.std() < 1.5
             if bad: q.put(("bad", dev, sid)); break
@@ -288,6 +297,7 @@ def render_shots(plan, already, deadline_min):
             elif msg[0] == "model": log("model", msg[1], msg[2], msg[3]); PROGRESS["model"] = f"{msg[2]} {msg[3]}"
             elif msg[0] == "bad": bad = True; log("black/NaN frames on", msg[1], "shot", msg[2])
             elif msg[0] == "err": log("worker error", msg[1], msg[2])
+            elif msg[0] == "note": log("note", msg[1], msg[2])
             elif msg[0] == "exit": alive -= 1
         for p in procs: p.join(timeout=30)
         if bad and dtype_name == "fp16": dtype_name = "fp32"; log("retrying in fp32"); continue
@@ -353,12 +363,12 @@ def make_teaser(plan, shot_files, music, day):
             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", o]); parts.append(o)
     open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
     sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/v.mp4")
-    line = [plan.get("tagline_hi", ""), plan.get("logline_hi", "").split("।")[0], plan["title_hi"] + " — इस रविवार शाम 6 बजे"][min(2, (day - 1) % 3)]
+    line = [plan.get("tagline_hi", ""), plan.get("logline_hi", "").split("।")[0], plan["title_hi"] + f" — इस {REL_HI} शाम 6 बजे"][min(2, (day - 1) % 3)]
     vo = f"{d}/vo.mp3"; have_vo = tts(line or plan["title_hi"], vo, "hi-IN-MadhurNeural", "-10Hz", "-8%")
     mus = music.get("epic") or music.get("action") or next(iter(music.values()), None)
     L = dur(f"{d}/v.mp4")
     ov = text_png(f"{d}/ov.png", (1080, 1920), [(plan["title_hi"], 96, (255, 255, 255, 255), 70, 4),
-                                                  (f"Teaser {day}  •  इस रविवार 6 PM  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
+                                                  (f"Teaser {day}  •  इस {REL_HI} 6 PM  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
                   boxes=[(0, 260, 140), (-220, 220, 140)])
     vf = None
     ins = ["-i", f"{d}/v.mp4", "-loop", "1", "-i", ov]; fc = [f"[0:v][1:v]overlay=0:0:shortest=1,fade=t=out:st={L-0.8:.2f}:d=0.8[vo]"]
@@ -371,8 +381,8 @@ def make_teaser(plan, shot_files, music, day):
     cmd = ["ffmpeg", "-y", *ins, "-filter_complex", ";".join(fc), "-map", "[vo]"] + (["-map", "[a]"] if a else [])
     cmd += ["-t", str(L), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-shortest", f"{W}/teaser.mp4"]
     sh(cmd)
-    json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — Teaser {day} | Sunday 6 PM Premiere 🎬",
-               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस रविवार शाम 6 बजे सिर्फ़ Global Movie पर।\n"
+    json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — Teaser {day} | {REL_EN} 6 PM Premiere 🎬",
+               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस {REL_HI} शाम 6 बजे सिर्फ़ Global Movie पर।\n"
                        f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovie #Shorts",
                "tags": list(dict.fromkeys([t for t in (plan.get("tags") or []) if isinstance(t, str)][:15] + ["AI movie", "Hindi movie", "movie teaser", "Global Movie", plan["title_en"], "new hindi movie 2026"]))[:30]},
               open(f"{W}/teaser.json", "w"), ensure_ascii=False)
@@ -412,7 +422,7 @@ def assemble(plan, shot_files, music):
             D = max(clip_d * want, L + 0.35); slow = min(2.2, max(want, D / clip_d))
             mi = (f"minterpolate=fps={int(round(FPS * slow))}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,setpts={slow:.3f}*PTS,fps={FPS},"
                   if slow > 1.15 else f"setpts={slow:.3f}*PTS,")
-            vf = (mi + ("hflip,crop=iw*0.88:ih*0.88,scale=768:512," if reuse else "") +
+            vf = (mi + ("hflip,crop=iw*0.88:ih*0.88,scale=iw/0.88:ih/0.88," if reuse else "") +
                   f"tpad=stop_mode=clone:stop_duration={max(0, D - clip_d * slow) + 0.05:.2f},{VF}")
             o = f"{d}/s{s['id']:04d}.mp4"
             ins = ["-i", src] + (["-i", a] if L else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
@@ -426,7 +436,7 @@ def assemble(plan, shot_files, music):
     names = "   •   ".join(f"{c['name']}" for c in plan["characters"])
     cp = text_png(f"{d}/credits.png", (1920, 1080), [(plan["title_hi"], 96, (255, 255, 255, 255), 310, 0), (names, 40, (204, 204, 204, 255), 510, 0),
                                                      ("A GLOBAL FUNN AI Original  •  AI generated film", 44, (255, 210, 63, 255), 630, 0),
-                                                     ("Subscribe  •  नई फ़िल्म हर रविवार", 48, (255, 255, 255, 255), 750, 0)])
+                                                     ("Subscribe  •  नई फ़िल्म हर बुधवार और रविवार", 48, (255, 255, 255, 255), 750, 0)])
     sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1920x1080:d=9:r=24", "-loop", "1", "-i", cp, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
         "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,fade=t=in:d=1,format=yuv420p[v]", "-map", "[v]", "-map", "2:a", "-t", "9", *ENC, cr]); segs.append(cr); t_cursor += 9
     open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in segs))
@@ -458,7 +468,7 @@ def assemble(plan, shot_files, music):
     json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | {seo}"[:100],
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\n0:00:00 शुरुआत\n{ch}\n\n"
                        f"A GLOBAL FUNN AI original film. Story, visuals, voices and music are AI generated (original story, fictional characters).\n"
-                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
+                       f"नई फ़िल्म हर बुधवार और रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
                "tags": list(dict.fromkeys(tags + ["AI movie", "full hindi movie", "hindi movie 2026", "new hindi movie", "action comedy movie", "Global Movie", plan["title_en"]]))[:30],
                "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
     log("MOVIE READY", round(t_cursor / 60, 1), "min")
@@ -477,6 +487,7 @@ def main():
         return
     if MODE == "render":
         if plan_f: plan = json.load(open(plan_f))
+        elif CFG.get("plan"): plan = CFG["plan"]; log("screenplay from CreatorPulse (Gemini)")
         else:
             llm = LLM(); plan = write_plan(llm)
             del llm; import gc, torch; gc.collect(); torch.cuda.empty_cache()

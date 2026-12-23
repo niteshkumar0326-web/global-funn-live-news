@@ -56,7 +56,7 @@ def ensure_cli():
 def push(slug, cfg, sources=(), gpu=True):
     user = creds()[0]
     d = f"/tmp/kpush/{slug}"; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    src = open(f"{HERE}/movie/kernel.py", encoding="utf-8").read().replace("CFG = {}  # <-- filled by movie.py", "CFG = " + json.dumps(cfg, ensure_ascii=False), 1)
+    src = open(f"{HERE}/movie/kernel.py", encoding="utf-8").read().replace("CFG = {}  # <-- filled by movie.py", "import json as _j; CFG = _j.loads(" + repr(json.dumps(cfg, ensure_ascii=False)) + ")", 1)
     open(f"{d}/kernel.py", "w", encoding="utf-8").write(src)
     meta = {"id": f"{user}/{slug}", "title": slug, "code_file": "kernel.py", "language": "python", "kernel_type": "script",
             "is_private": True, "enable_gpu": gpu, "enable_internet": True, "dataset_sources": [], "competition_sources": [],
@@ -92,12 +92,19 @@ def fetch(slug, dst, pattern=None):
             if os.path.isfile(f) and not re.search(pattern, os.path.basename(f)): os.remove(f)
 
 
-def sunday_of(d):
-    return d + datetime.timedelta(days=(6 - d.weekday()))
+RELEASE = (2, 6)  # Wednesday and Sunday, 18:00 IST
+REL_NAMES = {2: ("बुधवार", "Wednesday"), 6: ("रविवार", "Sunday")}
+
+
+def release_of(d):
+    """Next release day after d (a film cycle never starts on a release day)."""
+    for i in range(1, 8):
+        x = d + datetime.timedelta(days=i)
+        if x.weekday() in RELEASE: return x
 
 
 def new_week(s):
-    t = now(); sun = sunday_of(t.date())
+    t = now(); sun = release_of(t.date())
     used = set(s.get("styles_used", []))
     for _ in range(50):
         style = f"Bollywood: {random.choice(BOLLY)}; South: {random.choice(SOUTH)}; Hollywood: {random.choice(HOLLY)}"
@@ -106,8 +113,10 @@ def new_week(s):
     # films grow a little every week (60 -> 120 min), but only when last week's GPU time covered most of its shots
     last = next((h for h in reversed(s.get("history", [])) if h.get("target_min")), None)
     target = 60 if not last else min(120, last["target_min"] + (10 if (last.get("coverage") or 0) >= 0.7 else 0))
-    w = {"id": t.strftime("%Gw%V") + ("" if t.weekday() == 0 else t.strftime("-%a").lower()), "start": t.date().isoformat(),
-         "sunday": sun.isoformat(), "style": style, "days": [], "budget": int(min(600, 1650 / render_days)), "assemble": None,
+    rh, ren = REL_NAMES[sun.weekday()]
+    w = {"id": sun.strftime("%Gw%V") + ("a" if sun.weekday() == 2 else "b"), "start": t.date().isoformat(),
+         "sunday": sun.isoformat(), "release_hi": rh, "release_en": ren, "style": style, "days": [],
+         "budget": int(min(600, 1650 / 5)), "assemble": None,
          "target_min": target}
     s["styles_used"] = (list(used) + [style])[-30:]
     s["week"] = w; s.setdefault("history", [])
@@ -147,6 +156,7 @@ def on_assemble_done(w):
     dst = f"{outdir(w)}/final"
     fetch(w["assemble"]["slug"], dst, r"^(movie\.mp4|thumbnail\.jpg|movie_meta\.json|progress\.json|run_log\.txt)$")
     m = json.load(open(f"{dst}/movie_meta.json"))
+    poster_thumb(w, dst)
     sun = datetime.datetime.fromisoformat(w["sunday"]).replace(hour=18, minute=0, tzinfo=IST)
     t = max(sun, now() + datetime.timedelta(minutes=15))
     p = pulse.add_post({"slot": slot(), "kind": "long", "src": os.path.relpath(f"{dst}/movie.mp4", pulse.OUT),
@@ -154,6 +164,101 @@ def on_assemble_done(w):
                         "tags": m["tags"], "publish_at": t.isoformat(timespec="minutes"), "ai": True})
     w["assemble"]["post"] = p["id"]; w["minutes"] = m.get("minutes"); log("movie planned", p["id"], t, m.get("minutes"), "min")
     # the day folders are no longer needed once the film exists (teasers already uploaded or planned)
+
+
+# ---------------- helpers from other free apps ----------------
+class GeminiLLM:
+    """Same ask_json() interface as the Kaggle LLM, backed by the free Gemini API (Flash-Lite: most requests per day)."""
+    def __init__(self, key):
+        self.key = key; self.model = None
+        try:
+            ms = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}&pageSize=200")["models"]
+            names = [x["name"].split("/")[-1] for x in ms if "generateContent" in x.get("supportedGenerationMethods", [])]
+            lite = sorted([n for n in names if "flash-lite" in n and "preview" not in n and "tts" not in n], reverse=True)
+            flash = sorted([n for n in names if "flash" in n and "lite" not in n and "preview" not in n and "image" not in n and "tts" not in n], reverse=True)
+            self.model = (lite or flash or names)[0]
+        except Exception as e: raise RuntimeError(f"Gemini models: {e}")
+        self.last = 0
+    def ask(self, sys_msg, user, max_new=6000, temp=0.85):
+        for attempt in range(5):
+            wait = 7 - (time.time() - self.last)
+            if wait > 0: time.sleep(wait)
+            self.last = time.time()
+            body = {"systemInstruction": {"parts": [{"text": sys_msg}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
+                    "generationConfig": {"temperature": temp, "maxOutputTokens": max_new, "responseMimeType": "application/json"}}
+            try:
+                r = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.key}",
+                              "POST", body, timeout=180)
+                return r["candidates"][0]["content"]["parts"][0]["text"]
+            except Exception as e:
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e): time.sleep(30 * (attempt + 1)); continue
+                if attempt == 4: raise
+                time.sleep(5)
+        raise RuntimeError("Gemini limit")
+    def ask_json(self, sys_msg, user, max_new=6000, tries=3):
+        import re as _re
+        last = None
+        for i in range(tries):
+            try:
+                t = self.ask(sys_msg, user, max_new, 0.85 - 0.1 * i)
+                t = _re.sub(r"```(json)?", "", t); a = min([x for x in (t.find("{"), t.find("[")) if x >= 0] or [0]); b = max(t.rfind("}"), t.rfind("]"))
+                return json.loads(_re.sub(r",\s*([}\]])", r"\1", t[a:b + 1]))
+            except Exception as e: last = e
+        raise RuntimeError(f"Gemini JSON: {last}")
+
+
+def _kernel_ns(cfg):
+    """The screenplay code lives in movie/kernel.py; run its functions here with a scratch folder."""
+    src = open(f"{HERE}/movie/kernel.py", encoding="utf-8").read().replace('W = "/kaggle/working"', 'W = "/tmp/movieplan"')
+    src = src.replace("CFG = {}  # <-- filled by movie.py", "CFG = {}", 1)
+    g = {"__name__": "movie_kernel"}; exec(compile(src, "movie_kernel", "exec"), g); g["CFG"].update(cfg)
+    return g
+
+
+def gemini_plan(w, cfg):
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    if not key: return None
+    try:
+        g = _kernel_ns(cfg); llm = GeminiLLM(key); log("screenplay via Gemini", llm.model)
+        plan = g["write_plan"](llm); plan["writer"] = f"gemini:{llm.model}"
+        return plan if plan.get("n_shots", 0) >= 40 else None
+    except Exception as e:
+        w["note"] = f"Gemini kahani nahi likh paya, Kaggle likhega: {e}"[:300]; log("gemini plan fail", e); return None
+
+
+def cf_image(prompt, path, w=1280, h=720):
+    s = pulse.settings(); acc, tok = (s.get("cf_account") or "").strip(), (s.get("cf_token") or "").strip()
+    if not (acc and tok): return False
+    import base64
+    try:
+        r = pulse.req(f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/@cf/black-forest-labs/flux-1-schnell", "POST",
+                      {"prompt": prompt[:2000], "steps": 6}, headers={"Authorization": "Bearer " + tok}, timeout=120)
+        open(path, "wb").write(base64.b64decode(r["result"]["image"])); return True
+    except Exception as e: log("cf image fail", e); return False
+
+
+def poster_thumb(w, dst):
+    """Key-art thumbnail from Cloudflare FLUX (free) with the Hindi title drawn by Pillow; Kaggle's frame thumbnail stays if this fails."""
+    try: plan = json.load(open(glob.glob(f"{outdir(w)}/day*/movie.json")[0]))
+    except Exception: return
+    hero = "; ".join(c.get("look_en", "") for c in plan.get("characters", [])[:2])
+    art = f"{dst}/keyart.jpg"
+    if not cf_image(f"Indian blockbuster movie poster key art, {plan.get('style','')}, {hero}, dramatic cinematic lighting, epic composition, "
+                    f"highly detailed, no text, no letters", art): return
+    try:
+        from PIL import Image, ImageDraw, ImageFont, features
+        im = Image.open(art).convert("RGB")
+        r = max(1280 / im.width, 720 / im.height); im = im.resize((int(im.width * r) + 1, int(im.height * r) + 1))
+        x0, y0 = (im.width - 1280) // 2, (im.height - 720) // 2; im = im.crop((x0, y0, x0 + 1280, y0 + 720))
+        d = ImageDraw.Draw(im, "RGBA"); d.rectangle([0, 490, 1280, 720], fill=(0, 0, 0, 150))
+        eng = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+        f = ImageFont.truetype(f"{HERE}/fonts/Mukta-ExtraBold.ttf", 110, layout_engine=eng)
+        t = plan.get("title_hi", ""); tw = d.textlength(t, font=f)
+        d.text(((1280 - tw) / 2, 500), t, font=f, fill="white", stroke_width=6, stroke_fill="black")
+        f2 = ImageFont.truetype(f"{HERE}/fonts/Mukta-ExtraBold.ttf", 44, layout_engine=eng); s2 = "FULL HINDI AI MOVIE"
+        d.text(((1280 - d.textlength(s2, font=f2)) / 2, 640), s2, font=f2, fill=(255, 210, 63))
+        im.save(f"{dst}/thumbnail.jpg", quality=92); log("poster thumbnail from Cloudflare")
+    except Exception as e: log("poster compose fail", e)
 
 
 def tick():
@@ -176,7 +281,7 @@ def tick():
         save(s); return
     if not s.get("enabled", False): return
     if not w or w.get("done"):
-        if t.weekday() == 6: return  # Sunday: next week starts Monday
+        if t.weekday() in RELEASE: return  # release day: the next film starts tomorrow
         if w: s["history"] = (s.get("history", []) + [w])[-20:]
         w = new_week(s); save(s)
     running = next((d for d in w["days"] if d["state"] in ("pushed", "running", "queued")), None)
@@ -203,7 +308,11 @@ def tick():
         failed_today = next((d for d in w["days"] if d["date"] == today and d["state"] in ("error", "cancel")), None)
         n = len(good) + 1
         slug = f"gf-movie-{w['id']}-d{n}" + (f"r{failed_today['tries']}" if failed_today else "")
-        cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60)}
+        cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
+               "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704")}
+        if n == 1 and not good:
+            plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
+            if plan: cfg["plan"] = plan; w["title"] = f"{plan.get('title_hi','')} ({plan.get('title_en','')})"; w["writer"] = "gemini"
         try:
             push(slug, cfg, good, gpu=True)
             if failed_today: failed_today.update({"slug": slug, "state": "pushed", "tries": failed_today.get("tries", 1) + 1})
@@ -211,13 +320,13 @@ def tick():
         except Exception as e:
             w["last_error"] = str(e)[:400]; log("push fail", e)
         save(s); return
-    # Sunday (or later): put the film together
+    # release day (or later): put the film together
     if not a or (a["state"] in ("error", "cancel") and a.get("tries", 1) < 2):
         if not good:
             w["done"] = True; w["last_error"] = "is hafte koi render din poora nahi hua"; save(s); return
         slug = f"gf-movie-{w['id']}-final" + (f"r{a['tries']}" if a else "")
         try:
-            push(slug, {"mode": "assemble", "week": w["id"]}, good, gpu=False)
+            push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday")}, good, gpu=False)
             w["assemble"] = {"slug": slug, "state": "pushed", "tries": (a or {}).get("tries", 0) + 1, "at": t.isoformat(timespec="minutes")}
         except Exception as e: w["last_error"] = str(e)[:400]; log("assemble push fail", e)
         save(s)
