@@ -129,6 +129,7 @@ SERIES_ORDER = ["ramayan", "mandir", "gita"]
 
 
 # GLOBAL FUNN Bhakti's own story series (written daily, never shared with Julie's channel)
+FILMI_ORDER = ["filmi"]  # Global Movie's daily research video between the weekly films
 KAHANI_ORDER = ["kahani", "tirth"]  # bhakti story + tirth corridor/vikas research explainer, one each a day
 
 
@@ -171,6 +172,10 @@ def resolve_show(job):
     elif kind == "kahani":
         ep = next_series(KAHANI_ORDER, "kahani_turn")
         if not ep: log("kahani: naya episode nahi"); return None
+        spec["kind"] = "katha"; spec["ep"] = os.path.basename(ep)
+    elif kind == "filmi":
+        ep = next_series(FILMI_ORDER, "filmi_turn")
+        if not ep: log("filmi: naya episode nahi"); return None
         spec["kind"] = "katha"; spec["ep"] = os.path.basename(ep)
     elif kind == "toon":
         ep = next_episode()
@@ -218,7 +223,7 @@ def post_job(spec, name):
     try:
         if spec["type"] == "show" and spec.get("ep") and spec["kind"] in ("katha", "toon"):
             STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
-        if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=os.environ.get("TOPIC_SLOT", "gf"))
+        if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=spec["meta"].get("slot") or os.environ.get("TOPIC_SLOT", "gf"))
         else: pulse.autoplan(spec["slot"], name)
     except Exception as e: log("post", name, e)
 
@@ -260,10 +265,12 @@ def worker():
                 today = now().strftime("%Y-%m-%d")
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
-                    per = int(os.environ.get("PER_DAY", "2"))
+                    per = max(int(os.environ.get("PER_DAY", "2")), 4)  # GLOBAL FUNN: several topics a day (advanced features on)
                     free = [t for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {})]
-                    gad = [t for t in free if t.get("cat") == "gadget"]; rest = [t for t in free if t.get("cat") != "gadget"]
-                    todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # one mobile/gadget video a day, then AI + online safety
+                    gfree = [t for t in free if not t.get("slot")]
+                    gad = [t for t in gfree if t.get("cat") == "gadget"]; rest = [t for t in gfree if t.get("cat") != "gadget"]
+                    todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # GLOBAL FUNN: one mobile/gadget video a day, then AI + online safety
+                    todo += [t["id"] for t in free if t.get("slot") and t.get("cat") == "filmi"][:1]  # Global Movie: one filmi research video a day
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     cap = int(os.environ.get("BACKLOG", "9")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
@@ -271,7 +278,7 @@ def worker():
                         if not pulse.token(c["slot"]): continue
                         pend = [p for p in pulse.posts() if p["slot"] == c["slot"] and p["status"] in ("scheduled", "due")]
                         show = "katha" if ("julie" in nm and "bhakti" in nm) else "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
-                        if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(","): show = ""
+                        if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(",") + ["filmi"]: show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             n_show = int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else 2 if show == "toon" else spd
                             for k in range(n_show): STATE["queue"].append(f"show:{c['slot']}:{today}:{k}:{show}")
@@ -280,7 +287,7 @@ def worker():
                         if sum(p["kind"] == "bgm" for p in pend) >= cap: continue
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
-                        n_bgm = (1 if now().timetuple().tm_yday % 3 == 0 else 0) if show == "toon" else 1 if show in ("bhakti", "katha") else per
+                        n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
                         if pre:
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()

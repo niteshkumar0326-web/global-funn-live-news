@@ -151,9 +151,11 @@ def next_slot_time(slot, kind, after=None):
     ch = next((c for c in slots() if c["slot"] == slot), {})
     nm = (ch.get("name", "") + " " + ch.get("niche", "")).lower()
     if "julie" in nm and "bhakti" in nm and kind in ("long", "short", "bgm", "bgm_short"): per_day = max(per_day, int(os.environ.get("KATHA_PER_DAY", "3")))
+    big = slot == os.environ.get("TOPIC_SLOT", "gf")  # GLOBAL FUNN has YouTube advanced features: more uploads a day
+    if kind in ("long", "short"): per_day = max(per_day, 4 if big else 3)  # several topics a day, each with its Short
     mine = [p["publish_at"] for p in posts() if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"]
     # total uploads per channel per day (all kinds), so YouTube's per-channel upload limit is not hit
-    cap_all = int(os.environ.get("DAILY_UPLOAD_CAP", "6"))
+    cap_all = int(os.environ.get("DAILY_UPLOAD_CAP", "8")) + (6 if big else 0)
     every = [p["publish_at"] for p in posts() if p["slot"] == slot and p["status"] != "failed" and p.get("publish_at")]
     hrs = list(dict.fromkeys(hrs + [h for h in (13, 17, 20, 9, 11, 15, 22) if h not in hrs]))
     for day in range(0, 60):
