@@ -35,7 +35,8 @@ def tick():
             d = f"{OUTD}/{slug}"; movie.fetch(slug, d, r"\.(mp3|txt|json)$")
             for f in glob.glob(f"{d}/**/*_take0.mp3", recursive=True):
                 sid = os.path.basename(f).rsplit("_take", 1)[0]; s["audio"][sid] = f
-            j["state"] = "done"; log("songs fetched", slug, list(s["audio"]))
+            got = [i for i in j["ids"] if i in s["audio"]]
+            j["state"] = "done" if got else "failed"; j["tries"] = j.get("tries", 0) + (0 if got else 1); log("songs fetched", slug, got)
         elif k in ("error", "cancel"): j["state"] = "failed"; j["tries"] = j.get("tries", 0) + 1; log("song job failed", slug)
     save(s)
     # render + plan songs that have audio
@@ -73,5 +74,15 @@ def worker():
 def start(): threading.Thread(target=worker, daemon=True).start()
 
 
+def _logtail(slug, n=1800):
+    for f in glob.glob(f"{OUTD}/{slug}/**/run_log.txt", recursive=True):
+        try:
+            t = open(f, encoding="utf-8", errors="replace").read()
+            return "\n".join(l for l in t.splitlines() if not l.startswith("$"))[-n:]
+        except Exception: pass
+    return None
+
+
 def public():
-    s = st(); return {"jobs": s["jobs"], "with_audio": list(s["audio"]), "made": s["made"]}
+    s = st(); jobs = {k: {**v, **({"log": _logtail(k)} if v.get("state") == "done" and not any(m in s["audio"] for m in v["ids"]) else {})} for k, v in s["jobs"].items()}
+    return {"jobs": jobs, "with_audio": list(s["audio"]), "made": s["made"]}
