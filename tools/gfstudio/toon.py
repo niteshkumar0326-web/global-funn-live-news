@@ -389,8 +389,8 @@ def build(ep, out, stills=False):
     bed = bgm.compose("comedy", total / 60 + .05, rng, cfg).astype(np.float32)
     if bed.ndim > 1: bed = bed.mean(1)
     bed = np.pad(bed, (0, max(0, n - len(bed))))[:n]
-    env = np.convolve(np.abs(voice), np.ones(SR // 4) / (SR // 4), "same"); duck = 1 - .6 * np.clip(env / .04, 0, 1)
-    mix = voice + fxa * .7 + bed / max(1e-6, np.abs(bed).max()) * .22 * duck
+    import voicefx; voice = voicefx.clean(voice, SR)  # clear dialogue
+    mix = voice + fxa * .7 + voicefx.mix_bed(voice, bed, SR, 18, 10)
     mix = (mix / max(1e-6, np.abs(mix).max()) * .92).astype(np.float32)
     sf.write(f"{out}/mix.wav", mix, SR)
     venv = np.abs(voice)

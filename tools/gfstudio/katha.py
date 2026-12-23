@@ -245,8 +245,8 @@ def build(ep, out, stills=False):
     bed = bgm.compose("bhakti", total / 60 + .05, rng, cfg).astype(np.float32)
     if bed.ndim > 1: bed = bed.mean(1)
     bed = np.pad(bed, (0, max(0, n - len(bed))))[:n]
-    env = np.convolve(np.abs(v), np.ones(SR // 4) / (SR // 4), "same"); duck = 1 - .5 * np.clip(env / .04, 0, 1)
-    mix = v + fx * .5 + bed / max(1e-6, np.abs(bed).max()) * .3 * duck
+    import voicefx; v = voicefx.clean(v, SR)  # clear documentary narration
+    mix = v + fx * .5 + voicefx.mix_bed(v, bed, SR, 20, 12)
     mix = (mix / max(1e-6, np.abs(mix).max()) * .92).astype(np.float32); sf.write(f"{out}/mix.wav", mix, SR)
     series = getattr(ep, "SERIES", ""); subs = {}
     # Nano Banana bridge: AI scene art for scenes that carry an 'art' prompt (falls back to drawn sets)

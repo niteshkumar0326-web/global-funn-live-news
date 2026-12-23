@@ -413,6 +413,9 @@ def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%"):
             wav = out + ".wav"; sf.write(wav, a, sr)
             f = 1 + max(-14, min(14, hz)) / 200.0  # small pitch change so several characters sharing a voice still sound different
             af = f"asetrate={sr}*{f:.3f},aresample={sr},atempo={1/f:.3f}" if abs(hz) >= 4 else "anull"
+            # clear documentary voice: rumble cut, less mud, warmth + presence, soft de-ess, gentle compression, limiter
+            af += (",highpass=f=75,equalizer=f=120:t=q:w=1.0:g=1.5,equalizer=f=280:t=q:w=1.1:g=-3,equalizer=f=3500:t=q:w=1.2:g=3.5,"
+                   "deesser=i=0.35,acompressor=threshold=0.1:ratio=3:attack=8:release=120:makeup=1.6,alimiter=limit=0.93:level=false")
             r = sh(["ffmpeg", "-y", "-i", wav, "-af", af, "-ar", "24000", out], check=False)
             if r.returncode == 0 and os.path.getsize(out) > 800: return True
         except Exception as e: log("kokoro line fail, edge-tts", repr(e)[:150])

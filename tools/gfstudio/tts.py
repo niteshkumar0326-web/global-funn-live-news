@@ -10,4 +10,5 @@ for i, sc in enumerate(m.S):
     p = f"{m.WORK}/v{i:02d}.wav"
     if os.path.exists(p): continue
     a, sr = k.create(sc[0], voice=m.VOICE, speed=m.SPEED, lang="hi")
+    import voicefx; a = voicefx.clean(a, sr)  # clear narration
     sf.write(p, a, sr); print("tts", i, round(len(a) / sr, 1), flush=True)

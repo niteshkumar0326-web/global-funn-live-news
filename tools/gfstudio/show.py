@@ -208,8 +208,8 @@ def comedy(out, seed, day, chname):
         if kind == "line" and payload[2]:
             j = int((st + len(a) / SR + .15) * SR); voice[j:j + len(bd)] += bd[:len(voice) - j]
     bed, _ = music("comedy", total + 1, rng); bed = np.pad(bed, (0, max(0, len(voice) - len(bed))))[:len(voice)]
-    env = np.convolve(np.abs(voice), np.ones(SR // 5) / (SR // 5), "same"); duck = 1 - .55 * np.clip(env / .05, 0, 1)
-    mix = norm(voice * 1.0 + bed * .16 * duck, .92); os.makedirs(out, exist_ok=True)
+    import voicefx; voice = voicefx.clean(voice, SR)
+    mix = norm(voice + voicefx.mix_bed(voice, bed, SR, 20, 12), .92); os.makedirs(out, exist_ok=True)
     sf.write(f"{out}/mix.wav", mix, SR)
     venv = np.abs(voice)
 
