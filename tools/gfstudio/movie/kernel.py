@@ -1,0 +1,459 @@
+# GLOBAL FUNN AI — weekly Hindi AI movie engine (runs as a Kaggle script kernel).
+# CreatorPulse pushes this file with CFG filled in. Modes:
+#   render   : (day 1 also writes the screenplay + music) renders shots on the GPU until the time budget,
+#              then cuts a 9:16 teaser of what exists so far.
+#   assemble : (Sunday, CPU) voices every line, joins all shots into the full 16:9 movie, thumbnail, metadata.
+#   bench    : renders 2 test shots and reports speed (first-time check).
+CFG = {}  # <-- filled by movie.py
+
+import os, sys, json, time, glob, re, random, subprocess, shutil, math, traceback
+T0 = time.time()
+W = "/kaggle/working"; OUTD = W
+os.makedirs(W, exist_ok=True)
+LOGF = open(f"{W}/run_log.txt", "a")
+def log(*a):
+    s = time.strftime("%H:%M:%S") + f" [{int(time.time()-T0)}s] " + " ".join(str(x) for x in a)
+    print(s, flush=True); LOGF.write(s + "\n"); LOGF.flush()
+def mins(): return (time.time() - T0) / 60
+def sh(cmd, check=True):
+    r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True)
+    if check and r.returncode: raise RuntimeError(f"cmd fail: {cmd if isinstance(cmd,str) else ' '.join(cmd)}\n{r.stderr[-1500:]}")
+    return r
+def pip(*p): sh([sys.executable, "-m", "pip", "install", "-q", "-U", *p], check=False)
+
+MODE = CFG.get("mode", "bench"); BUDGET = float(CFG.get("budget_min", 240))
+WIDTH, HEIGHT, FRAMES, FPS = 768, 512, 97, 24
+MOODS = ["tense", "calm", "sad", "happy", "action", "mystery", "romantic", "epic"]
+
+# ---------------- inputs from earlier days ----------------
+def find_inputs():
+    plan, shots, music = None, {}, {}
+    for f in glob.glob("/kaggle/input/**/movie.json", recursive=True): plan = f
+    for f in glob.glob("/kaggle/input/**/shot_*.mp4", recursive=True):
+        m = re.search(r"shot_(\d+)\.mp4$", f)
+        if m and os.path.getsize(f) > 20000: shots[int(m.group(1))] = f
+    for f in glob.glob("/kaggle/input/**/music/*.wav", recursive=True): music[os.path.basename(f)[:-4]] = f
+    return plan, shots, music
+
+# ---------------- screenplay (local LLM, free) ----------------
+def jparse(txt):
+    txt = re.sub(r"```(json)?", "", txt)
+    a = min([i for i in (txt.find("{"), txt.find("[")) if i >= 0] or [0])
+    b = max(txt.rfind("}"), txt.rfind("]"))
+    s = txt[a:b + 1]
+    s = re.sub(r",\s*([}\]])", r"\1", s)
+    return json.loads(s)
+
+class LLM:
+    def __init__(self):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        name = CFG.get("llm", "Qwen/Qwen2.5-7B-Instruct")
+        self.tok = AutoTokenizer.from_pretrained(name)
+        q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
+        self.m = AutoModelForCausalLM.from_pretrained(name, quantization_config=q, device_map="auto", torch_dtype=torch.float16)
+        log("LLM ready", name)
+    def ask(self, sys_msg, user, max_new=3000, temp=0.85):
+        import torch
+        msgs = [{"role": "system", "content": sys_msg}, {"role": "user", "content": user}]
+        ids = self.tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt").to(self.m.device)
+        with torch.no_grad():
+            out = self.m.generate(ids, max_new_tokens=max_new, do_sample=True, temperature=temp, top_p=0.92, repetition_penalty=1.05)
+        return self.tok.decode(out[0][ids.shape[1]:], skip_special_tokens=True)
+    def ask_json(self, sys_msg, user, max_new=3000, tries=4):
+        last = None
+        for i in range(tries):
+            try: return jparse(self.ask(sys_msg, user, max_new, temp=0.85 - 0.1 * i))
+            except Exception as e: last = e; log("json retry", i, e)
+        raise RuntimeError(f"LLM JSON fail: {last}")
+
+SYS = ("You are the head writer of GLOBAL FUNN AI Films, an Indian studio making ORIGINAL feature films in Hinglish (everyday Hindi mixed with natural English words, the way young urban India talks and modern Bollywood films speak). "
+       "Write Hindi words in Devanagari and English words in Roman letters inside the same sentence, e.g. 'यह plan risky है, पर हमारे पास और कोई option नहीं।' "
+       "Your films blend the emotion and family drama of Bollywood, the mass heroism, punch dialogues and big set pieces of South Indian cinema, "
+       "and the tight plotting, twists and visual scale of Hollywood. Every film has a completely new story, new characters and a new world. "
+       "Never copy, retell or reference any existing film, book, real person, brand, religion or political party. Keep it family friendly: "
+       "no gore, no sexual content, no hate. Reply with JSON only.")
+
+def write_plan(llm):
+    n_sc = int(CFG.get("scenes", 44))
+    style = CFG.get("style", "South masala action with a Hollywood heist twist and Bollywood family emotion")
+    seed_idea = CFG.get("seed", "")
+    user = f"""Create a brand-new original Hinglish feature film for an Indian audience.
+Style mix: {style}.
+{('Starting spark: ' + seed_idea) if seed_idea else ''}
+Return JSON:
+{{"title_hi": "film title in Hindi (Devanagari)", "title_en": "same title in English", "tagline_hi": "one punchy Hinglish line",
+ "logline_hi": "2 sentence story summary in Hinglish",
+ "characters": [{{"name": "short Indian name", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|mentor|friend|other",
+                  "look_en": "very specific visual description in English: face, hair, build, clothes, colours (for a video model)"}}],
+ "scenes": [{{"loc_en": "specific location described in English", "time": "day|night|dusk|dawn|rain",
+             "mood": "one of {MOODS}", "summary_hi": "what happens, 1-2 Hindi sentences", "who": ["names"]}}]}}
+Rules: 4 to 6 characters. Exactly {n_sc} scenes in a three-act structure: strong hook in scene 1, interval twist near the middle,
+a huge mass climax and an emotional ending. Locations must be visually varied (Indian cities, villages, forests, ports, palaces, labs, highways)."""
+    plan = llm.ask_json(SYS, user, max_new=6000)
+    plan["scenes"] = plan["scenes"][:n_sc]
+    chars = {c["name"]: c for c in plan["characters"]}
+    for i, sc in enumerate(plan["scenes"]):
+        u = f"""Film: {plan['title_en']} — {plan.get('logline_hi','')}
+Characters: {json.dumps([{k: c[k] for k in ('name','role','gender')} for c in plan['characters']], ensure_ascii=False)}
+Previous scene: {plan['scenes'][i-1]['summary_hi'] if i else 'none (this is the opening)'}
+This scene #{i+1} of {len(plan['scenes'])}: {sc['summary_hi']} | location: {sc['loc_en']} | {sc['time']} | mood {sc['mood']}
+Break this scene into 11 to 14 cinematic shots. Return JSON list:
+[{{"cam_en": "English visual for a video model: camera move + framing + exact action, max 40 words, no dialogue text, nobody looking into camera while talking",
+   "who": ["names visible"], "speaker": "character name or narrator", "line_hi": "the Hinglish dialogue spoken over this shot (Hindi in Devanagari + natural English words in Roman letters, max 18 words) or empty"}}]
+Mix wide establishing shots, close-ups, slow-motion hero shots, drone shots and reaction shots. Dialogue must be punchy, natural Hinglish, with at least one memorable punch line in the scene (mass punch lines can be pure Hindi)."""
+        try: shots = llm.ask_json(SYS, u, max_new=2600)
+        except Exception as e:
+            log("scene fail, simple shots", i, e)
+            shots = [{"cam_en": f"slow cinematic dolly shot, {sc['loc_en']}", "who": sc.get("who", []), "speaker": "narrator", "line_hi": sc["summary_hi"]}]
+        sc["shots"] = [s for s in shots if isinstance(s, dict) and s.get("cam_en")][:14]
+        log(f"scene {i+1}/{len(plan['scenes'])}: {len(sc['shots'])} shots")
+    k = 0
+    for si, sc in enumerate(plan["scenes"]):
+        for s in sc["shots"]:
+            s["id"] = k; s["scene"] = si; k += 1
+            looks = "; ".join(chars[n]["look_en"] for n in s.get("who", []) if n in chars)
+            s["prompt"] = (f"{s['cam_en']}. {looks}. Setting: {sc['loc_en']}, {sc['time']}. Indian feature film, cinematic 35mm film still, "
+                           f"anamorphic lens, dramatic {sc['mood']} lighting, rich colour grade, shallow depth of field, film grain, highly detailed").strip()
+    plan["n_shots"] = k; plan["style"] = style; plan["week"] = CFG.get("week")
+    return plan
+
+# ---------------- music (MusicGen small, free) ----------------
+def make_music(dst):
+    os.makedirs(dst, exist_ok=True)
+    styles = {"tense": "dark tense orchestral thriller underscore, low strings, ticking percussion",
+              "calm": "calm indian flute and soft strings, peaceful ambient film score",
+              "sad": "sad emotional piano and sarangi, slow bollywood film score",
+              "happy": "joyful upbeat indian folk percussion and strings, festive film score",
+              "action": "epic high energy south indian mass action score, heavy drums, brass, chants",
+              "mystery": "mysterious suspense score, pulsing synth, eerie strings",
+              "romantic": "romantic bollywood strings and soft guitar, warm melodic film score",
+              "epic": "epic cinematic trailer score, huge drums, choir, hollywood style"}
+    try:
+        import torch, scipy.io.wavfile as wf
+        from transformers import AutoProcessor, MusicgenForConditionalGeneration
+        proc = AutoProcessor.from_pretrained("facebook/musicgen-small")
+        m = MusicgenForConditionalGeneration.from_pretrained("facebook/musicgen-small").to("cuda").half()
+        for mood, desc in styles.items():
+            x = proc(text=[desc], padding=True, return_tensors="pt").to("cuda")
+            with torch.no_grad(): a = m.generate(**x, max_new_tokens=1500)  # ~30 s
+            wf.write(f"{dst}/{mood}.wav", m.config.audio_encoder.sampling_rate, a[0, 0].float().cpu().numpy())
+            log("music", mood)
+        del m; torch.cuda.empty_cache()
+    except Exception as e:
+        log("musicgen fail, synth pads", e)
+    for i, mood in enumerate(styles):  # fallback so every mood exists
+        if not os.path.exists(f"{dst}/{mood}.wav"):
+            f = 110 * (1.5 ** (i % 4))
+            sh(f'ffmpeg -y -f lavfi -i "sine=f={f}:d=30" -f lavfi -i "sine=f={f*1.5}:d=30" -filter_complex "amix=2,volume=0.3,afade=t=in:d=3,afade=t=out:st=26:d=4" "{dst}/{mood}.wav"')
+
+# ---------------- video model (LTX-Video 2B distilled) ----------------
+CANDIDATES = [("ltxv-2b-0.9.8-distilled.safetensors", 8), ("ltxv-2b-0.9.6-distilled-04-25.safetensors", 8), (None, 30)]
+
+def encode_prompts(prompts):
+    import torch
+    from transformers import T5EncoderModel, T5TokenizerFast
+    tok = T5TokenizerFast.from_pretrained("Lightricks/LTX-Video", subfolder="tokenizer")
+    te = T5EncoderModel.from_pretrained("Lightricks/LTX-Video", subfolder="text_encoder", torch_dtype=torch.float16).to("cuda:0")
+    out = {}
+    for k, p in prompts.items():
+        t = tok(p, padding="max_length", max_length=128, truncation=True, return_tensors="pt")
+        with torch.no_grad():
+            e = te(t.input_ids.to("cuda:0"), attention_mask=t.attention_mask.to("cuda:0"))[0]
+        if not torch.isfinite(e).all():
+            te = te.float(); e = te(t.input_ids.to("cuda:0"), attention_mask=t.attention_mask.to("cuda:0"))[0]
+        out[k] = (e.float().cpu(), t.attention_mask.cpu())
+    del te; torch.cuda.empty_cache()
+    return out
+
+def load_pipe(dev, dtype_name):
+    import torch
+    from diffusers import LTXPipeline, LTXVideoTransformer3DModel, AutoencoderKLLTXVideo
+    dt = torch.float16 if dtype_name == "fp16" else torch.float32
+    last = None
+    for fname, steps in CANDIDATES:
+        try:
+            if fname:
+                url = f"https://huggingface.co/Lightricks/LTX-Video/blob/main/{fname}"
+                tr = LTXVideoTransformer3DModel.from_single_file(url, torch_dtype=dt)
+                vae = AutoencoderKLLTXVideo.from_single_file(url, torch_dtype=dt)
+                pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", transformer=tr, vae=vae, text_encoder=None, tokenizer=None, torch_dtype=dt)
+            else:
+                pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", text_encoder=None, tokenizer=None, torch_dtype=dt)
+            pipe.to(dev); pipe.vae.enable_tiling()
+            return pipe, steps, fname or "ltx-video-0.9.1"
+        except Exception as e:
+            last = e; print(dev, "model load fail", fname, e, flush=True)
+    raise RuntimeError(f"no LTX model loaded: {last}")
+
+def gpu_worker(dev_i, jobs, emb_dir, outdir, deadline, dtype_name, q):
+    import torch, numpy as np
+    from diffusers.utils import export_to_video
+    dev = f"cuda:{dev_i}"
+    try:
+        pipe, steps, mname = load_pipe(dev, dtype_name)
+        q.put(("model", dev, mname, dtype_name))
+        for sid in jobs:
+            if time.time() > deadline: break
+            e, m = torch.load(f"{emb_dir}/{sid}.pt")
+            t = time.time()
+            kw = dict(prompt_embeds=e.to(dev, pipe.transformer.dtype), prompt_attention_mask=m.to(dev),
+                      width=WIDTH, height=HEIGHT, num_frames=FRAMES, num_inference_steps=steps,
+                      guidance_scale=1.0 if steps <= 8 else 3.0, generator=torch.Generator(dev).manual_seed(1000 + sid))
+            if steps <= 8: kw.update(decode_timestep=0.05, decode_noise_scale=0.025)
+            if steps > 8:
+                ne, nm = torch.load(f"{emb_dir}/neg.pt"); kw.update(negative_prompt_embeds=ne.to(dev, pipe.transformer.dtype), negative_prompt_attention_mask=nm.to(dev))
+            frames = pipe(**kw).frames[0]
+            arr = np.asarray(frames[len(frames) // 2], dtype=np.float32)
+            bad = (not np.isfinite(arr).all()) or arr.mean() < 2 or arr.std() < 1.5
+            if bad: q.put(("bad", dev, sid)); break
+            export_to_video(frames, f"{outdir}/shot_{sid:04d}.mp4", fps=FPS)
+            q.put(("done", dev, sid, round(time.time() - t, 1)))
+    except Exception as ex:
+        q.put(("err", dev, f"{ex}\n{traceback.format_exc()[-1200:]}"))
+    q.put(("exit", dev))
+
+def render_shots(plan, already, deadline_min):
+    import torch, torch.multiprocessing as mp
+    # round-robin over scenes so every scene gets footage even if the week runs out of GPU time
+    by_scene = {}
+    for sc in plan["scenes"]:
+        for s in sc["shots"]: by_scene.setdefault(s["scene"], []).append(s)
+    order, depth = [], 0
+    while True:
+        layer = [v[depth] for v in by_scene.values() if len(v) > depth]
+        if not layer: break
+        order += layer; depth += 1
+    todo = [s for s in order if s["id"] not in already]
+    log(f"shots total {plan['n_shots']}, done earlier {len(already)}, todo {len(todo)}")
+    if not todo: return []
+    emb_dir = "/tmp/emb"; os.makedirs(emb_dir, exist_ok=True)
+    take = todo[:400]
+    embs = encode_prompts({s["id"]: s["prompt"] for s in take} | {"neg": "worst quality, blurry, distorted face, deformed hands, jittery, watermark, text"})
+    for k, v in embs.items(): torch.save(v, f"{emb_dir}/{k}.pt")
+    shot_dir = f"{W}/shots"; os.makedirs(shot_dir, exist_ok=True)
+    ngpu = max(1, torch.cuda.device_count())
+    deadline = T0 + deadline_min * 60
+    made, dtype_name = [], CFG.get("dtype", "fp16")
+    ctx = mp.get_context("spawn")
+    for attempt in range(2):
+        ids = [s["id"] for s in take if s["id"] not in made]
+        q = ctx.Queue(); procs = []
+        for g in range(ngpu):
+            p = ctx.Process(target=gpu_worker, args=(g, ids[g::ngpu], emb_dir, shot_dir, deadline, dtype_name, q)); p.start(); procs.append(p)
+        alive, bad = ngpu, False
+        while alive:
+            msg = q.get()
+            if msg[0] == "done": made.append(msg[2]); log("shot", msg[2], f"{msg[3]}s on", msg[1], f"(today {len(made)})")
+            elif msg[0] == "model": log("model", msg[1], msg[2], msg[3]); PROGRESS["model"] = f"{msg[2]} {msg[3]}"
+            elif msg[0] == "bad": bad = True; log("black/NaN frames on", msg[1], "shot", msg[2])
+            elif msg[0] == "err": log("worker error", msg[1], msg[2])
+            elif msg[0] == "exit": alive -= 1
+        for p in procs: p.join(timeout=30)
+        if bad and dtype_name == "fp16": dtype_name = "fp32"; log("retrying in fp32"); continue
+        break
+    PROGRESS["dtype"] = dtype_name
+    return made
+
+PROGRESS = {}
+
+# ---------------- voice ----------------
+VOICES = {"male": ["hi-IN-MadhurNeural"], "female": ["hi-IN-SwaraNeural"]}
+PITCH = ["+0Hz", "-8Hz", "+8Hz", "-14Hz", "+14Hz", "-4Hz"]
+def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%"):
+    for i in range(4):
+        r = sh([sys.executable, "-m", "edge_tts", "--voice", voice, f"--pitch={pitch}", f"--rate={rate}", "--text", text, "--write-media", out], check=False)
+        if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 800: return True
+        time.sleep(3 + 4 * i)
+    return False
+def dur(f):
+    r = sh(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], check=False)
+    try: return float(r.stdout.strip())
+    except Exception: return 0.0
+def voice_for(plan, speaker):
+    chars = plan["characters"]
+    for i, c in enumerate(chars):
+        if c["name"] == speaker:
+            g = "female" if str(c.get("gender", "")).lower().startswith("f") else "male"
+            return VOICES[g][0], PITCH[i % len(PITCH)], "+0%"
+    return "hi-IN-MadhurNeural", "-6Hz", "-6%"  # narrator
+
+FONT = "/tmp/Mukta-ExtraBold.ttf"
+def get_font():
+    if not os.path.exists(FONT):
+        sh(f"curl -sL -o {FONT} https://github.com/google/fonts/raw/main/ofl/mukta/Mukta-ExtraBold.ttf", check=False)
+    return FONT if os.path.exists(FONT) and os.path.getsize(FONT) > 10000 else "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+def esc(t): return t.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\u2019").replace("%", "\\%")
+
+def text_png(path, size, items, boxes=()):
+    """Full-frame transparent PNG with shaped text (Pillow + raqm renders Hindi conjuncts correctly; ffmpeg drawtext does not)."""
+    from PIL import Image, ImageDraw, ImageFont, features
+    im = Image.new("RGBA", size, (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
+    for (y0, h, a) in boxes: dr.rectangle([0, y0 if y0 >= 0 else size[1] + y0, size[0], (y0 if y0 >= 0 else size[1] + y0) + h], fill=(0, 0, 0, a))
+    eng = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+    for (txt, fs, color, y, stroke) in items:
+        if not txt: continue
+        f = ImageFont.truetype(get_font(), fs, layout_engine=eng)
+        while dr.textlength(txt, font=f) > size[0] * 0.92 and fs > 20: fs -= 4; f = ImageFont.truetype(get_font(), fs, layout_engine=eng)
+        w = dr.textlength(txt, font=f); yy = y if y >= 0 else size[1] + y
+        dr.text(((size[0] - w) / 2, yy), txt, font=f, fill=color, stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+    im.save(path)
+    return path
+
+# ---------------- teaser (9:16, ~25 s) ----------------
+def make_teaser(plan, shot_files, music, day):
+    if len(shot_files) < 3: log("teaser skip: too few shots"); return
+    rnd = random.Random(day * 7 + 3)
+    ids = sorted(shot_files); pick = sorted(rnd.sample(ids, min(9, len(ids))))
+    font = get_font(); d = "/tmp/teaser"; os.makedirs(d, exist_ok=True); parts = []
+    for n, sid in enumerate(pick):
+        o = f"{d}/p{n}.mp4"
+        sh(["ffmpeg", "-y", "-ss", "0.4", "-t", "2.6", "-i", shot_files[sid], "-vf",
+            "crop=ih*9/16:ih,scale=1080:1920:flags=lanczos,eq=contrast=1.08:saturation=1.12,fps=30,format=yuv420p",
+            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", o]); parts.append(o)
+    open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
+    sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/v.mp4")
+    line = [plan.get("tagline_hi", ""), plan.get("logline_hi", "").split("।")[0], plan["title_hi"] + " — इस रविवार शाम 6 बजे"][min(2, (day - 1) % 3)]
+    vo = f"{d}/vo.mp3"; have_vo = tts(line or plan["title_hi"], vo, "hi-IN-MadhurNeural", "-10Hz", "-8%")
+    mus = music.get("epic") or music.get("action") or next(iter(music.values()), None)
+    L = dur(f"{d}/v.mp4")
+    ov = text_png(f"{d}/ov.png", (1080, 1920), [(plan["title_hi"], 96, (255, 255, 255, 255), 70, 4),
+                                                  (f"Teaser {day}  •  इस रविवार 6 PM  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
+                  boxes=[(0, 260, 140), (-220, 220, 140)])
+    vf = None
+    ins = ["-i", f"{d}/v.mp4", "-loop", "1", "-i", ov]; fc = [f"[0:v][1:v]overlay=0:0:shortest=1,fade=t=out:st={L-0.8:.2f}:d=0.8[vo]"]
+    if mus: ins += ["-stream_loop", "-1", "-i", mus]
+    if have_vo: ins += ["-i", vo]
+    a = []
+    if mus: fc.append(f"[2:a]volume=0.55,afade=t=out:st={L-1.5}:d=1.5[m]"); a.append("[m]")
+    if have_vo: fc.append(f"[{3 if mus else 2}:a]adelay=900|900,volume=1.6[v]"); a.append("[v]")
+    if a: fc.append(f"{''.join(a)}amix=inputs={len(a)}:normalize=0[a]")
+    cmd = ["ffmpeg", "-y", *ins, "-filter_complex", ";".join(fc), "-map", "[vo]"] + (["-map", "[a]"] if a else [])
+    cmd += ["-t", str(L), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-shortest", f"{W}/teaser.mp4"]
+    sh(cmd)
+    json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — Teaser {day} | Sunday 6 PM Premiere 🎬",
+               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस रविवार शाम 6 बजे सिर्फ़ Global Movie पर।\n"
+                       f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovie #Shorts",
+               "tags": ["AI movie", "Hindi movie", "AI film", "Global Movie", plan["title_en"], "new hindi movie 2026"]},
+              open(f"{W}/teaser.json", "w"), ensure_ascii=False)
+    log("teaser ready", L)
+
+# ---------------- full movie (Sunday) ----------------
+def assemble(plan, shot_files, music):
+    font = get_font(); d = "/tmp/asm"; os.makedirs(d, exist_ok=True)
+    VF = "crop=iw:iw*9/16,scale=1920:1080:flags=lanczos,eq=contrast=1.05:saturation=1.08,fps=24,format=yuv420p"
+    ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]
+    segs, chapters, t_cursor, scene_len = [], [], 0.0, {}
+    # title card
+    tc = f"{d}/title.mp4"
+    tp = text_png(f"{d}/title.png", (1920, 1080), [("GLOBAL FUNN AI Films", 54, (255, 210, 63, 255), 340, 0),
+                                                   (plan["title_hi"], 150, (255, 255, 255, 255), 440, 0),
+                                                   (plan.get("tagline_hi", ""), 48, (220, 220, 220, 255), 700, 0)])
+    sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1920x1080:d=7:r=24", "-loop", "1", "-i", tp, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-filter_complex", "[1:v]format=rgba,fade=t=in:st=0.3:d=1.5:alpha=1[t];[0:v][t]overlay=0:0:shortest=1,fade=t=out:st=6:d=1,format=yuv420p[v]",
+        "-map", "[v]", "-map", "2:a", "-t", "7", *ENC, tc]); segs.append(tc); t_cursor += 7
+    for sc in plan["scenes"]:
+        have = [s for s in sc["shots"] if s["id"] in shot_files]
+        if not have: continue
+        if not chapters or sc["scene"] - chapters[-1][2] >= 6:
+            chapters.append((t_cursor, sc["summary_hi"][:60], sc["scene"]))
+        start = t_cursor
+        for j, s in enumerate(sc["shots"]):
+            src = shot_files.get(s["id"]) or shot_files[have[j % len(have)]["id"]]
+            reuse = s["id"] not in shot_files
+            line = (s.get("line_hi") or "").strip()
+            a = f"{d}/a{s['id']}.mp3"; L = 0
+            if line:
+                v, p, r = voice_for(plan, s.get("speaker", "narrator"))
+                if tts(line, a, v, p, r): L = dur(a)
+            clip_d = FRAMES / FPS
+            D = max(clip_d, L + 0.35); slow = min(1.45, D / clip_d)
+            vf = (f"setpts={slow:.3f}*PTS," + ("hflip,crop=iw*0.88:ih*0.88,scale=768:512," if reuse else "") +
+                  f"tpad=stop_mode=clone:stop_duration={max(0, D - clip_d * slow) + 0.05:.2f},{VF}")
+            o = f"{d}/s{s['id']:04d}.mp4"
+            ins = ["-i", src] + (["-i", a] if L else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
+            af = "adelay=150|150,apad,volume=1.4" if L else "anull"
+            sh(["ffmpeg", "-y", *ins, "-vf", vf, "-af", af, "-map", "0:v", "-map", "1:a", "-t", f"{D:.2f}", *ENC, o])
+            segs.append(o); t_cursor += D
+        scene_len[sc["scene"]] = (start, t_cursor, sc["mood"])
+        log(f"assembled scene {sc['scene']+1}, movie so far {t_cursor/60:.1f} min")
+    # credits
+    cr = f"{d}/credits.mp4"
+    names = "   •   ".join(f"{c['name']}" for c in plan["characters"])
+    cp = text_png(f"{d}/credits.png", (1920, 1080), [(plan["title_hi"], 96, (255, 255, 255, 255), 310, 0), (names, 40, (204, 204, 204, 255), 510, 0),
+                                                     ("A GLOBAL FUNN AI Original  •  AI generated film", 44, (255, 210, 63, 255), 630, 0),
+                                                     ("Subscribe  •  नई फ़िल्म हर रविवार", 48, (255, 255, 255, 255), 750, 0)])
+    sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1920x1080:d=9:r=24", "-loop", "1", "-i", cp, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,fade=t=in:d=1,format=yuv420p[v]", "-map", "[v]", "-map", "2:a", "-t", "9", *ENC, cr]); segs.append(cr); t_cursor += 9
+    open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in segs))
+    sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/body.mp4")
+    # music bed: mood track per scene, looped, low under the dialogue
+    mparts = [(0, 7, "epic")] + [v for _, v in sorted(scene_len.items())] + [(t_cursor - 9, t_cursor, "epic")]
+    mfiles = []
+    for n, (a0, a1, mood) in enumerate(mparts):
+        src = music.get(mood) or music.get("calm") or next(iter(music.values()))
+        ln = max(0.5, a1 - a0); o = f"{d}/m{n}.wav"
+        sh(["ffmpeg", "-y", "-stream_loop", "-1", "-i", src, "-t", f"{ln:.2f}", "-af",
+            f"afade=t=in:d=1.2,afade=t=out:st={max(0, ln-1.5):.2f}:d=1.5,aresample=48000", "-ac", "2", o]); mfiles.append(o)
+    open(f"{d}/ml.txt", "w").write("".join(f"file '{p}'\n" for p in mfiles))
+    sh(f"ffmpeg -y -f concat -safe 0 -i {d}/ml.txt -c copy {d}/music.wav")
+    sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex",
+        "[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]",
+        "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{W}/movie.mp4"])
+    # thumbnail
+    mid = list(shot_files.values())[len(shot_files) // 2]
+    th = text_png(f"{d}/thumb.png", (1280, 720), [(plan["title_hi"], 110, (255, 255, 255, 255), 500, 6), ("FULL HINDI AI MOVIE", 44, (255, 210, 63, 255), 645, 2)],
+                  boxes=[(-230, 230, 150)])
+    sh(["ffmpeg", "-y", "-ss", "2", "-i", mid, "-i", th, "-frames:v", "1", "-filter_complex",
+        "[0:v]crop=iw:iw*9/16,scale=1280:720:flags=lanczos,eq=contrast=1.15:saturation=1.25[b];[b][1:v]overlay=0:0",
+        "-q:v", "2", f"{W}/thumbnail.jpg"])
+    ch = "\n".join(f"{int(t//3600)}:{int(t%3600//60):02d}:{int(t%60):02d} {txt}" for t, txt, _ in chapters)
+    json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | Full Hindi AI Movie 2026 | GLOBAL FUNN AI Films"[:100],
+               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\n0:00:00 शुरुआत\n{ch}\n\n"
+                       f"A GLOBAL FUNN AI original film. Story, visuals, voices and music are AI generated (original story, fictional characters).\n"
+                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n#AIMovie #HindiMovie #FullMovie #GlobalMovie",
+               "tags": ["AI movie", "full hindi movie", "hindi movie 2026", "AI film", "new movie", "Global Movie", plan["title_en"], "action movie", "south style movie"],
+               "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
+    log("MOVIE READY", round(t_cursor / 60, 1), "min")
+
+# ---------------- main ----------------
+def main():
+    log("mode", MODE, "budget", BUDGET, "cfg", json.dumps({k: v for k, v in CFG.items() if k != "seed"}))
+    pip("diffusers>=0.33", "transformers>=4.46", "accelerate", "sentencepiece", "edge-tts", "imageio-ffmpeg", "bitsandbytes")
+    plan_f, shots, music = find_inputs()
+    if MODE == "bench":
+        plan = {"n_shots": 2, "scenes": [{"scene": 0, "shots": [
+            {"id": 0, "scene": 0, "prompt": "Slow dolly shot of a young Indian hero in a black leather jacket walking through a rain-soaked Mumbai street at night, neon lights, cinematic 35mm film still, dramatic lighting, film grain"},
+            {"id": 1, "scene": 0, "prompt": "Drone shot over a golden palace in Rajasthan at dawn, birds flying, epic cinematic lighting, Indian feature film, highly detailed"}]}]}
+        made = render_shots(plan, set(), BUDGET - 3)
+        json.dump({"made": made, **PROGRESS, "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))
+        return
+    if MODE == "render":
+        if plan_f: plan = json.load(open(plan_f))
+        else:
+            llm = LLM(); plan = write_plan(llm)
+            del llm; import gc, torch; gc.collect(); torch.cuda.empty_cache()
+        json.dump(plan, open(f"{W}/movie.json", "w"), ensure_ascii=False, indent=1)
+        if not music:
+            make_music(f"{W}/music"); music = {os.path.basename(f)[:-4]: f for f in glob.glob(f"{W}/music/*.wav")}
+        else:
+            os.makedirs(f"{W}/music", exist_ok=True)
+            for k, f in music.items(): shutil.copy(f, f"{W}/music/{k}.wav")
+        made = render_shots(plan, set(shots), BUDGET - 9)
+        allshots = dict(shots); allshots.update({i: f"{W}/shots/shot_{i:04d}.mp4" for i in made})
+        try: make_teaser(plan, allshots, music, int(CFG.get("day", 1)))
+        except Exception as e: log("teaser fail", e)
+        json.dump({"made_today": len(made), "total": len(allshots), "n_shots": plan["n_shots"], **PROGRESS,
+                   "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))
+        return
+    if MODE == "assemble":
+        if not plan_f: raise SystemExit("no movie.json from render days")
+        plan = json.load(open(plan_f))
+        if not music: make_music(f"{W}/music"); music = {os.path.basename(f)[:-4]: f for f in glob.glob(f"{W}/music/*.wav")}
+        assemble(plan, shots, music)
+        json.dump({"total": len(shots), "n_shots": plan["n_shots"], "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))
+
+if __name__ == "__main__":
+    try: main()
+    except Exception:
+        log("FATAL", traceback.format_exc()); raise

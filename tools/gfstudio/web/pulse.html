@@ -251,8 +251,28 @@ function settings(){
    ${["gemini_key|Gemini (aistudio.google.com/apikey)","groq_key|Groq (console.groq.com/keys)","openrouter_key|OpenRouter (openrouter.ai/keys)","cf_account|Cloudflare Account ID","cf_token|Cloudflare Workers AI token"].map(x=>{const [k,l]=x.split("|");return `<label>${l} ${(s.ai_keys||{})[k]?"(save hai)":""}</label><input id="ak_${k}" type="password" autocomplete="off">`}).join("")}
    <label>Upload mode</label><select id="s_mode"><option value="manual" ${s.mode==="manual"?"selected":""}>Manual — samay par "Due", main khud upload karunga</option><option value="api" ${s.mode==="api"?"selected":""}>Auto-upload (API)</option></select>
    <label><input type="checkbox" id="s_aud" style="width:auto" ${s.audited?"checked":""}> YouTube API audit paas ho gaya</label><p></p>
-   <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${metaCard()}${modeNote()}`);
+   <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${movieCard()}${metaCard()}${modeNote()}`);
 }
+function movieCard(){
+  const m = S.movie || {}; const w = m.week || {}; const b = m.bench;
+  const st = x => ({complete:"✅ poora",running:"⏳ chal raha",pushed:"⏳ shuru",queued:"⏳ line mein",error:"❌ error",cancel:"⛔ ruka"}[x] || esc(x||""));
+  const days = (w.days||[]).map(d=>`<li>Din ${d.day} (${esc(d.date)}): ${st(d.state)}${d.progress&&d.progress.total!=null?` — ${d.progress.total}/${d.progress.n_shots} shots`:""}${d.post?" · teaser upload line mein":""}${d.note?" · "+esc(d.note):""}</li>`).join("");
+  return `<div class="card"><h2>🎬 AI Movie — har Sunday nayi Hindi film</h2>
+   <p class="mut">Kaggle ke free GPU par roz shots bante hain, Mon–Sat roz ek teaser Short, Sunday 6 PM poori film — channel: <b>${esc(chName(m.slot||"c0cba58"))}</b>.</p>
+   <label>Kaggle username</label><input id="s_kgu" value="globalfunnai" autocomplete="off">
+   <label>Kaggle API token ${m.has_key?"(save hai — badalna ho tabhi daaliye)":"(kaggle.com → Settings → API Tokens → Generate, wahi yahan paste kijiye)"}</label><input id="s_kgk" type="password" autocomplete="off">
+   <p></p><button class="btn g" onclick="saveKaggle()">Kaggle save</button>
+   ${m.has_key?`<button class="btn" onclick="movieBench()">⚡ Speed test (pehli baar)</button> <button class="btn s" onclick="movieOn(${!m.enabled})">${m.enabled?"⏸ Weekly movie band":"▶ Weekly movie chalu"}</button>`:""}
+   <p class="mut">Weekly movie: ${m.enabled?"✅ chalu":"band (speed test safal hote hi apne aap chalu hogi)"}</p>
+   ${b?`<p class="mut">Speed test: ${st(b.state)} ${b.result?esc(JSON.stringify(b.result)):""}</p>`:""}
+   ${w.id?`<p><b>Is hafte:</b> ${esc(w.title||"kahani likhi ja rahi hai…")}<br><span class="mut">${esc(w.style||"")}</span></p><ul>${days}</ul>
+     <p class="mut">Final film: ${w.assemble?st(w.assemble.state)+(w.minutes?` — ${w.minutes} min`:""):"Sunday ko"}${w.last_error?" · ⚠️ "+esc(w.last_error):""}</p>`:""}
+  </div>`;
+}
+async function saveKaggle(){ const v=k=>document.getElementById(k).value.trim();
+  try { await api("/api/pulse/settings",{kaggle_user:v("s_kgu"),kaggle_key:v("s_kgk")}); toast("Kaggle save ho gaya"); boot(); } catch(e){ toast(e.message); } }
+async function movieBench(){ try { await api("/api/pulse/movie_bench",{}); toast("Speed test Kaggle par shuru — 30–60 min"); boot(); } catch(e){ toast(e.message); } }
+async function movieOn(on){ try { await api("/api/pulse/movie_enable",{on}); boot(); } catch(e){ toast(e.message); } }
 function metaCard(){
   const m = S.meta || {}; const pages = m.pages || [];
   const rows = (S.channels||[]).map(c => { const mp = (m.map||{})[c.slot] || {};

@@ -440,7 +440,13 @@ def state():
     return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token")},
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
-            "meta": _meta_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
+            "meta": _meta_info(), "movie": _movie_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
+
+
+def _movie_info():
+    try:
+        import movie; return movie.info()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 def _meta_info():
@@ -452,7 +458,7 @@ def _meta_info():
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])
@@ -526,6 +532,9 @@ def start():
     try:
         import meta; meta.start()
     except Exception as e: log("meta start", e)
+    try:
+        import movie; movie.start()
+    except Exception as e: log("movie start", e)
 
 
 def api(method, path, qs, body):
@@ -552,6 +561,10 @@ def api(method, path, qs, body):
             import meta; return 200, {"url": meta.invite()}
         if p == "meta_retry":
             import meta; return 200, meta.retry(body.get("id"))
+        if p == "movie_bench":
+            import movie; return 200, movie.bench()
+        if p == "movie_enable":
+            import movie; return 200, movie.set_enabled(body.get("on", True))
         if p == "channel_add": channel_add(body); return 200, state()
         if p == "channel_remove": channel_remove(body.get("slot", "")); return 200, state()
         if p == "post": return 200, add_post({k: v for k, v in body.items() if k != "pin"})
