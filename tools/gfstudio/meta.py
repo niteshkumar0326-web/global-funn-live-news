@@ -92,7 +92,7 @@ def automap(pages):
         for c in cs:
             if c.get("fb_page"): continue
             cn = _norm(c.get("name", ""))
-            hits = [p for p in pages if cn and (cn in _norm(p["name"]) or _norm(p["name"]) in cn)]
+            hits = [p for p in pages if cn and (cn == _norm(p["name"]) or ((cn in _norm(p["name"]) or _norm(p["name"]) in cn) and abs(len(_norm(p["name"])) - len(cn)) <= 3))]
             best = min(hits, key=lambda p: abs(len(_norm(p["name"])) - len(cn)), default=None)  # closest name, so "GLOBAL FUNN" != "GLOBAL FUNN Bhakti"
             if best: c.update(fb_page=best["id"], meta_on=True)
         pulse._save("channels.json", cs)
