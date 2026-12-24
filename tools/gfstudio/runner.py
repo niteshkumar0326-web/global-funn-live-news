@@ -209,14 +209,29 @@ def make_show(job):
     if spec: post_job(spec, render_show(spec))
 
 
+FC_DIR = DATA + "/pulse/funncut"; FC_TASKS = {}
+
+
 def resolve(job):
+    if job.startswith("fc:"):  # FunnCut 16 Ultra project from the browser editor
+        fid = job[3:]
+        d = json.load(open(f"{FC_DIR}/{fid}.json", encoding="utf-8"))
+        return {"type": "funncut", "job": job, "id": fid, "project": d["project"], "slots": d.get("slots") or ["gf"]}
     if job.startswith("bgm:"): return {"type": "bgm", "job": job, "slot": job.split(":")[1]}
     if job.startswith("show:"): return resolve_show(job)
     meta = next((t for t in topics() if t["id"] == job), None)
     return {"type": "topic", "job": job, "meta": meta} if meta else None
 
 
+def render_funncut(spec):
+    out = f"{OUT}/fc-{spec['id']}"; os.makedirs(WORK, exist_ok=True)
+    pj = f"{WORK}/fc_{spec['id']}.json"; json.dump(spec["project"], open(pj, "w", encoding="utf-8"), ensure_ascii=False)
+    run([sys.executable, "funncut.py", pj, out], "funncut " + spec["id"]); cine(out)
+    return os.path.basename(out)
+
+
 def render(spec):
+    if spec["type"] == "funncut": return render_funncut(spec)
     if spec["type"] == "bgm": return make_bgm(spec["job"], post=False)
     if spec["type"] == "show": return render_show(spec)
     return make(spec["meta"], post=False)
@@ -228,13 +243,17 @@ def post_job(spec, name):
         if spec["type"] == "show" and spec.get("ep") and spec["kind"] in ("katha", "toon"):
             STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
         if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=spec["meta"].get("slot") or os.environ.get("TOPIC_SLOT", "gf"))
+        elif spec["type"] == "funncut":
+            for sl in spec["slots"]:
+                try: pulse.autoplan(sl, name)
+                except Exception as e: log("funncut plan", sl, e)
         else: pulse.autoplan(spec["slot"], name)
     except Exception as e: log("post", name, e)
 
 
 def cleanup(days=None):
     cut = time.time() - (KEEP_DAYS if days is None else days) * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
-    for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*"):
+    for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*") + glob.glob(OUT + "/fc-*"):
         if os.path.getmtime(d) < cut and os.path.basename(d) not in keep: shutil.rmtree(d, ignore_errors=True)
 
 
@@ -539,6 +558,10 @@ class H(SimpleHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.startswith("/research"): return self.research("GET")
+        if p in ("/funncut", "/funncut/"):
+            return self.page(200, open(os.path.join(APP, "web", "funncut.html"), encoding="utf-8").read())
+        if p == "/api/fc/list": return self.fc_list()
+        if p == "/api/fc/art": return self.fc_art()
         if p in ("/ui", "/ui/", "/app"):
             return self.page(200, open(os.path.join(APP, "web", "pulse.html"), encoding="utf-8").read())
         if p == "/api/pulse/oauth/callback":
@@ -586,7 +609,7 @@ class H(SimpleHTTPRequestHandler):
         """let Nitesh watch/listen to a song video before it is planned: ?v=show-bhajan_01&f=short.mp4"""
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         v, f = (q.get("v") or [""])[0], (q.get("f") or ["video.mp4"])[0]
-        if not re.fullmatch(r"show-bhajan_\d+", v) or f not in ("video.mp4", "short.mp4", "thumbnail.jpg"): return self.j(400, {"error": "bad"})
+        if not re.fullmatch(r"show-bhajan_\d+|fc-[a-z0-9]{1,16}", v) or f not in ("video.mp4", "short.mp4", "thumbnail.jpg"): return self.j(400, {"error": "bad"})
         path = os.path.join(OUT, v, f)
         if not os.path.exists(path): return self.j(404, {"error": "no file"})
         size = os.path.getsize(path); ctype = "image/jpeg" if f.endswith(".jpg") else "video/mp4"
@@ -604,6 +627,73 @@ class H(SimpleHTTPRequestHandler):
                 chunk = fh.read(min(1 << 16, left))
                 if not chunk: break
                 self.wfile.write(chunk); left -= len(chunk)
+    # ---------- FunnCut 16 Ultra ----------
+    def fc_post(self, body):
+        if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
+        p = self.path.split("?")[0]
+        import funncut
+        try:
+            if p == "/api/fc/plan":  # Gemini can take minutes; the web proxy waits 60 s at most, so this runs in the background
+                if body.get("task"):
+                    t = FC_TASKS.get(str(body["task"]))
+                    return self.j(200, t or {"state": "error", "error": "task nahi mila"})
+                tid = uuid_hex()[:10]; FC_TASKS[tid] = {"state": "running"}
+                args = (str(body.get("topic", ""))[:300] or "GLOBAL FUNN AI", float(body.get("minutes") or 3), body.get("style") or "cinematic",
+                        body.get("voice") or "female", str(body.get("channel") or "GLOBAL FUNN")[:60])
+                def work():
+                    try: FC_TASKS[tid] = {"state": "done", "project": funncut.plan(*args)}
+                    except Exception as e: FC_TASKS[tid] = {"state": "error", "error": str(e)[:300]}
+                threading.Thread(target=work, daemon=True).start()
+                return self.j(200, {"task": tid})
+            if p == "/api/fc/voice":
+                import katha, io, soundfile as sf
+                a = katha.tts(str(body.get("text", ""))[:300] or "नमस्ते", funncut.VOICES.get(body.get("voice"), "hf_alpha"), float(body.get("speed") or .97))
+                b = io.BytesIO(); sf.write(b, a, katha.SR, format="WAV"); b = b.getvalue()
+                self.send_response(200); self.send_header("Content-Type", "audio/wav"); self.send_header("Content-Length", str(len(b))); self.end_headers()
+                self.wfile.write(b); return
+            if p == "/api/fc/render":
+                proj = funncut.clean_project(body.get("project") or {})
+                known = {c["slot"] for c in pulse.slots()}
+                sl = [s for s in (body.get("slots") or []) if s in known] or ["gf"]
+                os.makedirs(FC_DIR, exist_ok=True)
+                json.dump({"project": proj, "slots": sl, "t": time.time()}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+                job = "fc:" + proj["id"]
+                with LOCK:
+                    shutil.rmtree(f"{OUT}/fc-{proj['id']}", ignore_errors=True)
+                    if job not in STATE["queue"]: STATE["queue"].append(job)
+                    STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": sl, "t": time.time(), "scenes": len(proj["scenes"])}
+                    save_state(STATE)
+                return self.j(200, {"ok": True, "id": proj["id"], "job": job, "queue_pos": STATE["queue"].index(job) + 1})
+        except Exception as e:
+            return self.j(400, {"error": str(e)[:300]})
+        return self.j(404, {"error": "not found"})
+    def fc_list(self):
+        if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
+        out = []
+        for fid, v in sorted(STATE.get("fc", {}).items(), key=lambda x: -x[1]["t"])[:20]:
+            job = "fc:" + fid; name = "fc-" + fid
+            if os.path.exists(f"{OUT}/{name}/meta.json"): st = "ready"
+            elif STATE.get("running") == job: st = "rendering (VPS)"
+            elif job in STATE.get("remote", {}): st = "rendering (GitHub)"
+            elif job in STATE["queue"]: st = f"queue #{STATE['queue'].index(job) + 1}"
+            elif job in STATE["errors"]: st = "error: " + STATE["errors"][job][-160:]
+            else: st = "done/cleaned"
+            planned = [x["slot"] for x in pulse.posts() if x.get("src", "").startswith(name + "/")]
+            out.append({**v, "id": fid, "state": st, "planned": sorted(set(planned)),
+                        "preview": f"/pulse/api/preview?v={name}&f=video.mp4" if st == "ready" else None})
+        return self.j(200, {"projects": out, "channels": [{"slot": c["slot"], "name": c.get("name", c["slot"])} for c in pulse.slots()]})
+    def fc_art(self):
+        """AI picture for one scene (own factory cache first, then Cloudflare/Gemini/Pollinations), small preview"""
+        if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        import funncut, aiart
+        prompt = (q.get("p") or [""])[0][:600]; style = funncut.STYLES.get((q.get("s") or ["cinematic"])[0], funncut.STYLES["cinematic"])
+        if not prompt: return self.j(400, {"error": "prompt chahiye"})
+        f = aiart.fetch(f"{prompt}, {style}", 1344, 768)
+        if not f: return self.j(503, {"error": "tasveer abhi nahi bani (AI limit) — render ke waqt fir koshish hogi"})
+        from PIL import Image; import io
+        im = Image.open(f); im.thumbnail((640, 640)); b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=84); b = b.getvalue()
+        self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def art_thumb(self):
         """small preview of one of our own factory images (public art, no secrets): ?k=f_... or ?n=0 for the newest"""
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query); d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart")
@@ -682,6 +772,7 @@ class H(SimpleHTTPRequestHandler):
         except Exception: body = {}
         if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)
         if self.path.split("?")[0] == "/api/remote/fail": return self.remote_fail(body)
+        if self.path.split("?")[0].startswith("/api/fc/"): return self.fc_post(body)
         if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         tid = str(body.get("id", ""))

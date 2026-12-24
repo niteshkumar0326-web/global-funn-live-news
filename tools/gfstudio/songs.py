@@ -29,7 +29,7 @@ def bhajans():
 
 def tick():
     s = st()
-    if not movie.creds()[0]: return
+    if not (movie.creds() or [None])[0]: return
     for j in s["jobs"].values():  # an old 'done' job that gave no audio counts as failed (so it is tried again)
         if j["state"] == "done" and not any(i in s["audio"] for i in j["ids"]): j["state"] = "failed"; j["tries"] = j.get("tries", 0) + 1
     for slug, j in list(s["jobs"].items()):

@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FunnCut 16 Ultra — GLOBAL FUNN AI</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--el:#21262d;--bd:#30363d;--teal:#00e5ff;--cyan:#00b8d4;--purple:#a855f7;--orange:#e87d0d;--txt:#e6edf3;--mut:#8b949e;--red:#f85149;--green:#3fb950}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 Inter,system-ui,Segoe UI,Roboto,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--bd);background:var(--panel);flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--teal),var(--purple));display:grid;place-items:center;font-weight:800;color:#001}
+.brand b{display:block;font-size:14px}.brand small{color:var(--teal);font-size:11px}
+.proj{background:var(--el);border:1px solid var(--bd);border-radius:7px;padding:6px 9px;width:200px}
+.tabs{display:flex;gap:4px;background:var(--el);padding:4px;border-radius:10px;margin:0 auto;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:6px 12px;border-radius:7px;cursor:pointer;color:var(--mut);font-weight:600}
+.tabs button.on{background:var(--teal);color:#001}.tabs button.on[data-t=d3]{background:var(--orange)}.tabs button.on[data-t=ai]{background:var(--purple);color:#fff}
+.tabs button.on[data-t=cloud]{background:linear-gradient(90deg,var(--teal),var(--purple));color:#001}
+.btn{border:1px solid var(--bd);background:var(--el);border-radius:7px;padding:6px 11px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--teal)}.btn.p{background:var(--teal);color:#001;border-color:var(--teal)}.btn.v{background:var(--purple);border-color:var(--purple);color:#fff}
+.btn.o{background:var(--orange);border-color:var(--orange);color:#111}.btn.r{color:var(--red)}.btn:disabled{opacity:.5;cursor:wait}
+.view{display:none;padding:12px}.view.on{display:block}
+.ed{display:grid;grid-template-columns:240px 1fr 290px;gap:10px;height:calc(100vh - 300px);min-height:430px}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:10px;overflow:auto}
+.sub{display:flex;gap:4px;margin-bottom:8px}.sub button{flex:1;border:0;background:var(--el);padding:6px;border-radius:7px;cursor:pointer;color:var(--mut);font-weight:600}
+.sub button.on{color:var(--teal);box-shadow:inset 0 -2px 0 var(--teal)}
+h4{margin:6px 0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.tile{background:var(--el);border:1px solid var(--bd);border-radius:9px;padding:9px;margin-bottom:7px;cursor:pointer}.tile:hover{border-color:var(--teal)}
+.tile b{display:block}.tile small{color:var(--mut)}
+.stage{display:flex;flex-direction:column}.screen{flex:1;background:#000;border-radius:9px;display:grid;place-items:center;overflow:hidden;position:relative}
+canvas#cv{max-width:100%;max-height:100%;aspect-ratio:16/9;background:#05070a}
+.ctl{display:flex;align-items:center;gap:10px;justify-content:center;padding-top:8px;color:var(--teal);font-family:monospace}
+label{display:block;color:var(--mut);font-size:11px;margin:8px 0 3px}
+.in{width:100%;background:var(--el);border:1px solid var(--bd);border-radius:7px;padding:6px 8px}textarea.in{min-height:84px;resize:vertical}
+.tl{margin-top:10px;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:8px}
+.tlbar{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.track{display:flex;align-items:center;gap:6px;margin:4px 0}.track .nm{width:86px;flex:none;font-size:11px;font-weight:700;background:var(--el);border:1px solid var(--bd);border-radius:7px;padding:6px}
+.lane{flex:1;display:flex;gap:3px;overflow-x:auto;background:#0b0e13;border:1px solid var(--bd);border-radius:7px;padding:3px;min-height:34px}
+.clip{flex:none;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border:1px solid transparent}
+.clip.v{background:#0b3a44;border-color:#11606f}.clip.t{background:#3b2160;border-color:#5b3393}.clip.a{background:#123d2a;border-color:#1f6b46}
+.clip.sel{outline:2px solid var(--teal)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ch{display:flex;flex-wrap:wrap;gap:6px}.ch label{display:flex;gap:5px;align-items:center;background:var(--el);border:1px solid var(--bd);border-radius:7px;padding:6px 9px;color:var(--txt);margin:0;cursor:pointer}
+.job{background:var(--el);border:1px solid var(--bd);border-radius:9px;padding:9px;margin-bottom:7px}.job .st{font-size:11px;color:var(--teal)}
+.chat{height:300px;overflow:auto;background:var(--el);border-radius:9px;padding:9px}
+.msg{margin:6px 0}.msg b{color:var(--purple)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--el);border:1px solid var(--teal);padding:9px 14px;border-radius:9px;display:none;z-index:9;max-width:90vw}
+.pin{position:fixed;inset:0;background:#000c;display:none;place-items:center;z-index:10}.pin .card{width:320px}
+#d3wrap{height:calc(100vh - 170px);min-height:420px;background:#05070a;border-radius:12px;position:relative}
+.note{color:var(--mut);font-size:11px}
+@media (max-width:900px){.ed{grid-template-columns:1fr;height:auto}.grid2{grid-template-columns:1fr}.proj{width:140px}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">GF</div><div class="brand"><b>Global Funn AI</b><small>FunnCut 16 Ultra Cloud</small></div>
+  <input class="proj" id="pname" value="GlobalFunn_Cloud_Proj">
+  <div class="tabs" id="tabs">
+    <button data-t="ed" class="on">🎞️ 1. Video Editor</button><button data-t="d3">🧊 2. 3D Studio</button>
+    <button data-t="ai">✨ 3. AI Copilot</button><button data-t="cloud">☁️ 4. Cloud &amp; Upload</button>
+  </div>
+  <button class="btn" id="newp">＋ New</button><button class="btn p" id="go">☁️ Send to VPS Render</button>
+</div>
+
+<!-- 1. editor -->
+<div class="view on" id="v-ed">
+ <div class="ed">
+  <div class="card">
+   <div class="sub" id="lsub"><button data-s="media" class="on">Media</button><button data-s="titles">Titles</button><button data-s="voice">Voice AI</button><button data-s="look">Look</button></div>
+   <div id="s-media">
+    <h4>Add to timeline</h4>
+    <div class="tile" data-add="scene"><b>🎬 AI Scene</b><small>narration + AI picture + camera move</small></div>
+    <div class="tile" data-add="title"><b>🏷️ Title card</b><small>big cinematic title</small></div>
+    <div class="tile" data-add="card"><b>📋 Info card</b><small>3–4 key points</small></div>
+    <div class="tile" data-add="quote"><b>💬 Quote / shloka</b><small>golden quote on night sky</small></div>
+    <p class="note">Apni video/photo upload agle update mein. Abhi har scene ki tasveer AI banata hai.</p>
+   </div>
+   <div id="s-titles" hidden>
+    <h4>Title presets</h4>
+    <div class="tile" data-tp="breaking"><b>Breaking News Banner</b><small>"BREAKING: …"</small></div>
+    <div class="tile" data-tp="cinema"><b>Cinematic Center Title</b><small>film style</small></div>
+    <div class="tile" data-tp="hook"><b>Viral Hook Title</b><small>question that stops the scroll</small></div>
+   </div>
+   <div id="s-voice" hidden>
+    <h4>Free Hindi voice (Kokoro)</h4>
+    <select class="in" id="voice"><option value="female">Female — warm narrator</option><option value="female2">Female 2</option><option value="male">Male — news anchor</option><option value="male2">Male 2 — storyteller</option></select>
+    <label>Speed</label><input type="range" id="speed" min="0.85" max="1.15" step="0.01" value="0.97" class="in">
+    <label>Try a line</label><textarea class="in" id="vtext">नमस्ते दोस्तों! GLOBAL FUNN AI के FunnCut स्टूडियो में आपका स्वागत है।</textarea>
+    <button class="btn p" id="vplay" style="margin-top:6px">▶ Preview voice</button> <audio id="vaud" controls style="width:100%;margin-top:6px" hidden></audio>
+   </div>
+   <div id="s-look" hidden>
+    <h4>Picture style (LUT)</h4>
+    <select class="in" id="style"><option value="cinematic">Cinematic photoreal</option><option value="bhakti">Bhakti golden</option><option value="tech">Tech neon</option><option value="news">News realistic</option><option value="comedy">3D cartoon</option></select>
+    <p class="note">Render par: 1080p, 30 fps, −14 LUFS saaf awaaz, music voice aate hi dheema (ducking), film look.</p>
+   </div>
+  </div>
+  <div class="card stage">
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>● Live Preview</b><span class="note" id="pinfo">16:9 • long video + Short apne aap</span></div>
+   <div class="screen"><canvas id="cv" width="1280" height="720"></canvas></div>
+   <div class="ctl"><button class="btn" id="prev">⏮</button><button class="btn p" id="play">▶ Play</button><button class="btn" id="next">⏭</button><span id="tc">00:00 / 00:00</span></div>
+  </div>
+  <div class="card" id="insp"></div>
+ </div>
+ <div class="tl">
+  <div class="tlbar"><button class="btn" data-add="scene">+ Scene</button><button class="btn" data-add="title">+ Title</button>
+   <button class="btn" id="dup">Duplicate</button><button class="btn" id="up">◀ Move</button><button class="btn" id="down">Move ▶</button><button class="btn r" id="del">Delete</button>
+   <span class="note" style="margin-left:auto" id="tot"></span></div>
+  <div class="track"><div class="nm" style="color:var(--teal)">Video</div><div class="lane" id="lane-v"></div></div>
+  <div class="track"><div class="nm" style="color:var(--purple)">Text / Subs</div><div class="lane" id="lane-t"></div></div>
+  <div class="track"><div class="nm" style="color:var(--green)">Voice</div><div class="lane" id="lane-a"></div></div>
+ </div>
+</div>
+
+<!-- 2. 3D -->
+<div class="view" id="v-d3">
+ <div class="tlbar"><b style="color:var(--orange)">Add 3D:</b>
+  <button class="btn" data-g="box">Cube</button><button class="btn" data-g="sphere">Sphere</button><button class="btn" data-g="torus">Torus</button>
+  <button class="btn" data-g="knot">TorusKnot</button><button class="btn" data-g="ico">Icosahedron</button>
+  <button class="btn o" id="snap" style="margin-left:auto">📸 Snapshot (PNG)</button></div>
+ <div id="d3wrap"></div>
+ <p class="note">Drag = ghumao, scroll = zoom. .GLB import aur 3D ko timeline mein bhejna agle phase mein (VPS par Blender render).</p>
+</div>
+
+<!-- 3. AI -->
+<div class="view" id="v-ai">
+ <div class="grid2">
+  <div>
+   <div class="card" style="border-color:#11606f">
+    <b style="color:var(--teal)">⚡ One-Click "Topic to Full Timeline"</b>
+    <label>Topic</label><input class="in" id="topic" placeholder="e.g. Kedarnath ka rahasya / Naya Samsung phone unboxing / UPI fraud se kaise bachein">
+    <div class="grid2"><div><label>Length</label><select class="in" id="mins"><option value="1">1 min (Short)</option><option value="3" selected>3 min</option><option value="8">8 min</option><option value="15">15 min</option><option value="25">25 min documentary</option></select></div>
+     <div><label>Channel</label><select class="in" id="chan"></select></div></div>
+    <button class="btn p" id="plan" style="width:100%;margin-top:10px">Build Full Timeline (Script + Scenes + AI art + SEO)</button>
+    <p class="note" id="planst"></p>
+   </div>
+   <div class="grid2" style="margin-top:10px">
+    <div class="tile" id="hooks"><b>🎣 Viral Hooks</b><small>pehle 2 scene aur tez</small></div>
+    <div class="tile" id="seo"><b>📈 YouTube SEO</b><small>title, tags, description</small></div>
+   </div>
+  </div>
+  <div class="card"><b style="color:var(--purple)">GLOBAL FUNN AI Copilot</b>
+   <div class="chat" id="chat"><div class="msg"><b>Copilot:</b> Topic do, main poori timeline bana dunga — script, scenes, AI tasveer ke prompt, keyframes aur SEO. Fir aap har scene badal sakte ho, aur "Send to VPS Render" se asli video banega.</div></div>
+  </div>
+ </div>
+</div>
+
+<!-- 4. Cloud -->
+<div class="view" id="v-cloud">
+ <div class="grid2">
+  <div class="card">
+   <b>☁️ VPS Cloud Render Bridge</b> <span class="note">• engine: VPS + GitHub (1080p, 30 fps)</span>
+   <p class="note">Phone/PC band kar do — video server par banega aur chune hue channel par upload ke liye CreatorPulse mein lag jayega.</p>
+   <h4>Channels</h4><div class="ch" id="chans"></div>
+   <label>Video title</label><input class="in" id="title">
+   <label>Description + hashtags</label><textarea class="in" id="desc"></textarea>
+   <label>Tags (comma)</label><input class="in" id="tags">
+   <div class="grid2"><div><label>Short title</label><input class="in" id="stitle"></div><div><label>Thumbnail text</label><input class="in" id="ttext"></div></div>
+   <button class="btn p" id="go2" style="width:100%;margin-top:10px">☁️ Send to VPS Cloud Render + Auto-Upload</button>
+  </div>
+  <div class="card"><b>📡 Live Cloud Job Queue</b> <button class="btn" id="refresh" style="float:right">↻</button><div id="jobs" style="margin-top:10px"></div></div>
+ </div>
+</div>
+
+<div class="pin" id="pinbox"><div class="card"><b>🔐 CreatorPulse PIN</b><p class="note">Wahi PIN jo CreatorPulse mein daalte ho.</p>
+ <input class="in" id="pinin" type="password" inputmode="numeric"><button class="btn p" id="pinok" style="width:100%;margin-top:8px">Open FunnCut</button></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const BASE=location.pathname.startsWith("/pulse")?"/pulse":"";
+function getPin(){try{return localStorage.getItem("cp_pin")||""}catch(e){return window._pin||""}}
+function setPin(p){try{localStorage.setItem("cp_pin",p)}catch(e){window._pin=p}}
+function toast(t,ms){const el=$("#toast");el.textContent=t;el.style.display="block";clearTimeout(el._t);el._t=setTimeout(()=>el.style.display="none",ms||3500)}
+async function api(path,body,raw){const o={headers:{"X-Pin":getPin()}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
+ const r=await fetch(BASE+path,o);if(r.status===403){$("#pinbox").style.display="grid";throw new Error("PIN chahiye")}
+ if(raw)return r; const j=await r.json().catch(()=>({error:"server answer galat"})); if(!r.ok)throw new Error(j.error||r.status); return j}
+const KF={"ken-in":"Ken Burns: Zoom-In","ken-out":"Ken Burns: Zoom-Out","slow-in":"Slow push","punch-in":"Punch-in (energetic)","static":"Static"};
+const SETS=["temple","hills","river","village","town","night","dawn","forest","ashram","palace"];
+let P=load()||demo(), sel=0, playing=false, t0=0, imgs={};
+function demo(){return{id:rid(),title:"GLOBAL FUNN AI — FunnCut demo",desc:"",tags:[],voice:"female",speed:.97,style:"cinematic",channel:"GLOBAL FUNN",scenes:[
+ {kind:"title",title:"GLOBAL FUNN AI STUDIO",sub:"FunnCut 16 Ultra",set:"night",dur:3},
+ {kind:"scene",say:"नमस्ते दोस्तों! आज हम देखेंगे कि AI की मदद से एक पूरा वीडियो कैसे बनता है।",art:"a creator's desk at night with a glowing laptop showing a video timeline, neon cyan light",keyframe:"ken-in",set:"town"},
+ {kind:"card",title:"आज क्या सीखेंगे",items:["टॉपिक से स्क्रिप्ट","AI तस्वीरें","एक क्लिक में अपलोड"],say:"आज हम तीन बातें सीखेंगे।"}]}}
+function rid(){return Math.random().toString(36).slice(2,12)}
+function save(){P.title=P.title||$("#pname").value;try{localStorage.setItem("fc_proj",JSON.stringify(P))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem("fc_proj"))}catch(e){return null}}
+function dur(s){if(s.kind==="title")return s.dur||3;const n=(s.say||"").length;return s.say?Math.max(2.5,n/13+0.6):(s.dur||4)}
+function total(){return P.scenes.reduce((a,s)=>a+dur(s),0)}
+function fmt(t){t=Math.max(0,t|0);return String(t/60|0).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
+// ---------- tabs ----------
+$$("#tabs button").forEach(b=>b.onclick=()=>{$$("#tabs button").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.t));if(b.dataset.t==="d3")init3d();if(b.dataset.t==="cloud"){fillCloud();jobs()}});
+$$("#lsub button").forEach(b=>b.onclick=()=>{$$("#lsub button").forEach(x=>x.classList.toggle("on",x===b));["media","titles","voice","look"].forEach(k=>$("#s-"+k).hidden=k!==b.dataset.s)});
+// ---------- timeline ----------
+function render(){
+ const px=s=>Math.max(70,dur(s)*14)+"px";
+ $("#lane-v").innerHTML=P.scenes.map((s,i)=>`<div class="clip v ${i===sel?"sel":""}" data-i="${i}" style="width:${px(s)}">${i+1}. ${esc(s.kind==="scene"?(s.art||s.say).slice(0,40):s.kind.toUpperCase()+" "+(s.title||""))}</div>`).join("");
+ $("#lane-t").innerHTML=P.scenes.map((s,i)=>`<div class="clip ${s.kind!=="scene"?"t":""} ${i===sel?"sel":""}" data-i="${i}" style="width:${px(s)};${s.kind==="scene"?"opacity:.35":""}">${esc(s.kind!=="scene"?(s.title||""):"subtitles")}</div>`).join("");
+ $("#lane-a").innerHTML=P.scenes.map((s,i)=>`<div class="clip ${s.say?"a":""} ${i===sel?"sel":""}" data-i="${i}" style="width:${px(s)};${s.say?"":"opacity:.25"}">${esc((s.say||"—").slice(0,30))}</div>`).join("");
+ $$(".clip").forEach(c=>c.onclick=()=>{sel=+c.dataset.i;render();draw(0)});
+ $("#tot").textContent=`${P.scenes.length} scenes • ~${fmt(total())} • style ${P.style}`;$("#pname").value=P.title||"";
+ insp();save();
+}
+function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function insp(){const s=P.scenes[sel];if(!s){$("#insp").innerHTML="<p class=note>Scene chuno</p>";return}
+ let h=`<b>⚙️ Inspector — scene ${sel+1}</b><label>Type</label><select class="in" data-f="kind">${["scene","title","card","quote"].map(k=>`<option ${s.kind===k?"selected":""}>${k}</option>`).join("")}</select>`;
+ if(s.kind!=="title")h+=`<label>Narration (Hindi)</label><textarea class="in" data-f="say">${esc(s.say)}</textarea>`;
+ if(s.kind==="scene")h+=`<label>AI picture prompt (English)</label><textarea class="in" data-f="art" style="min-height:60px">${esc(s.art)}</textarea>
+  <button class="btn v" id="mkart" style="margin-top:6px">🎨 Generate picture</button>
+  <label>Keyframe animation preset</label><select class="in" data-f="keyframe">${Object.entries(KF).map(([k,v])=>`<option value="${k}" ${s.keyframe===k?"selected":""}>${v}</option>`).join("")}</select>`;
+ if(s.kind!=="scene")h+=`<label>Heading</label><input class="in" data-f="title" value="${esc(s.title)}">`;
+ if(s.kind==="title")h+=`<label>Subtitle</label><input class="in" data-f="sub" value="${esc(s.sub)}"><label>Seconds</label><input class="in" type="number" step="0.5" data-f="dur" value="${s.dur||3}">`;
+ if(s.kind==="card")h+=`<label>Points (one per line)</label><textarea class="in" data-f="items">${esc((s.items||[]).join("\n"))}</textarea>`;
+ h+=`<label>Fallback background</label><select class="in" data-f="set">${SETS.map(k=>`<option ${s.set===k?"selected":""}>${k}</option>`).join("")}</select>`;
+ $("#insp").innerHTML=h;
+ $$("#insp [data-f]").forEach(el=>el.onchange=()=>{const f=el.dataset.f;s[f]=f==="items"?el.value.split("\n").map(x=>x.trim()).filter(Boolean):f==="dur"?+el.value:el.value;if(f==="kind")insp();render();draw(0)});
+ const mk=$("#mkart");if(mk)mk.onclick=()=>art(sel,true);
+}
+function add(kind){const s={kind,say:"",art:"",keyframe:"ken-in",set:"hills",title:kind==="title"?"नया टाइटल":kind==="card"?"ज़रूरी बातें":"",items:kind==="card"?["पहली बात","दूसरी बात"]:[],dur:3};
+ if(kind==="scene"){s.say="यहाँ अपनी कहानी लिखिए।";s.art="describe the picture in English"}P.scenes.splice(sel+1,0,s);sel++;render();draw(0)}
+$$("[data-add]").forEach(b=>b.onclick=()=>add(b.dataset.add));
+$("#dup").onclick=()=>{P.scenes.splice(sel+1,0,JSON.parse(JSON.stringify(P.scenes[sel])));sel++;render()};
+$("#del").onclick=()=>{if(P.scenes.length<2)return toast("Kam se kam ek scene chahiye");P.scenes.splice(sel,1);sel=Math.max(0,sel-1);render();draw(0)};
+$("#up").onclick=()=>{if(sel>0){[P.scenes[sel-1],P.scenes[sel]]=[P.scenes[sel],P.scenes[sel-1]];sel--;render()}};
+$("#down").onclick=()=>{if(sel<P.scenes.length-1){[P.scenes[sel+1],P.scenes[sel]]=[P.scenes[sel],P.scenes[sel+1]];sel++;render()}};
+$("#pname").onchange=e=>{P.title=e.target.value;save()};
+$("#newp").onclick=()=>{if(confirm("Naya project? (purana yahin browser mein mit jayega)")){P=demo();sel=0;imgs={};render();draw(0)}};
+$$("[data-tp]").forEach(t=>t.onclick=()=>{const k=t.dataset.tp;const s={kind:"title",set:k==="breaking"?"town":"night",dur:3,title:k==="breaking"?"BREAKING: "+(P.title||"").slice(0,30):k==="hook"?"क्या आप जानते हैं?":(P.title||"").slice(0,30),sub:P.channel};P.scenes.splice(sel+1,0,s);sel++;render();draw(0)});
+// ---------- preview ----------
+const cv=$("#cv"),cx=cv.getContext("2d");
+async function art(i,force){const s=P.scenes[i];if(!s||s.kind!=="scene"||!s.art)return;const key=s.art+"|"+P.style;if(imgs[key]&&!force)return;
+ imgs[key]="loading";if(force)toast("🎨 Tasveer ban rahi hai…",6000);
+ try{const r=await api(`/api/fc/art?p=${encodeURIComponent(s.art)}&s=${P.style}`,undefined,true);if(!r.ok){imgs[key]=null;const j=await r.json().catch(()=>({}));if(force)toast(j.error||"Tasveer nahi bani");return}
+  const b=await r.blob();const im=new Image();im.onload=()=>{imgs[key]=im;draw(curT())};im.src=URL.createObjectURL(b)}catch(e){imgs[key]=null;if(force)toast(e.message)}}
+function wrap(t,x,y,mw,lh){const w=String(t).split(" ");let l="",ys=[];for(const q of w){if(cx.measureText(l+q).width>mw&&l){ys.push(l);l=""}l+=q+" "}ys.push(l);ys.forEach((s,k)=>cx.fillText(s.trim(),x,y+k*lh));return ys.length}
+function at(t){let a=0;for(let i=0;i<P.scenes.length;i++){const d=dur(P.scenes[i]);if(t<a+d)return[i,(t-a)/d];a+=d}return[P.scenes.length-1,1]}
+function startOf(i){let a=0;for(let k=0;k<i;k++)a+=dur(P.scenes[k]);return a}
+function curT(){return playing?(performance.now()-t0)/1000:startOf(sel)}
+function draw(tt){const W=cv.width,H=cv.height;let i=sel,u=0;if(playing){[i,u]=at(tt);if(i!==sel){sel=i;render()}}
+ const s=P.scenes[i];cx.fillStyle="#05070a";cx.fillRect(0,0,W,H);if(!s)return;
+ const g=cx.createLinearGradient(0,0,W,H);g.addColorStop(0,"#0b2a33");g.addColorStop(1,"#1d1035");cx.fillStyle=g;cx.fillRect(0,0,W,H);
+ if(s.kind==="scene"){const im=imgs[s.art+"|"+P.style];if(im===undefined)art(i);
+  const z={"ken-in":[1,1.25],"ken-out":[1.25,1],"slow-in":[1,1.1],"punch-in":[1,1.45],"static":[1.05,1.05]}[s.keyframe||"ken-in"];const k=z[0]+(z[1]-z[0])*u;
+  if(im&&im.width){const sw=W*k,sh=H*k;cx.drawImage(im,(W-sw)/2,(H-sh)/2,sw,sh)}
+  else{cx.fillStyle="#ffffff22";cx.font="600 26px Inter";cx.textAlign="center";cx.fillText(im==="loading"?"🎨 AI tasveer ban rahi hai…":"🎨 (picture)",W/2,H/2)}
+  if(s.say){cx.font="800 34px Inter, sans-serif";cx.textAlign="center";const words=s.say.split(" ");const n=Math.min(words.length,Math.floor(u*words.length)+1);
+   const line=words.slice(Math.max(0,n-7),n).join(" ");cx.fillStyle="#000a";cx.fillRect(W*.08,H*.8,W*.84,62);cx.fillStyle="#fff";cx.fillText(line,W/2,H*.8+42)}}
+ else if(s.kind==="title"){cx.textAlign="center";cx.fillStyle="#fff";cx.font="900 72px Inter";cx.shadowColor="#00e5ff";cx.shadowBlur=24;wrap(s.title||"",W/2,H*.47,W*.85,80);cx.shadowBlur=0;cx.fillStyle="#00e5ff";cx.font="700 30px Inter";cx.fillText(s.sub||"",W/2,H*.66)}
+ else if(s.kind==="card"){cx.fillStyle="#0e1116e6";cx.fillRect(W*.12,H*.14,W*.76,H*.72);cx.fillStyle="#ffd25a";cx.font="900 46px Inter";cx.textAlign="left";cx.fillText(s.title||"",W*.17,H*.27);
+  cx.fillStyle="#fff";cx.font="700 32px Inter";(s.items||[]).forEach((x,k)=>cx.fillText("★ "+x,W*.17,H*.4+k*62))}
+ else{cx.textAlign="center";cx.fillStyle="#ffd25a";cx.font="800 44px Inter";wrap(s.title||s.say||"",W/2,H*.45,W*.8,56)}
+ $("#tc").textContent=fmt(playing?tt:startOf(sel))+" / "+fmt(total())}
+function loop(){if(!playing)return;const t=(performance.now()-t0)/1000;if(t>=total()){stop();return}draw(t);requestAnimationFrame(loop)}
+function stop(){playing=false;$("#play").textContent="▶ Play"}
+$("#play").onclick=()=>{if(playing)return stop();playing=true;t0=performance.now()-startOf(sel)*1000;$("#play").textContent="⏸ Pause";loop()};
+$("#prev").onclick=()=>{stop();sel=Math.max(0,sel-1);render();draw(0)};$("#next").onclick=()=>{stop();sel=Math.min(P.scenes.length-1,sel+1);render();draw(0)};
+// ---------- voice / look ----------
+$("#voice").onchange=e=>{P.voice=e.target.value;save()};$("#speed").onchange=e=>{P.speed=+e.target.value;save()};$("#style").onchange=e=>{P.style=e.target.value;save();render();draw(0)};
+$("#vplay").onclick=async()=>{const b=$("#vplay");b.disabled=true;b.textContent="Ban rahi hai…";try{const r=await api("/api/fc/voice",{text:$("#vtext").value,voice:P.voice,speed:P.speed},true);
+ if(!r.ok)throw new Error("voice nahi bani");const a=$("#vaud");a.src=URL.createObjectURL(await r.blob());a.hidden=false;a.play()}catch(e){toast(e.message)}b.disabled=false;b.textContent="▶ Preview voice"};
+// ---------- AI copilot ----------
+function say(t){$("#chat").insertAdjacentHTML("beforeend",`<div class="msg"><b>Copilot:</b> ${t}</div>`);$("#chat").scrollTop=1e9}
+$("#plan").onclick=async()=>{const t=$("#topic").value.trim();if(!t)return toast("Topic likho");const b=$("#plan");b.disabled=true;$("#planst").textContent="AI script likh raha hai… (1–3 minute)";say(`"${esc(t)}" par timeline bana raha hoon…`);
+ try{const ch=$("#chan").selectedOptions[0];const tk=await api("/api/fc/plan",{topic:t,minutes:+$("#mins").value,style:P.style,voice:P.voice,channel:ch?ch.textContent:"GLOBAL FUNN"});
+  let d=null;for(let k=0;k<90&&!d;k++){await new Promise(z=>setTimeout(z,4000));const s=await api("/api/fc/plan",{task:tk.task});if(s.state==="error")throw new Error(s.error);if(s.state==="done")d=s.project;}
+  if(!d)throw new Error("AI ko der lag rahi hai, thodi der baad fir try karo");
+  P={...d,id:rid(),slots:ch?[ch.value]:["gf"]};sel=0;imgs={};render();draw(0);say(`Taiyaar! ${d.scenes.length} scenes, ~${fmt(total())}. Title: <i>${esc(d.title)}</i>${d.note?"<br>⚠️ "+esc(d.note):""}. Video Editor mein jaakar badlav karo, fir Cloud tab se render bhejo.`);
+  $("#planst").textContent="Ho gaya ✔";$$("#tabs button")[0].click()}catch(e){$("#planst").textContent="";say("⚠️ "+esc(e.message))}b.disabled=false};
+$("#hooks").onclick=()=>{say("Hook tip: pehli line sawaal se shuru karo (\"क्या आप जानते हैं…?\") aur dusre scene mein sabse bada rahasya ka ishara do. Maine pehle scene ko punch-in keyframe kar diya.");if(P.scenes[1]){P.scenes[1].keyframe="punch-in";render()}};
+$("#seo").onclick=()=>{fillCloud();say(`SEO: title "${esc(P.title)}", ${P.tags?P.tags.length:0} tags. Cloud tab mein dekh/badal sakte ho.`);$$("#tabs button")[3].click()};
+// ---------- cloud ----------
+let CH=[];
+async function loadCh(){try{const d=await api("/api/fc/list");CH=d.channels;$("#chan").innerHTML=CH.map(c=>`<option value="${c.slot}">${esc(c.name)}</option>`).join("");return d}catch(e){return null}}
+function fillCloud(){$("#title").value=P.title||"";$("#desc").value=P.desc||"";$("#tags").value=(P.tags||[]).join(", ");$("#stitle").value=P.short_title||"";$("#ttext").value=P.thumb_text||"";
+ const sl=P.slots||["gf"];$("#chans").innerHTML=CH.map(c=>`<label><input type="checkbox" value="${c.slot}" ${sl.includes(c.slot)?"checked":""}> ${esc(c.name)}</label>`).join("")}
+["title","desc","tags","stitle","ttext"].forEach(k=>$("#"+k).onchange=()=>{P.title=$("#title").value;P.desc=$("#desc").value;P.tags=$("#tags").value.split(",").map(x=>x.trim()).filter(Boolean);P.short_title=$("#stitle").value;P.thumb_text=$("#ttext").value;save()});
+async function send(){const slots=$$("#chans input:checked").map(x=>x.value);if(document.querySelector("#v-cloud.on")&&!slots.length)return toast("Kam se kam ek channel chuno");
+ P.slots=slots.length?slots:(P.slots||["gf"]);save();
+ if(!confirm(`Render + upload: "${P.title}" → ${P.slots.join(", ")}. Bhejein?`))return;
+ try{const d=await api("/api/fc/render",{project:P,slots:P.slots});toast(`✔ Bhej diya! Queue mein #${d.queue_pos}. Video banne ke baad upload apne aap lagega.`,6000);$$("#tabs button")[3].click()}catch(e){toast("⚠️ "+e.message,6000)}}
+$("#go").onclick=send;$("#go2").onclick=send;
+async function jobs(){const d=await loadCh();if(!d)return;$("#jobs").innerHTML=d.projects.length?d.projects.map(p=>`<div class="job"><b>${esc(p.title)}</b><div class="st">${esc(p.state)} • ${p.scenes} scenes • ${esc((p.slots||[]).join(", "))}${p.planned.length?" • upload plan: "+esc(p.planned.join(", ")):""}</div>${p.preview?`<a href="${p.preview}" target="_blank" style="color:var(--teal)">▶ Video dekho</a>`:""}</div>`).join(""):"<p class=note>Abhi koi render nahi.</p>"}
+$("#refresh").onclick=jobs;setInterval(()=>{if($("#v-cloud").classList.contains("on"))jobs()},15000);
+// ---------- 3D (preview + snapshot) ----------
+let R3=null;function init3d(){if(R3||!window.THREE)return;const el=$("#d3wrap");const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(el.clientWidth,el.clientHeight);el.appendChild(r.domElement);
+ const sc=new THREE.Scene();sc.background=new THREE.Color(0x05070a);const cam=new THREE.PerspectiveCamera(50,el.clientWidth/el.clientHeight,.1,100);cam.position.set(0,2,6);
+ sc.add(new THREE.GridHelper(20,20,0x00e5ff,0x1b2630));sc.add(new THREE.AmbientLight(0xffffff,.5));const dl=new THREE.DirectionalLight(0xffffff,1.2);dl.position.set(3,5,4);sc.add(dl);
+ const pl=new THREE.PointLight(0xa855f7,8,20);pl.position.set(-3,2,2);sc.add(pl);let objs=[],a=0,b=.3,dist=6,drag=null;
+ const geo={box:()=>new THREE.BoxGeometry(1.4,1.4,1.4),sphere:()=>new THREE.SphereGeometry(.9,48,32),torus:()=>new THREE.TorusGeometry(.8,.3,32,96),knot:()=>new THREE.TorusKnotGeometry(.7,.25,160,24),ico:()=>new THREE.IcosahedronGeometry(1,0)};
+ function addG(k){const m=new THREE.Mesh(geo[k](),new THREE.MeshStandardMaterial({color:[0x00e5ff,0xa855f7,0xe87d0d,0xffd25a][objs.length%4],metalness:.4,roughness:.3}));m.position.set((objs.length%5-2)*1.8,1,0);sc.add(m);objs.push(m)}
+ addG("knot");$$("[data-g]").forEach(x=>x.onclick=()=>addG(x.dataset.g));
+ el.onpointerdown=e=>drag=[e.clientX,e.clientY,a,b];window.addEventListener("pointerup",()=>drag=null);el.onpointermove=e=>{if(drag){a=drag[2]-(e.clientX-drag[0])/150;b=Math.min(1.3,Math.max(-.2,drag[3]+(e.clientY-drag[1])/150))}};
+ el.onwheel=e=>{e.preventDefault();dist=Math.min(20,Math.max(2,dist+e.deltaY/200))};
+ (function f(){objs.forEach(o=>o.rotation.y+=.01);cam.position.set(Math.sin(a)*dist*Math.cos(b),dist*Math.sin(b)+1,Math.cos(a)*dist*Math.cos(b));cam.lookAt(0,1,0);r.render(sc,cam);requestAnimationFrame(f)})();
+ $("#snap").onclick=()=>{const l=document.createElement("a");l.download="funncut-3d.png";l.href=r.domElement.toDataURL("image/png");l.click()};R3=r}
+// ---------- start ----------
+$("#pinok").onclick=()=>{setPin($("#pinin").value.trim());$("#pinbox").style.display="none";loadCh()};
+$("#voice").value=P.voice||"female";$("#speed").value=P.speed||.97;$("#style").value=P.style||"cinematic";
+if(!getPin())$("#pinbox").style.display="grid";else loadCh();
+render();draw(0);
+</script>
+</body>
+</html>

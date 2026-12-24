@@ -1,0 +1,112 @@
+"""FunnCut 16 Ultra — the GLOBAL FUNN AI video editor's engine side.
+A FunnCut project is a list of scenes (narration + AI-art prompt + keyframe + optional title/card) made in the browser
+editor (web/funncut.html) or by "Topic to Full Timeline" (plan()). It renders with the same pipeline as the documentaries
+(katha.build: Kokoro Hindi voice, own/Cloudflare AI art, Ken Burns keyframes, music bed with ducking, -14 LUFS master,
+1080p long video + Short + thumbnail), on the VPS or a GitHub runner, and CreatorPulse uploads it to the chosen channels.
+python funncut.py <project.json> <out_dir>"""
+import os, sys, json, re, types, time, hashlib
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+
+KEYFRAMES = {"ken-in": (1.0, 1.25), "ken-out": (1.25, 1.0), "slow-in": (1.0, 1.1), "punch-in": (1.0, 1.45), "static": (1.05, 1.05)}
+SETS = ("temple", "hills", "river", "village", "town", "night", "dawn", "forest", "ashram", "palace")
+VOICES = {"female": "hf_alpha", "female2": "hf_beta", "male": "hm_omega", "male2": "hm_psi"}
+STYLES = {
+    "cinematic": "photorealistic cinematic film still, epic composition, volumetric light, rich colour grade, ultra detailed, 35mm, no text, no watermark",
+    "news": "photojournalism style, sharp, realistic, natural light, high detail, no text, no watermark",
+    "tech": "sleek futuristic product photography, neon cyan and purple rim light, dark studio, ultra detailed, no text, no watermark",
+    "bhakti": "divine devotional painting realism, golden light, rich saffron and gold tones, ultra detailed, no text, no watermark",
+    "comedy": "bright colourful 3D cartoon style, expressive characters, Pixar-like lighting, no text, no watermark",
+}
+
+
+def clean_project(p):
+    """validate what the browser sends (never trust it): only known fields, sane lengths"""
+    out = {"id": re.sub(r"[^a-z0-9]", "", str(p.get("id", "")).lower())[:16] or hashlib.md5(json.dumps(p, sort_keys=True).encode()).hexdigest()[:10],
+           "title": str(p.get("title", "FunnCut video"))[:100], "desc": str(p.get("desc", ""))[:4500],
+           "tags": [str(t)[:40] for t in (p.get("tags") or [])][:20], "voice": p.get("voice") if p.get("voice") in VOICES else "female",
+           "speed": min(1.15, max(.85, float(p.get("speed") or .97))), "style": p.get("style") if p.get("style") in STYLES else "cinematic",
+           "channel": str(p.get("channel", "GLOBAL FUNN"))[:60], "short_title": str(p.get("short_title", ""))[:100],
+           "thumb_text": str(p.get("thumb_text", ""))[:40], "scenes": []}
+    for s in (p.get("scenes") or [])[:120]:
+        kind = s.get("kind") if s.get("kind") in ("scene", "title", "card", "quote") else "scene"
+        sc = {"kind": kind, "say": str(s.get("say", ""))[:900], "art": str(s.get("art", ""))[:600],
+              "keyframe": s.get("keyframe") if s.get("keyframe") in KEYFRAMES else "ken-in",
+              "set": s.get("set") if s.get("set") in SETS else "hills", "title": str(s.get("title", ""))[:80], "sub": str(s.get("sub", ""))[:120],
+              "items": [str(i)[:90] for i in (s.get("items") or [])][:5], "dur": min(20, max(1.5, float(s.get("dur") or 4)))}
+        if kind == "scene" and not (sc["say"] or sc["art"]): continue
+        out["scenes"].append(sc)
+    if not out["scenes"]: raise ValueError("timeline khaali hai")
+    return out
+
+
+def to_episode(p):
+    """FunnCut project -> episode object that katha.build understands"""
+    S = []
+    for s in p["scenes"]:
+        if s["kind"] == "title": S.append(dict(kind="title", set=s["set"], title=s["title"] or p["title"][:40], sub=s["sub"], dur=s["dur"], sfx=[("sting", 0)]))
+        elif s["kind"] == "card":
+            S.append(dict(kind="card", title=s["title"] or "ज़रूरी बातें", items=[("star", i) for i in s["items"]] or [("star", s["say"][:80])], say=s["say"]))
+        elif s["kind"] == "quote": S.append(dict(kind="quote", set="night", shloka=s["title"] or s["say"][:80], say=s["say"]))
+        else:
+            d = dict(set=s["set"], zoom=KEYFRAMES[s["keyframe"]], say=s["say"])
+            if s["art"]: d["art"] = s["art"]
+            if not s["say"]: d["dur"] = s["dur"]
+            S.append(d)
+    seed = int(hashlib.md5(p["id"].encode()).hexdigest()[:6], 16) % 997 + 1
+    first_art = next((s["art"] for s in p["scenes"] if s.get("art")), "")
+    return types.SimpleNamespace(
+        ID="fc_" + p["id"], SERIES="FunnCut", CHANNEL=p["channel"], SEED=seed, VOICE=VOICES[p["voice"]], SPEED=p["speed"],
+        TITLE=p["title"], DESC=p["desc"] or p["title"], TAGS=p["tags"] or ["global funn"], ART_STYLE=STYLES[p["style"]],
+        SHORT_HEAD=(p["thumb_text"] or p["title"])[:40], SHORT_TITLE=p["short_title"] or (p["title"][:80] + " #Shorts"),
+        THUMB={"text": (p["thumb_text"] or p["title"])[:28], "sub": p["channel"], "set": p["scenes"][0]["set"], "symbol": "lotus", "art": first_art},
+        SCENES=S)
+
+
+def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi"):
+    """Topic -> full timeline with Gemini (script, scenes, art prompts, SEO). Falls back to a simple outline."""
+    import pulse, movie
+    n = int(min(60, max(4, minutes * 60 / 9)))
+    sys_msg = ("You are a top YouTube documentary writer and editor for Indian audiences. Write ORIGINAL scripts only (never copy any channel). "
+               "Facts must be well known and safe; say 'मान्यता है' for beliefs. Return ONLY JSON.")
+    user = (f"Topic: {topic}\nChannel: {channel}\nLanguage of narration: {lang} (Devanagari, simple spoken Hindi with common English words written in Hindi script)\n"
+            f"Length: about {minutes} minutes = about {n} scenes of 7-11 seconds each.\nVisual style: {style}.\n"
+            "Structure: hook question in the first 2 scenes, then a 'title' scene, then story/explainer scenes, a 'card' scene with 3-4 key points "
+            "in the middle, a curiosity line before each new part, and a short closing with a call to like/subscribe.\n"
+            'JSON: {"title": "SEO title <90 chars with | separators", "short_title": "Shorts title <80 chars with #Shorts", "thumb_text": "3-4 word Hindi hook", '
+            '"desc": "hook question + what the video covers + 5 hashtags", "tags": ["12 search tags"], "scenes": [{"kind": "scene|title|card", '
+            '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
+            f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
+            '"items": ["(card) 3-4 short points"]}]}')
+    try:
+        key = (pulse.settings().get("gemini_key") or "").strip()
+        if not key: raise RuntimeError("Gemini key nahi hai")
+        g = movie.GeminiLLM(key)
+        fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+        d = g.ask_json(sys_msg, user, max_new=8000)
+        if isinstance(d, list): d = {"scenes": d}
+        d.update(style=style, voice=voice, channel=channel, title=d.get("title") or topic)
+        return clean_project(d)
+    except Exception as e:
+        base = {"title": topic, "style": style, "voice": voice, "channel": channel, "scenes": [
+            {"kind": "title", "title": topic[:40], "sub": channel, "set": "night"},
+            {"say": f"आज हम बात करेंगे — {topic}.", "art": f"{topic}, establishing shot", "keyframe": "ken-in"},
+            {"say": "पूरा वीडियो देखिए, और अपनी राय कमेंट में ज़रूर बताइए।", "art": f"{topic}, closing wide shot", "keyframe": "ken-out"}]}
+        p = clean_project(base); p["note"] = f"AI likh nahi paya ({str(e)[:120]}), basic timeline bani hai"
+        return p
+
+
+if __name__ == "__main__":
+    import katha, datetime
+    proj = clean_project(json.load(open(sys.argv[1], encoding="utf-8")))
+    ep = to_episode(proj); out = sys.argv[2]
+    total = katha.build(ep, out)
+    meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "funncut", "episode": ep.ID, "title": ep.TITLE[:100],
+            "desc": ep.DESC + "\n\nआवाज़ और चित्र AI की मदद से बनाए गए हैं (FunnCut 16 Ultra, GLOBAL FUNN AI).", "tags": ep.TAGS,
+            "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts", "short_tags": ep.TAGS,
+            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(total, 1),
+            "made_at": datetime.datetime.now(katha.IST).isoformat(timespec="minutes"), "note": "AI voice: 'Altered or synthetic content' = Yes."}
+    json.dump(meta, open(os.path.join(out, "meta.json"), "w"), ensure_ascii=False, indent=1)
+    for f in ("mix_m.wav", "_s_m.wav"):
+        try: os.remove(os.path.join(out, f))
+        except OSError: pass
+    print("total", total)
