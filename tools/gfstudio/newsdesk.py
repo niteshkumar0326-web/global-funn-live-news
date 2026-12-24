@@ -52,8 +52,9 @@ def write_reports(items):
         "You are the senior editor of a Hindi TV news channel. Write neutral, factual reports. HARD RULES: use ONLY facts stated in the "
         "given headline and its related headlines; never add numbers, names, quotes, causes or outcomes that are not given; attribute "
         "with 'रिपोर्ट के मुताबिक' / 'खबरों के अनुसार'; no opinion, no speculation; for crime/accidents no graphic detail; for politics "
-        "report only what is stated, both sides if given. Return ONLY JSON.",
-        f"Stories:\n{lst}\n\nFor each story write: kicker (2-3 word Hindi label like 'बड़ी खबर', 'राज्य', 'कारोबार'), head (clean Hindi headline <80 chars), "
+        "report only what is stated, both sides if given. IMPORTANT: the 'related' lines can be about OTHER events — use a related line only "
+        "if it is clearly about the very same event; never mix two different events in one report. Return ONLY JSON.",
+        f"Stories:\n{lst}\n\nFor each story write: kicker (1-2 word Hindi label, max 12 letters, like 'बड़ी खबर', 'मौसम', 'कारोबार'), head (clean Hindi headline <80 chars), "
         "body (160-220 words spoken Hindi for a TV anchor: what happened, background that is IN the given headlines, what the related outlets add; simple, clear, attributed, ends with the source names), place (one English word for a "
         "photo search: city/topic, never a person's name), shots (3 short English stock-video search phrases that SHOW the story like a film: "
         "places, objects, actions, weather, crowds from far — never a person's name, never logos). "
@@ -94,7 +95,7 @@ def cycle():
         for k, it in enumerate(fresh):
             r = rep.get(k)
             if not r: continue
-            have[it["id"]] = {"id": it["id"], "cat": it["cat"], "kicker": str(r.get("kicker", it["cat"]))[:20], "head": str(r.get("head") or it["head"])[:110],
+            have[it["id"]] = {"id": it["id"], "cat": it["cat"], "kicker": str(r.get("kicker", it["cat"]))[:16], "head": str(r.get("head") or it["head"])[:110],
                               "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"],
                               "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3],
                               "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3]),
