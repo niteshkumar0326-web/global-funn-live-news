@@ -414,7 +414,23 @@ def disk_guard():
     return free >= 1.5
 
 
+def drop_jb_raag():
+    """owner 24 Dec night: Julie Bhakti Sagar gets no more raag music (BGM) videos/reels — scheduled ones are taken off too"""
+    if str(pulse.settings().get("jb_raag") or "off").lower() in ("on", "1", "yes"): return
+    jb = [c["slot"] for c in pulse.slots() if "julie" in (c.get("name", "") + " " + c.get("niche", "")).lower()
+          and "bhakti" in (c.get("name", "") + " " + c.get("niche", "")).lower()]
+    n = 0
+    for p in pulse.posts():
+        if p["slot"] in jb and p.get("kind") == "bgm" and p["status"] in ("scheduled", "due"): pulse.del_post(p["id"]); n += 1
+    with LOCK:
+        q = [j for j in STATE["queue"] if not (j.startswith("bgm:") and j.split(":")[1] in jb) or STATE.get("running") == j]
+        n += len(STATE["queue"]) - len(q); STATE["queue"] = q; save_state(STATE)
+    if n: log("julie bhakti: raag music removed from the plan:", n)
+
+
 def worker():
+    try: drop_jb_raag()
+    except Exception as e: log("drop raag", e)
     if "fc_topics_done" not in STATE:  # first start with FunnCut autopilot: make today's two right away
         try:
             with LOCK: fc_autopilot(now().strftime("%Y-%m-%d"))
