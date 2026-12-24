@@ -84,6 +84,14 @@ def upload_bulletin():
     pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
+    sh = os.path.join(LIVE, "fresh_short.mp4"); si = fr.get("short") or {}
+    if si.get("title") and os.path.exists(sh) and time.time() - si.get("made", 0) < 3 * 3600:
+        shutil.copy(sh, os.path.join(d, "short.mp4"))
+        pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "short", "src": f"{vid}/short.mp4", "title": si["title"][:90],
+                        "desc": f"{si['title']}\nपूरी खबर और बाकी बड़ी खबरें GLOBAL FUNN चैनल पर। शोर नहीं, सीधी बात।\n#Shorts #HindiNews #News #GlobalFunn",
+                        "tags": ["hindi news", "news shorts", "breaking news", "GLOBAL FUNN news"], "ai": True,
+                        "publish_at": (now + datetime.timedelta(minutes=40)).isoformat(timespec="minutes")})
+        log("news short queued:", vid)
     try: done = json.load(open(idf))
     except Exception: done = []
     json.dump((done + fr.get("ids", []))[-600:], open(idf, "w"))  # these stories never go into another uploaded bulletin

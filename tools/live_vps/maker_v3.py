@@ -311,6 +311,29 @@ def thumb(fmt, lead, frame_src, out):
     Image.alpha_composite(bg.convert("RGBA"), o).convert("RGB").save(out, quality=90)
 
 
+def make_short(fmt, seg, head, s):
+    """YouTube Short (9:16, under a minute) from the bulletin's lead story: the story film in the middle over a blurred copy of
+    itself, the format badge and headline on top, 'पूरी खबर चैनल पर' at the bottom"""
+    from PIL import Image, ImageDraw
+    f = FORMATS[fmt]; o = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
+    d.rounded_rectangle([60, 150, 60 + 40 + int(v2.tlen(d, f["label"], F(58, 900))), 250], 20, fill=f["accent"]); text(d, (80, 160), f["label"], F(58, 900), WHITE)
+    text(d, (1020, 175), "GLOBAL FUNN NEWS", F(36, 900), GOLD, anchor="ra")
+    y = 300
+    for ln in wrap(d, head, F(70, 900), 960)[:3]: text(d, (60, y), ln, F(70, 900), WHITE); y += 88
+    d.rounded_rectangle([60, 1530, 1020, 1640], 24, fill=(4, 12, 36, 225), outline=GOLD, width=3)
+    text(d, (540, 1585), "पूरी खबर GLOBAL FUNN पर देखिए", F(46, 800), GOLD, anchor="mm")
+    text(d, (540, 1690), "शोर नहीं, सीधी बात", F(40, 700), WHITE, anchor="mm")
+    o.save(P("work/sov.png"))
+    dur = min(58.0, _dur(seg))
+    fc = ("[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:2,eq=brightness=-0.18[bg];"
+          "[b]scale=1080:-2[fg];[bg][fg]overlay=0:(H-h)/2+80[m];[m][1:v]overlay=0:0,format=yuv420p[v]")
+    subprocess.run(["nice", "-n", "15", "ffmpeg", "-y", "-v", "error", "-t", f"{dur:.2f}", "-i", seg, "-loop", "1", "-t", f"{dur:.2f}", "-i", P("work/sov.png"),
+                    "-filter_complex", fc, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "128k",
+                    "-r", "30", "-movflags", "+faststart", P("work/short.mp4")], check=True, timeout=900)
+    os.replace(P("work/short.mp4"), P("fresh_short.mp4"))
+    return {"title": f"{head[:70]} | {f['hi']}", "made": time.time(), "cat": s.get("cat")}
+
+
 def _dur(p):
     return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p], capture_output=True, text=True).stdout or 0)
 
@@ -389,9 +412,12 @@ def fresh_bulletin(stories, segs, stamp, now):
     for g in glob.glob(P("seg/fi_*.mp4")) + glob.glob(P("seg/q*_*.mp4")) + glob.glob(P("seg/vs_*.mp4")):
         if time.time() - os.path.getmtime(g) > 4 * 3600: os.remove(g)
     lead_head = (lead.get("vishesh") or {}).get("title") if fmt == "vishesh" else lead["head"]
+    short = {}
+    try: short = make_short(fmt, parts[1][1] if len(parts) > 2 else parts[0][1], lead_head, lead)
+    except Exception as e: log("short", repr(e)[:150])
     info = {"count": len(pick), "ids": [s["id"] for s in pick], "heads": [s["head"] for s in pick], "minutes": round(t / 60, 1),
             "made": now.isoformat(timespec="minutes"), "t": time.time(), "k": k, "format": fmt, "label": f["label"],
-            "title": f["title"].format(lead=lead_head[:50], n=len(pick)), "chapters": chapters}
+            "title": f["title"].format(lead=lead_head[:50], n=len(pick)), "chapters": chapters, "short": short}
     json.dump(info, open(P("fresh_meta.json"), "w"), ensure_ascii=False)
     log(f"{fmt} bulletin for upload: {len(pick)} fresh stories, {t / 60:.1f} min")
     return info
