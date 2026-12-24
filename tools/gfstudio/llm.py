@@ -4,7 +4,8 @@ whichever keys are saved in CreatorPulse Settings. Returns parsed JSON."""
 import json, re, time
 import pulse
 
-DEAD = set()  # models that answered 404 (retired) — skipped for the rest of the run
+DEAD = set()
+SITE = {"off_until": 0}  # models that answered 404 (retired) — skipped for the rest of the run
 
 
 def _parse(t):
@@ -26,7 +27,8 @@ def _openai(url, key, model, sys_msg, user, max_new):
 
 def ask_json(sys_msg, user, max_new=6000, prefer=None):
     s = pulse.settings(); errs = []
-    order = prefer or ["groq", "openrouter", "gemini"]
+    order = list(prefer or ["groq", "openrouter", "site", "gemini"])
+    if "site" not in order: order.insert(len(order) - 1 if "gemini" in order[-1:] else len(order), "site")
     for p in order:
         try:
             if p == "groq" and s.get("groq_key"):
@@ -43,6 +45,16 @@ def ask_json(sys_msg, user, max_new=6000, prefer=None):
                     except Exception as e:
                         if "404" in str(e): DEAD.add(m)
                         errs.append(f"openrouter {m}: {str(e)[:80]}")
+            if p == "site" and time.time() > SITE["off_until"]:
+                # the GLOBAL FUNN AI website's own router (Groq, Gemini, NVIDIA, OpenRouter, SambaNova, Mistral, Cloudflare...):
+                # its keys stay on Vercel, nothing is copied here
+                r = pulse.req("https://ai.globalfunn.in/api/chat", "POST",
+                              {"engine": True, "system": sys_msg + " Return ONLY valid JSON.", "maxTokens": min(max_new, 8000),
+                               "messages": [{"role": "user", "content": user}], "actionMode": False}, timeout=200)
+                if "conversationId" in r:  # the site has not got engine mode yet (older deploy): try again in 6 h
+                    SITE["off_until"] = time.time() + 6 * 3600; raise RuntimeError("site router: engine mode not deployed yet")
+                if r.get("provider") in (None, "none"): raise RuntimeError("site router: " + str(r.get("reply"))[:120])
+                return _parse(r["reply"])
             if p == "gemini" and s.get("gemini_key"):
                 import movie
                 g = movie.GeminiLLM(s["gemini_key"])
