@@ -252,7 +252,7 @@ def fc_refill(kind):
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
              "ajab": "true, well-documented, surprising real events (science, animals, governments, engineering, history) told as Hindi stickman documentaries; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'",
-             "comedy": "family-friendly Hindi jungle-cartoon comedy sketches (Sherkhan the lion, Lomdi Rani, Bholu bear, Chiku monkey) and husband-wife / saas-bahu home comedy situations"}[kind]
+             "comedy": "family-friendly Hindi comedy sketches with recurring characters, in many styles: jungle cartoon (Sherkhan, Lomdi Rani, Bholu, Chiku), desi family (Pappu, Mummy, Papa, Dadi), pati-patni (Raju and Pinky), school (Masterji and Golu), village (Chacha Champak and Bhatija Bunty), office (Boss Khanna and Sharmaji); end each topic with ' [cast]' where cast is one of jungle, family, patipatni, school, village, office"}[kind]
     import llm
     d = llm.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
                    f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
@@ -265,7 +265,7 @@ def fc_refill(kind):
     if kind == "ajab": new = [t for t in new if "|| wiki:" in t]  # a true story needs its source
     mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy"), "ajab": (9, "stickman")}[kind]
     with open(FC_EXTRA, "a", encoding="utf-8") as fh:
-        for t in new: fh.write(f"{kind} | {mins} | {style} | {t}\n")
+        for t in new: fh.write(f"{kind} | {mins} | {style}-{re.search(r'\[(\w+)\]\s*$', t).group(1) if kind == 'comedy' and re.search(r'\[(\w+)\]\s*$', t) else ''} | {re.sub(r'\s*\[\w+\]\s*$', '', t)}\n".replace("comedy- |", "comedy |").replace(f"{style}- |", f"{style} |"))
     log("funncut topics refilled", kind, len(new))
 
 
@@ -326,7 +326,7 @@ def fc_autopilot(today):
                 try: facts = funncut.wiki_facts(t["wiki"])
                 except Exception as e: log("wiki facts", t["wiki"], e)
                 if len(facts) < 800: log("funncut: too few facts for", t["topic"]); return  # a true story needs a real source
-            proj = (funncut.comedy_plan(t["topic"], t["mins"], ch) if t["ch"] == "comedy" else
+            proj = (funncut.comedy_plan(t["topic"], t["mins"], ch, cast=(t["style"].split("-", 1)[1] if "-" in t["style"] else "jungle")) if t["ch"] == "comedy" else
                     funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch, facts=facts))
             if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
             proj["id"] = "auto" + t["id"]
@@ -417,15 +417,14 @@ def disk_guard():
 def drop_jb_raag():
     """owner 24 Dec night: Julie Bhakti Sagar gets no more raag music (BGM) videos/reels — scheduled ones are taken off too"""
     if str(pulse.settings().get("jb_raag") or "off").lower() in ("on", "1", "yes"): return
-    jb = [c["slot"] for c in pulse.slots() if "julie" in (c.get("name", "") + " " + c.get("niche", "")).lower()
-          and "bhakti" in (c.get("name", "") + " " + c.get("niche", "")).lower()]
+    jb = [c["slot"] for c in pulse.slots() if "julie" in (c.get("name", "") + " " + c.get("niche", "")).lower()]  # Bhakti + Comedy
     n = 0
     for p in pulse.posts():
         if p["slot"] in jb and p.get("kind") == "bgm" and p["status"] in ("scheduled", "due"): pulse.del_post(p["id"]); n += 1
     with LOCK:
         q = [j for j in STATE["queue"] if not (j.startswith("bgm:") and j.split(":")[1] in jb) or STATE.get("running") == j]
         n += len(STATE["queue"]) - len(q); STATE["queue"] = q; save_state(STATE)
-    if n: log("julie bhakti: raag music removed from the plan:", n)
+    if n: log("julie channels: BGM music removed from the plan:", n)
 
 
 def worker():
@@ -476,8 +475,8 @@ def worker():
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
                         n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
                         if c["slot"] == os.environ.get("TOPIC_SLOT", "gf"): pre = ""  # owner 24 Dec: GLOBAL FUNN = tech videos/reels only (no BGM, no news)
-                        if ("julie" in nm and "bhakti" in nm) and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
-                            pre = ""  # owner 24 Dec night: no more raag (Bhairavi/Durga...) music videos and reels on Julie Bhakti Sagar
+                        if "julie" in nm and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
+                            pre = ""  # owner 24 Dec night: no BGM/raag music on Julie's channels — Bhakti and Comedy get real videos and reels only
                         if pre:
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()

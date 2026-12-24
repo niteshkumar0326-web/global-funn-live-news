@@ -78,16 +78,26 @@ def to_episode(p):
         SCENES=S)
 
 
-def comedy_plan(topic, minutes=5, channel="Julie Comedy"):
-    """jungle / family comedy sketch: dialogue between characters, each with its own voice, 3D-cartoon pictures"""
+CASTS = {  # recurring ORIGINAL characters per comedy style (voice per character), so viewers come back for them
+    "jungle": ("jungle cartoon", "Sherkhan the boastful lion (male), Lomdi Rani the clever fox (female), Bholu the sleepy bear (male2), Chiku the cheeky monkey (female2)", "3D cartoon jungle scene"),
+    "family": ("desi family home comedy", "Pappu the naughty teenage son (male2), Mummy the strict but loving mother (female), Papa the kanjoos father (male), Dadi the witty grandmother (female2)", "3D cartoon Indian middle-class home"),
+    "patipatni": ("husband-wife comedy", "Raju the lazy husband (male), Pinky the smart wife (female), Pinky's mother Sasu Maa (female2), neighbour Sharmaji (male2)", "3D cartoon Indian apartment"),
+    "school": ("school classroom comedy", "Masterji the strict teacher (male), Golu the funny backbencher (male2), Minku the topper (female2), Principal Madam (female)", "3D cartoon Indian school classroom"),
+    "village": ("village comedy", "Chacha Champak the know-it-all (male), Bhatija Bunty from the city (male2), Chachi (female), Mukhiya ji's daughter Rinki (female2)", "3D cartoon Indian village with fields and a chaupal"),
+    "office": ("office comedy", "Boss Khanna the angry boss (male), Sharmaji the excuse master employee (male2), Neha the smart colleague (female), Kamla chai wali didi (female2)", "3D cartoon Indian office"),
+}
+
+
+def comedy_plan(topic, minutes=5, channel="Julie Comedy", cast="jungle"):
+    """comedy sketch: dialogue between recurring characters, each with its own voice, 3D-cartoon pictures; several cast styles"""
     import llm
+    kind, chars, scene = CASTS.get(cast, CASTS["jungle"])
     n = int(min(50, max(10, minutes * 60 / 6)))
-    d = llm.ask_json("You write clean, family-friendly Hindi comedy sketches for YouTube (like a jungle cartoon). ORIGINAL characters only "
-                     "(no copyrighted characters): e.g. Sherkhan the boastful lion (male), Lomdi Rani the clever fox (female), Bholu the "
-                     "sleepy bear (male2), Chiku the cheeky monkey (female2). Punchlines, misunderstandings, a twist ending, a small moral. Return ONLY JSON.",
+    d = llm.ask_json(f"You write clean, family-friendly Hindi comedy sketches for YouTube ({kind}). ORIGINAL characters only "
+                     f"(no copyrighted characters): {chars}. Punchlines, misunderstandings, a twist ending, a small moral. Return ONLY JSON.",
                      f"Sketch idea: {topic}. About {n} lines of dialogue (each 8-20 Hindi words, natural, funny). Start with a 'title' scene. "
                      "Each line: who speaks (voice: male|female|male2|female2 — keep one voice per character), the line (say, no speaker name inside), "
-                     "and art (English: 3D cartoon jungle scene showing that character's action/expression, Pixar-like lighting, no text). "
+                     f"and art (English: {scene} showing that character's action/expression, Pixar-like lighting, no text). "
                      'JSON: {"title": "funny SEO title <90 chars with emoji", "short_title": "...#Shorts", "thumb_text": "2-3 word Hindi joke hook", '
                      '"desc": "...", "tags": [...], "scenes": [{"kind": "scene|title", "voice": "...", "say": "...", "art": "...", "keyframe": "punch-in|ken-in|ken-out", '
                      '"title": "(title scene)", "sub": "(title scene)"}]}', max_new=8000, prefer=["gemini", "groq", "openrouter"])

@@ -17,9 +17,61 @@ def st():
 def save(s): os.makedirs(os.path.dirname(F), exist_ok=True); json.dump(s, open(F, "w"), ensure_ascii=False, indent=1)
 
 
+AUTO = f"{pulse.DATA}/pulse/bhajans"  # bhajans the AI writes every day (kept on the data disk, not in the code)
+DEITIES = [("श्री कृष्ण", "Krishna", "bansuri, Vrindavan, Radha"), ("भगवान शिव", "Shiv", "damru, Kailash, Kashi, Nandi"),
+           ("श्री राम", "Ram", "Ayodhya, Sita, Hanuman"), ("हनुमान जी", "Hanuman", "gada, sankat mochan, Ram naam"),
+           ("माँ दुर्गा", "Durga", "sherawali, navratri, jyot"), ("श्री गणेश", "Ganesh", "modak, vighnaharta, Riddhi Siddhi"),
+           ("साईं बाबा", "Sai", "Shirdi, shraddha saburi"), ("माँ लक्ष्मी", "Lakshmi", "kamal, sukh samriddhi, Diwali"),
+           ("खाटू श्याम", "Khatu Shyam", "haare ka sahara, Khatu dham"), ("माँ सरस्वती", "Saraswati", "veena, vidya, Basant")]
+STYLES = [  # owner: "superb filmy style" bhajans — Bollywood devotional song sound, clear natural playback singing
+    "Bollywood filmy devotional song, sweet female playback singer, lush string section, dholak and tabla groove, bansuri fills, big chorus on the hook, cinematic build, 92 bpm",
+    "90s Hindi film bhajan style, melodious female playback vocal, harmonium, santoor, strings, soft dholak, male chorus answers, emotional, 84 bpm",
+    "modern Bollywood devotional anthem, female lead with group chorus, dhol, tabla, orchestral strings and brass swells, energetic, 104 bpm",
+    "romantic-filmy Krishna-leela style, female playback, flute and sitar hooks, strings, light percussion, dreamy reverb, 88 bpm",
+    "emotional filmy aarti finale style, female vocal with chorus, shankh, ghanti, strings crescendo, tabla, 80 bpm",
+]
+
+
+def write_bhajans(s):
+    """owner 24 Dec night: Julie Bhakti Sagar gets a new ORIGINAL bhajan (instead of raag music) — the AI writes the lyrics,
+    style and pictures; one deity after another, a different musical style each time"""
+    os.makedirs(AUTO, exist_ok=True)
+    pending = [m for f, m in bhajans() if m.ID not in s["audio"] and m.ID not in s.get("made", [])]
+    want = int(str(pulse.settings().get("bhajans_per_day") or "2") or 2)
+    if len(pending) >= want * 2: return
+    import llm
+    k = s.get("auto_n", 0)
+    for _ in range(want):
+        deity, en, hints = DEITIES[k % len(DEITIES)]; style = STYLES[k % len(STYLES)]; k += 1
+        d = llm.ask_json(
+            "You write ORIGINAL Hindi bhajans (never copy any existing song's lyrics, hook or title). Simple, singable, heartfelt, "
+            "pure devotion, no politics. Write it like a superb Hindi FILM bhajan: a strong mukhda (hook) people hum after one listen, "
+            "antaras that tell a small bhakti story, filmy imagery and emotion. Return ONLY JSON.",
+            f"Write a new bhajan for {deity} ({en}); ideas you may use: {hints}. Structure with tags on their own lines: [intro], "
+            "[verse] (4 lines), [chorus] (4 lines, catchy, repeats the hook), [verse] (4 lines), [chorus], [bridge] (2 lines), [chorus], [outro]. "
+            "Lines 6-10 words, Devanagari. Also a YouTube title (Hindi, the hook line first, then '| नया <deity> भजन 2026 | Julie Bhakti Sagar'), "
+            "a Shorts title, 3-word thumbnail text, a 3-line Hindi description with 5 hashtags, 10 tags, and 6 English picture prompts "
+            "(the deity in divine devotional painting realism, temples, places, puja details; no text). "
+            'JSON: {"title": "...", "short_title": "...", "thumb_text": "...", "desc": "...", "tags": [], "lyrics": "...", "art": []}', max_new=3000)
+        lyr = str(d.get("lyrics") or "")
+        if lyr.count("[chorus]") < 2 or len(lyr) < 300: log("bhajan writer: weak lyrics, skipped"); continue
+        bid = f"bhajan_a{datetime.date.today().strftime('%y%m%d')}{k % 100:02d}"
+        spec = {"ID": bid, "SLOT": "jb", "CHANNEL": "Julie Bhakti Sagar", "TITLE": str(d.get("title") or deity)[:100],
+                "SHORT_TITLE": str(d.get("short_title") or d.get("title") or deity)[:90], "DESC": str(d.get("desc") or "")[:1500],
+                "TAGS": [str(t)[:40] for t in (d.get("tags") or [])][:15], "THUMB_TEXT": str(d.get("thumb_text") or deity)[:30],
+                "CAPTION": f"original Indian devotional {en} bhajan, {style}, clear natural singing, warm, spacious",
+                "DURATION": 200, "LYRICS": lyr,
+                "ART_STYLE": "photorealistic cinematic Bollywood film still, divine devotional scene, Indian temple setting, golden hour light, volumetric rays, rich saffron and gold colour grade, ultra detailed, no text, no watermark",
+                "ART": [str(a)[:220] for a in (d.get("art") or [])][:8] or [f"{en} in divine golden light, temple"]}
+        with open(f"{AUTO}/{bid}.py", "w", encoding="utf-8") as fh:
+            fh.write("# written by the AI bhajan writer (original lyrics)\n" + "".join(f"{k2} = {v!r}\n" for k2, v in spec.items()))
+        log("new bhajan written", bid, spec["TITLE"][:60])
+    s["auto_n"] = k; save(s)
+
+
 def bhajans():
     out = []
-    for f in sorted(glob.glob(f"{HERE}/series/bhajan_*.py")):
+    for f in sorted(glob.glob(f"{HERE}/series/bhajan_*.py") + glob.glob(f"{AUTO}/bhajan_*.py")):
         try:
             spec = importlib.util.spec_from_file_location(os.path.basename(f)[:-3], f); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
             out.append((f, m))
@@ -30,6 +82,8 @@ def bhajans():
 def tick():
     s = st()
     if not (movie.creds() or [None])[0]: return
+    try: write_bhajans(s)
+    except Exception as e: log("bhajan writer", e)
     for j in s["jobs"].values():  # an old 'done' job that gave no audio counts as failed (so it is tried again)
         if j["state"] == "done" and not any(i in s["audio"] for i in j["ids"]): j["state"] = "failed"; j["tries"] = j.get("tries", 0) + 1
     for slug, j in list(s["jobs"].items()):
