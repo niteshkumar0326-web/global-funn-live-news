@@ -250,13 +250,14 @@ def fc_refill(kind):
     have = [t["topic"] for t in fc_topics()]
     about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
-             "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers"}[kind]
+             "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
+             "comedy": "family-friendly Hindi jungle-cartoon comedy sketches (Sherkhan the lion, Lomdi Rani, Bholu bear, Chiku monkey) and husband-wife / saas-bahu home comedy situations"}[kind]
     import llm
     d = llm.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
                    f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
                    'JSON: {"topics": ["..."]}', max_new=1500)
     new = [str(x).replace("|", "-").strip()[:140] for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
-    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic")}[kind]
+    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy")}[kind]
     with open(FC_EXTRA, "a", encoding="utf-8") as fh:
         for t in new: fh.write(f"{kind} | {mins} | {style} | {t}\n")
     log("funncut topics refilled", kind, len(new))
@@ -280,6 +281,9 @@ def fc_slot(hint):
     if hint == "bhakti":
         b = [c for c in sl if "bhakti" in nm(c) and "julie" not in nm(c)] or [c for c in sl if "bhakti" in nm(c)]
         return [b[0]["slot"]] if b else []
+    if hint == "comedy":
+        j = [c for c in sl if "comedy" in nm(c) and "julie" in nm(c)] or [c for c in sl if c["slot"] == "jc"]
+        return [j[0]["slot"]] if j else []
     if hint == "movie":
         m = [c for c in sl if "movie" in nm(c)]
         return [m[0]["slot"]] if m else []
@@ -292,7 +296,7 @@ def fc_autopilot(today):
     n = int(str(pulse.settings().get("fc_per_day") or "2") or 2)
     if n <= 0: return
     done = STATE.setdefault("fc_topics_done", [])
-    turn = STATE.get("fc_turn", 0); kinds = ["gf", "bhakti", "movie"]; picks = []
+    turn = STATE.get("fc_turn", 0); kinds = ["gf", "bhakti", "comedy", "movie"]; picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
     for i in range(len(kinds)):
         if len(picks) >= n: break
@@ -306,7 +310,8 @@ def fc_autopilot(today):
         import funncut
         try:
             sl = fc_slot(t["ch"]); ch = next((c.get("name", s) for c in pulse.slots() for s in sl if c["slot"] == s), "GLOBAL FUNN")
-            proj = funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch)
+            proj = (funncut.comedy_plan(t["topic"], t["mins"], ch) if t["ch"] == "comedy" else
+                    funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch))
             if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
             proj["id"] = "auto" + t["id"]
             os.makedirs(FC_DIR, exist_ok=True)

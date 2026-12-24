@@ -540,6 +540,7 @@ def start():
         import images; images.start()  # own image factory (FLUX on Kaggle)
         import newsdesk; newsdesk.start()  # researched reports for the 24x7 live news stream
         import livetv; livetv.start()  # 24x7 YouTube Live news (maker + streamer)
+        threading.Thread(target=lambda: (time.sleep(300), __import__("inspire").refresh()), daemon=True).start()  # follow inspiration channels
     except Exception as e: log("movie start", e)
 
 

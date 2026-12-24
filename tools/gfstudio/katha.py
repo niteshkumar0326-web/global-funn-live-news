@@ -246,7 +246,7 @@ def build(ep, out, stills=False):
     voice = getattr(ep, "VOICE", "hf_alpha"); spd = getattr(ep, "SPEED", .98)
     tl, t = [], 0.0
     for sc in ep.SCENES:
-        a = tts(sc["say"], voice, spd) if sc.get("say") else None
+        a = tts(sc["say"], sc.get("voice") or voice, sc.get("speed") or spd) if sc.get("say") else None  # a scene can have its own speaker
         dur = (len(a) / SR + sc.get("pad", .6)) if a is not None else sc.get("dur", 3)
         tl.append(dict(t0=t, dur=dur, sc=sc, a=a)); t += dur
     total = t + .5; n = int(total * SR) + SR

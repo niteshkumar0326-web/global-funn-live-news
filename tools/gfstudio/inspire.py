@@ -31,7 +31,24 @@ def _walk(o, out):
         for v in o: _walk(v, out)
 
 
+def rss(cid):
+    """YouTube's public RSS feed: the 15 latest uploads (always available, no scraping)"""
+    import xml.etree.ElementTree as ET
+    x = ET.fromstring(_get(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"))
+    ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015", "m": "http://search.yahoo.com/mrss/"}
+    out = []
+    for e in x.findall("a:entry", ns):
+        st = e.find("m:group/m:community/m:statistics", ns)
+        out.append({"id": e.findtext("yt:videoId", "", ns), "title": e.findtext("a:title", "", ns), "views": st.get("views") if st is not None else "",
+                    "published": e.findtext("a:published", "", ns)})
+    return out
+
+
 def videos(cid):
+    try:
+        r = rss(cid)
+        if r: return r
+    except Exception: pass
     html = _get(f"https://www.youtube.com/channel/{cid}/videos")
     m = re.search(r"var ytInitialData = (\{.*?\});</script>", html, re.S)
     out = []
@@ -59,10 +76,32 @@ def refresh(force=False):
         except Exception as e: s.setdefault(cid, dict(c))["error"] = str(e)[:200]
     s["at"] = time.time()
     os.makedirs(os.path.dirname(F), exist_ok=True); json.dump(s, open(F, "w"), ensure_ascii=False, indent=1)
+    try: ideas(s)
+    except Exception as e: print("[inspire] ideas", e, flush=True)
     return s
+
+
+def ideas(s):
+    """turn the followed channel's NEW topics into our own original FunnCut documentary ideas (topic inspiration only:
+    our script, pictures, voice and music are always our own) -> FunnCut topic list (bhakti, ~12 min)"""
+    import llm
+    done = set(s.get("_ideas_from", []))
+    titles = [v["title"] for c in s.values() if isinstance(c, dict) for v in (c.get("videos") or [])[:15] if v.get("id") and v["id"] not in done]
+    if not titles: return
+    d = llm.ask_json("You plan ORIGINAL Hindi YouTube documentaries. Never copy titles; take only the subject (place, deity, tirth, legend) "
+                     "and make a fresh angle. Return ONLY JSON.",
+                     "A channel we follow made videos on these subjects:\n- " + "\n- ".join(titles[:15]) +
+                     '\nGive up to 6 original documentary topics in Hinglish (Roman Hindi) for our bhakti channel, each a curiosity-driven title. '
+                     'JSON: {"topics": ["..."]}', max_new=1200)
+    tops = [str(t).replace("|", "-").strip()[:140] for t in (d.get("topics") if isinstance(d, dict) else d) or [] if str(t).strip()]
+    with open(f"{DATA}/pulse/funncut_topics_extra.md", "a", encoding="utf-8") as fh:
+        for t in tops: fh.write(f"bhakti | 12 | bhakti | {t}\n")
+    s["_ideas_from"] = list(done | {v["id"] for c in s.values() if isinstance(c, dict) for v in (c.get("videos") or [])})[-300:]
+    json.dump(s, open(F, "w"), ensure_ascii=False, indent=1)
+    print("[inspire] new FunnCut topics from followed channels:", len(tops), flush=True)
 
 
 def public():
     s = load()
     return {cid: {k: v.get(k) for k in ("name", "for", "style", "new", "error")} | {"latest": [x["title"] for x in v.get("videos", [])[:12]]}
-            for cid, v in s.items() if isinstance(v, dict)}
+            for cid, v in s.items() if isinstance(v, dict) and not cid.startswith("_")}

@@ -32,7 +32,8 @@ def clean_project(p):
         sc = {"kind": kind, "say": str(s.get("say", ""))[:900], "art": str(s.get("art", ""))[:600],
               "keyframe": s.get("keyframe") if s.get("keyframe") in KEYFRAMES else "ken-in",
               "set": s.get("set") if s.get("set") in SETS else "hills", "title": str(s.get("title", ""))[:80], "sub": str(s.get("sub", ""))[:120],
-              "items": [str(i)[:90] for i in (s.get("items") or [])][:5], "dur": min(20, max(1.5, float(s.get("dur") or 4)))}
+              "items": [str(i)[:90] for i in (s.get("items") or [])][:5], "dur": min(20, max(1.5, float(s.get("dur") or 4))),
+              "voice": s.get("voice") if s.get("voice") in VOICES else ""}
         if kind == "scene" and not (sc["say"] or sc["art"]): continue
         out["scenes"].append(sc)
     if not out["scenes"]: raise ValueError("timeline khaali hai")
@@ -49,6 +50,7 @@ def to_episode(p):
         elif s["kind"] == "quote": S.append(dict(kind="quote", set="night", shloka=s["title"] or s["say"][:80], say=s["say"]))
         else:
             d = dict(set=s["set"], zoom=KEYFRAMES[s["keyframe"]], say=s["say"])
+            if s.get("voice"): d["voice"] = VOICES[s["voice"]]; d["speed"] = 1.02 if s["voice"].startswith("male") else 1.06
             if s["art"]: d["art"] = s["art"]
             if not s["say"]: d["dur"] = s["dur"]
             S.append(d)
@@ -60,6 +62,23 @@ def to_episode(p):
         SHORT_HEAD=(p["thumb_text"] or p["title"])[:40], SHORT_TITLE=p["short_title"] or (p["title"][:80] + " #Shorts"),
         THUMB={"text": (p["thumb_text"] or p["title"])[:28], "sub": p["channel"], "set": p["scenes"][0]["set"], "symbol": "lotus", "art": first_art},
         SCENES=S)
+
+
+def comedy_plan(topic, minutes=5, channel="Julie Comedy"):
+    """jungle / family comedy sketch: dialogue between characters, each with its own voice, 3D-cartoon pictures"""
+    import llm
+    n = int(min(50, max(10, minutes * 60 / 6)))
+    d = llm.ask_json("You write clean, family-friendly Hindi comedy sketches for YouTube (like a jungle cartoon). ORIGINAL characters only "
+                     "(no copyrighted characters): e.g. Sherkhan the boastful lion (male), Lomdi Rani the clever fox (female), Bholu the "
+                     "sleepy bear (male2), Chiku the cheeky monkey (female2). Punchlines, misunderstandings, a twist ending, a small moral. Return ONLY JSON.",
+                     f"Sketch idea: {topic}. About {n} lines of dialogue (each 8-20 Hindi words, natural, funny). Start with a 'title' scene. "
+                     "Each line: who speaks (voice: male|female|male2|female2 — keep one voice per character), the line (say, no speaker name inside), "
+                     "and art (English: 3D cartoon jungle scene showing that character's action/expression, Pixar-like lighting, no text). "
+                     'JSON: {"title": "funny SEO title <90 chars with emoji", "short_title": "...#Shorts", "thumb_text": "2-3 word Hindi joke hook", '
+                     '"desc": "...", "tags": [...], "scenes": [{"kind": "scene|title", "voice": "...", "say": "...", "art": "...", "keyframe": "punch-in|ken-in|ken-out", '
+                     '"title": "(title scene)", "sub": "(title scene)"}]}', max_new=8000, prefer=["gemini", "groq", "openrouter"])
+    d.update(style="comedy", voice="male", channel=channel, speed=1.05)
+    return clean_project(d)
 
 
 def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi"):

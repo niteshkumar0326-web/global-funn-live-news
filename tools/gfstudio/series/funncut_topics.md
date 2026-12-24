@@ -28,3 +28,9 @@ movie | 6 | cinematic | Film ka background music kaise banta hai — dhun se dha
 movie | 6 | cinematic | Ek film kaise banti hai — script se cinema hall tak ka safar
 movie | 6 | cinematic | VFX kya hota hai — filmon mein jaadu ke peeche ka sach
 movie | 6 | cinematic | Hindi cinema ke 100 saal — Raja Harishchandra se aaj tak
+comedy | 5 | comedy | Sherkhan ka naya phone — jungle mein selfie ka tufaan
+comedy | 5 | comedy | Bholu bhalu ki diet — shahad chhodne ki kasam
+comedy | 5 | comedy | Lomdi Rani ki dukaan — Sherkhan ne udhaar maanga
+comedy | 5 | comedy | Chiku bandar ka online class — jungle school mein hungama
+comedy | 5 | comedy | Sherkhan ka birthday — sab janwar surprise party mein ulat gaye
+comedy | 5 | comedy | Jungle ka cricket match — Sherkhan captain, Bholu umpire
