@@ -50,8 +50,8 @@ def frame_of(img, W, H, u, k):
 def render(ep, arts, audio, path, W, H, t0, t1, title_secs=7.0):
     L = t1 - t0; n = int(L * FPS); per = L / len(arts); xf = 1.2
     t_rgb, t_a = text_rgba((W, H), [(ep.TITLE.split("|")[0].strip(), int(H * .085), (255, 255, 255, 255), int(H * .38), False),
-                                    ("🎵 " + ep.CHANNEL, int(H * .045), (255, 210, 80, 255), int(H * .52), False)])
-    l_rgb, l_a = text_rgba((W, H), [("🎵 " + ep.TITLE.split("|")[0].strip() + "  •  " + ep.CHANNEL, int(H * .034), (255, 255, 255, 255), -int(H * .085), True)])
+                                    ("॥ " + ep.CHANNEL + " ॥", int(H * .045), (255, 210, 80, 255), int(H * .52), False)])
+    l_rgb, l_a = text_rgba((W, H), [("॥ " + ep.TITLE.split("|")[0].strip() + "  •  " + ep.CHANNEL, int(H * .034), (255, 255, 255, 255), -int(H * .085), True)])
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                           "-ss", str(t0), "-t", str(L), "-i", audio, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                           "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],

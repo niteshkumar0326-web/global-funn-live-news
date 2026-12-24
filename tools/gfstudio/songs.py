@@ -5,6 +5,7 @@ the long video + Short in CreatorPulse."""
 import os, sys, json, glob, time, threading, subprocess, importlib.util, traceback, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie
+SV = 2  # song video renderer version: older renders are made again before upload
 KV = 2  # song kernel version: failures of older versions don't block a retry
 F = f"{pulse.DATA}/pulse/songs.json"; OUTD = f"{pulse.OUT}/songs_audio"; LOCK = threading.Lock()
 
@@ -43,7 +44,10 @@ def tick():
         elif k in ("error", "cancel"): j["state"] = "failed"; j["tries"] = j.get("tries", 0) + 1; log("song job failed", slug)
     save(s)
     # render + plan songs that have audio
+    rv = s.setdefault("rendered_v", {})
     for f, m in bhajans():
+        if m.ID in s["made"] and rv.get(m.ID, 1) < SV and m.ID not in s.setdefault("planned", []):
+            s["made"].remove(m.ID)  # re-render with the fixed renderer (not yet uploaded)
         if m.ID in s["audio"] and m.ID not in s["made"]:
             out = f"{pulse.OUT}/show-{m.ID}"
             try:
@@ -51,11 +55,17 @@ def tick():
                 try:
                     import cine; cine.finish(f"{out}/video.mp4", f"{out}/video.mp4", "story"); cine.finish(f"{out}/short.mp4", f"{out}/short.mp4", "calm")
                 except Exception as e: log("cine skip", e)
-                if str(pulse.settings().get("songs_autoplan") or "").lower() in ("1", "on", "yes", "true"):
-                    pulse.autoplan(m.SLOT, os.path.basename(out)); log("song video planned", m.ID, "->", m.SLOT)
-                else: log("song video ready for review (not planned):", m.ID)  # Nitesh listens first, then plans it in CreatorPulse
-                s["made"].append(m.ID); save(s)
+                s["made"].append(m.ID); rv[m.ID] = SV; save(s); log("song video ready", m.ID)
             except Exception: log("song render fail", m.ID, traceback.format_exc()[-600:])
+    # upload: only after Nitesh approved (he listened to the first bhajan on 24 Dec and said upload; later ones go automatically)
+    auto = str(pulse.settings().get("songs_autoplan") or "on").lower() not in ("0", "off", "no", "false")
+    for f, m in bhajans():
+        if auto and m.ID in s["made"] and m.ID not in s.setdefault("planned", []) and rv.get(m.ID, 1) >= SV:
+            try:
+                pulse.autoplan(m.SLOT, f"show-{m.ID}"); s["planned"].append(m.ID); save(s); log("song video planned", m.ID, "->", m.SLOT)
+            except Exception as e:
+                if "pehle se" in str(e): s["planned"].append(m.ID); save(s)
+                else: log("song plan fail", m.ID, e)
     # send new songs to Kaggle (one job at a time, max one new job a day)
     busy = any(j["state"] not in ("done", "failed") for j in s["jobs"].values())
     today = datetime.date.today().isoformat()
