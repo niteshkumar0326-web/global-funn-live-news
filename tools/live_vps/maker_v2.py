@@ -454,4 +454,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if os.environ.get("NEWS_V3", "1") == "1":  # v3: ~30 min rolling bulletin from the engine's researched newsdesk, every 30 min
+        try:
+            url = os.environ.get("MAKER_URL", "").replace("maker_v2.py", "maker_v3.py") or \
+                  "https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/live_vps/maker_v3.py"
+            urllib.request.urlretrieve(url, "/m3.py"); sys_path = __import__("sys").path; sys_path.insert(0, "/")
+            import runpy; runpy.run_path("/m3.py", run_name="__main__")
+        except Exception as e:
+            log("v3 start failed, running v2:", repr(e)[:200]); main()
+    else:
+        main()

@@ -730,6 +730,8 @@ class H(SimpleHTTPRequestHandler):
         if p.startswith("/research"): return self.research("GET")
         if p in ("/funncut", "/funncut/"):
             return self.page(200, open(os.path.join(APP, "web", "funncut.html"), encoding="utf-8").read())
+        if p == "/api/news/feed":
+            import newsdesk; return self.j(200, newsdesk.public())
         if p == "/api/fc/list": return self.fc_list()
         if p in ("/control", "/control/"): return self.page(200, open(os.path.join(APP, "web", "control.html"), encoding="utf-8").read())
         if p == "/api/cc/overview": return self.cc_overview()

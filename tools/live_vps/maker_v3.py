@@ -1,0 +1,170 @@
+"""GLOBAL FUNN Live News — maker v3: a ~30 minute rolling bulletin, refreshed every 30 minutes, for the 24x7 live stream.
+
+The engine's newsdesk (tools/gfstudio/newsdesk.py) researches each story with Gemini from several outlets' headlines and
+serves the rundown at ENGINE_URL/api/news/feed. Here every story becomes its own broadcast segment (anchor voice,
+Wikimedia photo with slow camera move, sliding lower-third, category tag, ticker, LIVE badge, news music bed) and is
+cached, so each half hour only the NEW stories are rendered. The bulletin = intro with headlines + all story segments +
+outro, joined without re-encoding (all segments share the v1 stream format), then swapped in as /data/current.mp4;
+the streamer keeps looping it, so the live channel always shows the latest ~30 minutes of news.
+Uses the graphics/photo helpers of maker_v2 (/m2.py in the container).
+"""
+import os, sys, json, time, glob, subprocess, datetime as dt, urllib.request, hashlib, random
+sys.path.insert(0, "/"); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import m2 as v2  # maker_v2 helpers (fonts, photos, graphics)
+
+ENGINE = os.environ.get("ENGINE_URL", "http://201.18.192.185:8090").rstrip("/")
+EVERY = int(os.environ.get("EVERY_MIN", "30"))
+W, H = v2.W, v2.H
+P = v2.P; F = v2.F; text = v2.text; wrap = v2.wrap; GOLD, NAVY, RED, WHITE, INK = v2.GOLD, v2.NAVY, v2.RED, v2.WHITE, v2.INK
+CATC = {"देश": (214, 30, 40), "झारखंड": (0, 150, 110), "कारोबार": (0, 110, 200), "खेल": (230, 120, 0), "टेक": (130, 60, 220), "दुनिया": (0, 140, 170)}
+ENC = ["-c:v", "libx264", "-preset", "veryfast", "-r", "30", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
+       "-b:v", "1500k", "-maxrate", "1500k", "-bufsize", "3000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+       "-video_track_timescale", "15360"]
+log = v2.log
+
+
+def feed():
+    try:
+        with urllib.request.urlopen(ENGINE + "/api/news/feed", timeout=30) as r: d = json.loads(r.read())
+        if len(d.get("stories", [])) >= 3: return d["stories"]
+    except Exception as e: log("engine feed", e)
+    return [{"id": hashlib.md5(it["head"].encode()).hexdigest()[:10], "cat": "देश", "kicker": "बड़ी खबर", "head": it["head"],
+             "body": f"{it['head']}। यह खबर {it['src']} के हवाले से है।", "place": "", "src": it["src"], "at": ""} for it in v2.headlines()]
+
+
+def kok():
+    from kokoro_onnx import Kokoro
+    if not hasattr(kok, "k"): kok.k = Kokoro(P("models/kokoro-v1.0.onnx"), P("models/voices-v1.0.bin"))
+    return kok.k
+
+
+def speak(text_, path, seed):
+    """anchor voice + soft news bed, ducked under the voice; stereo wav"""
+    import numpy as np, soundfile as sf
+    a, sr = kok().create(v2.clean(text_), voice=v2.VOICE, speed=1.04, lang="hi")
+    a = np.concatenate([np.zeros(int(sr * .5), a.dtype), a, np.zeros(int(sr * .8), a.dtype)]).astype(np.float32)
+    n = len(a); t = np.arange(n) / sr; rnd = random.Random(seed)
+    bpm = rnd.choice((90, 96, 100)); beat = 60 / bpm; ph = (t % beat) / beat; root = rnd.choice((55, 58.27, 61.74))
+    pulse = np.sin(2 * np.pi * root * t) * np.exp(-ph * 9) * .35
+    pad = sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate((root * 4, root * 5.04, root * 6, root * 8))) * (.5 + .5 * np.sin(2 * np.pi * t / 16)) * .05
+    tick = np.where((t % (beat / 2)) < .004, 1.0, 0.0) * .07
+    bed = (pulse + pad + tick).astype(np.float32)
+    env = np.convolve(np.abs(a), np.ones(sr // 5) / (sr // 5), "same"); env = env / (env.max() + 1e-9)
+    bed *= (1 - .6 * np.clip(env * 4, 0, 1))
+    mix = np.tanh((a / (np.abs(a).max() + 1e-9) * .9 + bed * .5) * 1.1) * .9
+    fade = np.minimum(1, np.minimum(t / .3, (t[-1] - t) / .5)); mix *= fade
+    sf.write(path, np.stack([mix, mix], 1), sr)
+    return n / sr
+
+
+def story_overlay(s, ph, stamp):
+    from PIL import Image, ImageDraw
+    o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
+    d.rectangle([0, 0, W, 64], fill=(5, 12, 34, 235)); d.rectangle([0, 62, W, 66], GOLD)
+    text(d, (24, 10), "GLOBAL FUNN", F(36, 800), GOLD); text(d, (300, 20), "LIVE NEWS", F(24, 600), WHITE)
+    d.rounded_rectangle([W - 150, 14, W - 24, 52], 9, fill=RED); text(d, (W - 98, 13), "LIVE", F(28, 800), WHITE)
+    text(d, (W - 170, 22), stamp, F(22, 600), WHITE, anchor="ra")
+    cc = CATC.get(s.get("cat"), RED)
+    hf = F(46, 800); lines = wrap(d, s["head"], hf, W - 130)[:2]
+    top = H - 150 - 60 * len(lines)
+    kt = (s.get("kicker") or s.get("cat") or "खबर")[:18]; kw = int(v2.tlen(d, kt, F(28, 800))) + 40
+    d.rounded_rectangle([40, top - 58, 40 + kw, top - 8], 10, fill=cc); text(d, (40 + kw // 2, top - 33), kt, F(28, 800), WHITE, anchor="mm")
+    d.rounded_rectangle([50 + kw, top - 52, 50 + kw + 150, top - 14], 9, fill=(4, 12, 36, 220)); text(d, (50 + kw + 75, top - 33), s.get("cat", ""), F(22, 700), GOLD, anchor="mm")
+    d.rounded_rectangle([40, top, W - 40, H - 128], 16, fill=(4, 12, 36, 212)); d.rectangle([40, top, 50, H - 128], cc)
+    y = top + 14
+    for ln in lines: text(d, (72, y), ln, hf, WHITE); y += 60
+    text(d, (72, H - 122), "स्रोत: " + s.get("src", "")[:60], F(22, 600), (210, 220, 240))
+    if ph:
+        text(d, (W - 40, 84), "प्रतीकात्मक तस्वीर", F(20, 600), (240, 240, 240), anchor="ra")
+        text(d, (W - 40, 108), "फोटो: " + ph["credit"][:70], F(16, 500), (220, 225, 235), anchor="ra")
+    text(d, (W - 24, H - 72), "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (180, 190, 210), anchor="ra")
+    return o
+
+
+def headline_overlay(stories, stamp, title):
+    from PIL import Image, ImageDraw
+    o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
+    d.rectangle([0, 0, W, 64], fill=(5, 12, 34, 235)); d.rectangle([0, 62, W, 66], GOLD)
+    text(d, (24, 10), "GLOBAL FUNN", F(36, 800), GOLD); text(d, (300, 20), "LIVE NEWS", F(24, 600), WHITE)
+    d.rounded_rectangle([W - 150, 14, W - 24, 52], 9, fill=RED); text(d, (W - 98, 13), "LIVE", F(28, 800), WHITE)
+    text(d, (W - 170, 22), stamp, F(22, 600), WHITE, anchor="ra")
+    n_ = min(7, len(stories)); d.rounded_rectangle([70, 100, W - 70, 220 + 56 * n_], 22, fill=(4, 12, 36, 220), outline=GOLD, width=2)
+    d.rounded_rectangle([100, 122, 520, 176], 12, GOLD); text(d, (310, 149), title, F(30, 800), INK, anchor="mm")
+    y = 200
+    for s in stories[:7]:
+        line = wrap(d, s["head"], F(27, 600), W - 300)[0]; cc = CATC.get(s.get("cat"), RED)
+        d.rounded_rectangle([108, y + 6, 196, y + 36], 7, fill=cc); text(d, (152, y + 21), s.get("cat", "")[:6], F(18, 800), WHITE, anchor="mm")
+        text(d, (212, y), line + (" …" if len(line) < len(s["head"]) else ""), F(27, 600), WHITE); y += 56
+    return o
+
+
+def segment(key, voice_text, bg, ov, ticker_items, seed):
+    """one broadcast segment (photo pan, slide-in graphics, ticker, LIVE blink), cached by key"""
+    out = P(f"seg/{key}.mp4")
+    if os.path.exists(out): return out
+    os.makedirs(P("seg"), exist_ok=True); w = P(f"work/{key}")
+    os.makedirs(w, exist_ok=True)
+    dur = speak(voice_text, f"{w}/a.wav", seed)
+    bg.save(f"{w}/bg.jpg", quality=92); ov.save(f"{w}/ov.png")
+    tw = v2.ticker(ticker_items, f"{w}/tk.png"); v2.dot(f"{w}/dot.png")
+    rnd = random.Random(seed); dirx = rnd.choice((-1, 1)); z = rnd.choice((0.0, 0.06))
+    x_expr = f"(iw-1280)/2+{dirx}*(iw-1280)/2*(t/{dur:.3f}-0.5)*1.6"
+    fc = (f"[0:v]fps=30,crop=1280:720:x='{x_expr}':y='(ih-720)/2+(ih-720)/2*(t/{dur:.3f}-0.5)',format=yuv420p,setsar=1,"
+          f"eq=contrast=1.06:saturation=1.08,vignette=PI/5,fade=in:st=0:d=0.35,fade=out:st={max(0, dur - 0.4):.2f}:d=0.4[b];"
+          f"[1:v]fps=30,format=rgba,fade=in:st=0.15:d=0.45:alpha=1[o];"
+          f"[b][o]overlay=x='if(lt(t,0.6),-120*(1-t/0.6),0)':y=0:shortest=1[v0];"
+          f"[2:v]crop=1280:52:x='mod(t*120,{tw})':y=0[tk];[v0][tk]overlay=0:{H - 52}:shortest=1[v1];"
+          f"[3:v]format=rgba[dt];[v1][dt]overlay=x={W - 141}:y=21:enable='lt(mod(t,1),0.6)',format=yuv420p[v]")
+    cmd = (["nice", "-n", "15", "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{dur:.3f}", "-i", f"{w}/bg.jpg", "-loop", "1", "-t", f"{dur:.3f}",
+            "-i", f"{w}/ov.png", "-loop", "1", "-i", f"{w}/tk.png", "-loop", "1", "-i", f"{w}/dot.png", "-i", f"{w}/a.wav",
+            "-filter_complex", fc, "-map", "[v]", "-map", "4:a", "-t", f"{dur:.3f}"] + ENC + ["-f", "mp4", out + ".tmp"])
+    subprocess.run(cmd, check=True); os.replace(out + ".tmp", out)
+    for f in glob.glob(w + "/*"): os.remove(f)
+    os.rmdir(w)
+    return out
+
+
+def once():
+    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))); t0 = time.time()
+    stories = feed()
+    stamp = now.strftime("%d-%m-%Y %I:%M %p")
+    heads = [{"head": s["head"]} for s in stories]
+    used = set(); segs = []
+    # intro: headlines of this half hour (rendered fresh every cycle)
+    p0 = v2.find_photo(stories[0]["head"], 0, used) if stories else None
+    intro_txt = "नमस्कार, आप देख रहे हैं ग्लोबल फन लाइव न्यूज़। पेश हैं इस वक्त की बड़ी खबरें। " + "। ".join(s["head"] for s in stories[:5]) + "। अब विस्तार से।"
+    segs.append(segment("intro_" + now.strftime("%Y%m%d%H%M"), intro_txt, v2.background(p0, 0), headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
+    for i, s in enumerate(stories):
+        try:
+            ph = v2.find_photo((s.get("place") or "") + " " + s["head"], i + 1, used)
+            others = [h for h in heads if h["head"] != s["head"]][:8]
+            segs.append(segment("s_" + s["id"], f"{s.get('kicker', '')}। {s['head']}। {s['body']}", v2.background(ph, i + 1),
+                                story_overlay(s, ph, "अपडेट " + (s.get("at", "")[11:16] or stamp[-8:])), others, int(s["id"][:6], 16)))
+        except Exception as e: log("story fail", s.get("id"), repr(e)[:200])
+    segs.append(segment("outro_v3", "ये थीं अभी की बड़ी खबरें। हर आधे घंटे नई और विस्तार से खबरों के लिए देखते रहिए ग्लोबल फन लाइव न्यूज़। धन्यवाद।",
+                        v2.background(None, 99), headline_overlay(stories, "GLOBAL FUNN", "देखते रहिए — लगातार अपडेट"), heads, 99))
+    lst = P("work/list.txt")
+    with open(lst, "w") as f:
+        for sp in segs: f.write(f"file '{sp}'\n")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", P("work/next.mp4")], check=True)
+    os.replace(P("work/next.mp4"), P("current.mp4"))
+    keep = {os.path.basename(x) for x in segs}
+    for f in glob.glob(P("seg/*.mp4")):  # drop segments of stories that left the rundown (and old intros)
+        if os.path.basename(f) not in keep and time.time() - os.path.getmtime(f) > 3 * 3600: os.remove(f)
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("current.mp4")], capture_output=True, text=True).stdout or 0)
+    json.dump({"updated": now.isoformat(timespec="minutes"), "stories": [{"head": s["head"], "cat": s.get("cat"), "src": s.get("src")} for s in stories],
+               "minutes": round(dur / 60, 1), "version": 3}, open(P("status.json"), "w"), ensure_ascii=False)
+    log(f"bulletin v3 ready: {len(stories)} stories, {dur / 60:.1f} min, made in {time.time() - t0:.0f}s")
+
+
+def main():
+    os.nice(15); v2.ensure_models()
+    while True:
+        t = time.time()
+        try: once()
+        except Exception as e: log("v3 error:", repr(e)[:300])
+        time.sleep(max(60, EVERY * 60 - (time.time() - t)))
+
+
+if __name__ == "__main__":
+    main()
