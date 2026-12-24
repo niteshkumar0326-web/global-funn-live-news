@@ -9,3 +9,7 @@
 - (2026-12-23) Dialogue: every main character gets 2 short punch lines (max 8 words) that work as a reel caption; villain's line is calm, not shouting.
 - (2026-12-23) Climax: hero wins because of something planted in the first 30 minutes (an object, a skill, a promise), not luck.
 - (2026-12-23) SEO title: "<2-word Hindi title> (<English title>) | Full Hindi AI Movie 2026 | <genre> Action"; keep the Hindi word easy to search.
+- (2026-12-24) 2h45 runtime: plan 3 acts as 55/55/55 min; a set-piece every 25 min, and the second half must open with the villain's counter-move, not a recap.
+- (2026-12-24) Pre-interval block: last 5 min of the first half = hero's biggest win, then the twist flips it into his biggest loss (high -> low), so the audience comes back after the break.
+- (2026-12-24) Emotional anchor: one family/mentor bond (mother, sister, guru) set up early and threatened in act 3; the climax punch line is said for that person.
+- (2026-12-24) Teaser/thumbnail beat: write one 10-second "frame moment" (hero silhouette + one-line dialogue) per film, usable as Short and thumbnail; title idea style: "Raakh (Ashes)", "Toofan Raja (Storm King)".
