@@ -87,6 +87,7 @@ def cycle():
                 fresh.append({**it, "id": i, "cat": cat})
                 if sum(1 for f in fresh if f["cat"] == cat) >= PER_CAT[cat]: break
         except Exception as e: log("feed", cat, e)
+        time.sleep(4)  # gentle on Google News (it answers 429 to quick bursts)
     fresh = fresh[:8]  # at most 8 new reports per half hour (the 1 vCPU renders them in time)
     if fresh:
         try: rep = write_reports(fresh)
