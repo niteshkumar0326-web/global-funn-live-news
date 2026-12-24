@@ -492,6 +492,48 @@ def status():
                        "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public()}
 
 
+def _social():
+    try:
+        import meta; return meta.summary()
+    except Exception as e: return {"error": str(e)[:200]}
+
+
+_NEWS = {"at": 0, "items": []}
+def _brief():
+    """morning brief: Hindi headlines (India + Jharkhand, Google News RSS, titles + links only) and what needs Nitesh"""
+    if time.time() - _NEWS["at"] > 1800:
+        _NEWS["at"] = time.time(); threading.Thread(target=_news_fetch, daemon=True).start()  # never slow the page
+    return _brief_todo()
+
+
+def _news_fetch():
+    if True:
+        import xml.etree.ElementTree as ET
+        items = []
+        for q, tag in (("", "भारत"), ("झारखंड OR धनबाद", "झारखंड")):
+            u = "https://news.google.com/rss" + (f"/search?q={urllib.parse.quote(q)}&" if q else "?") + "hl=hi&gl=IN&ceid=IN:hi"
+            try:
+                with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as f: x = ET.fromstring(f.read())
+                for it in x.iter("item"):
+                    items.append({"tag": tag, "title": (it.findtext("title") or "")[:160], "link": it.findtext("link") or "", "src": (it.find("source").text if it.find("source") is not None else "")})
+                    if sum(1 for i in items if i["tag"] == tag) >= 6: break
+            except Exception as e: log("brief news", tag, e)
+        _NEWS.update(at=time.time(), items=items)
+
+
+def _brief_todo():
+    todo = []
+    s = pulse.settings()
+    if STATE.get("errors"): todo.append(f"{len(STATE['errors'])} galti — Control Center mein ↻ retry dabao")
+    if not (s.get("tg_token") and s.get("tg_chats")): todo.append("Telegram: @BotFather se bot banao, token + channel CreatorPulse Settings mein daalo")
+    try:
+        import meta
+        if len(meta.accounts()) < 2: todo.append("Julie ji ka Facebook/Instagram jodna baaki (CreatorPulse → Meta → invite link)")
+    except Exception: pass
+    if not s.get("audited"): todo.append("YouTube API audit: tab tak long video ke FB link post ruke rahenge")
+    return {"news": _NEWS["items"], "todo": todo}
+
+
 _CF = {"at": 0, "res": None}
 def _keys_public():
     """Only yes/no and a check result, never a key."""
@@ -810,7 +852,7 @@ class H(SimpleHTTPRequestHandler):
             "autopilots": {"topics_per_day": os.environ.get("PER_DAY", "2"), "fc_per_day": s.get("fc_per_day") or "2", "songs_autoplan": s.get("songs_autoplan") or "on",
                            "img_week_min": s.get("img_week_min") or "360", "auto_hour": AUTO_HOUR},
             "funncut": [{"id": k, **v} for k, v in sorted(STATE.get("fc", {}).items(), key=lambda x: -x[1]["t"])[:8]],
-            "log": list(LOGS)[-150:]})
+            "social": _social(), "brief": _brief(), "log": list(LOGS)[-150:]})
     def cc_action(self, body):
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         a, job = str(body.get("a", "")), str(body.get("job", ""))[:120]

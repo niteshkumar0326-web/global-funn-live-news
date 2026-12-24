@@ -248,7 +248,8 @@ function settings(){
    <label>YouTube API key (optional, competitors ke liye) ${s.has_api_key?"(save hai)":""}</label><input id="s_key" type="password" autocomplete="off">
    <label>Pollinations key (AI chitra tez aur bina watermark — enter.pollinations.ai se free) ${s.has_pollinations_key?"(save hai)":""}</label><input id="s_pk" type="password" autocomplete="off">
    <label>Free AI keys (koi card nahi) — jo bana lo wahi daalo</label>
-   ${["gemini_key|Gemini (aistudio.google.com/apikey)","groq_key|Groq (console.groq.com/keys)","openrouter_key|OpenRouter (openrouter.ai/keys)","cf_account|Cloudflare Account ID","cf_token|Cloudflare Workers AI token"].map(x=>{const [k,l]=x.split("|");return `<label>${l} ${(s.ai_keys||{})[k]?"(save hai)":""}</label><input id="ak_${k}" type="password" autocomplete="off">`}).join("")}
+   ${["gemini_key|Gemini (aistudio.google.com/apikey)","groq_key|Groq (console.groq.com/keys)","openrouter_key|OpenRouter (openrouter.ai/keys)","cf_account|Cloudflare Account ID","cf_token|Cloudflare Workers AI token","tg_token|Telegram bot token (@BotFather)"].map(x=>{const [k,l]=x.split("|");return `<label>${l} ${(s.ai_keys||{})[k]?"(save hai)":""}</label><input id="ak_${k}" type="password" autocomplete="off">`}).join("")}
+   <label>Telegram channels (har line: slot=@channel, jaise gf=@globalfunn ya *=@mychannel sab ke liye)</label><textarea id="s_tgc" rows="3" style="width:100%">${esc(s.tg_chats||"")}</textarea>
    <label>Upload mode</label><select id="s_mode"><option value="manual" ${s.mode==="manual"?"selected":""}>Manual — samay par "Due", main khud upload karunga</option><option value="api" ${s.mode==="api"?"selected":""}>Auto-upload (API)</option></select>
    <label><input type="checkbox" id="s_aud" style="width:auto" ${s.audited?"checked":""}> YouTube API audit paas ho gaya</label><p></p>
    <button class="btn" onclick="saveSet()">Save</button><p class="mut">Secret aur key sirf aapke server par rehte hain, browser mein wapas nahi aate.</p></div>${movieCard()}${metaCard()}${modeNote()}`);
@@ -309,7 +310,7 @@ async function loadJson(inp){ const f = inp.files[0]; if(!f) return;
     await api("/api/pulse/settings",{client_id:w.client_id, client_secret:w.client_secret}); toast("✅ Google client save ho gaya"); boot();
   } catch(e){ toast("File padh nahi paye: "+e.message); } }
 async function saveSet(){ const v = k=>document.getElementById(k);
-  try { await api("/api/pulse/settings",{client_id:v("s_cid").value,client_secret:v("s_sec").value,api_key:v("s_key").value,pollinations_key:v("s_pk").value,...Object.fromEntries(["gemini_key","groq_key","openrouter_key","cf_account","cf_token"].map(k=>[k,v("ak_"+k).value])),mode:v("s_mode").value,audited:v("s_aud").checked}); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); } }
+  try { await api("/api/pulse/settings",{client_id:v("s_cid").value,client_secret:v("s_sec").value,api_key:v("s_key").value,pollinations_key:v("s_pk").value,...Object.fromEntries(["gemini_key","groq_key","openrouter_key","cf_account","cf_token","tg_token"].map(k=>[k,v("ak_"+k).value])),tg_chats:v("s_tgc").value,mode:v("s_mode").value,audited:v("s_aud").checked}); toast("Save ho gaya"); boot(); } catch(e){ toast(e.message); } }
 boot(); setInterval(()=>{ if(TAB==="home"||TAB==="plan") boot(); }, 60000);
 </script>
 <footer style="text-align:center;font-size:13px;opacity:.85;padding:18px 8px 26px">CreatorPulse uses <b>YouTube API Services</b> ·

@@ -31,6 +31,8 @@ input{background:var(--el);border:1px solid var(--bd);color:var(--tx);border-rad
  <div class="c"><h3>AI movie • bhajan • tasveer kaarkhana</h3><div id="fac"></div></div>
  <div class="c"><h3>AI brain & free quota</h3><div id="ai"></div></div>
  <div class="c"><h3>FunnCut autopilot</h3><div id="fc"></div></div>
+ <div class="c"><h3>🌅 Morning brief + aapke kaam</h3><div id="brief"></div></div>
+ <div class="c"><h3>📣 Omni-Social (FB • IG • Telegram)</h3><div id="soc"></div></div>
  <div class="c wide"><h3>Live engine log</h3><input id="flt" placeholder="filter: movie / songs / images / funncut / ERROR / REMOTE"><pre id="log"></pre></div>
 </main>
 <div class="pin" id="pinbox"><div class="c"><b>🔐 PIN</b><p class="mut">Wahi PIN jo CreatorPulse mein daalte ho.</p><input id="pinin" type="password" inputmode="numeric"><button class="b" style="width:100%" onclick="setPin()">Open</button></div></div>
@@ -67,7 +69,16 @@ async function load(){try{D=await api("/api/cc/overview")}catch(x){return}
  const ap=D.autopilots||{};
  $("#fc").innerHTML=`<div class="row"><span>Roz FunnCut videos</span><span class="pill">${e(ap.fc_per_day)}</span></div>`+(D.funncut||[]).map(p=>`<div class="row"><span>${p.auto?"🤖":"✋"} ${e(p.title)}</span><span class="pill">${e((p.slots||[]).join(","))}</span></div>`).join("")+
   `<button class="b" style="margin-top:8px" onclick="if(confirm('Abhi FunnCut autopilot chalayein? (2 nayi video likhi jayengi)'))act('autopilot','')">🤖 Abhi 2 video aur banao</button>`;
+ const b=D.brief||{};$("#brief").innerHTML=(b.todo||[]).map(t=>`<div class="row"><span class="wa">☐ ${e(t)}</span></div>`).join("")+
+  ["भारत","झारखंड"].map(tg=>`<p class="mut" style="margin:8px 0 2px">📰 ${tg}</p>`+(b.news||[]).filter(n=>n.tag===tg).map(n=>`<div class="row"><a href="${e(n.link)}" target="_blank" rel="noopener" style="color:var(--tx);text-decoration:none">${e(n.title)}</a></div>`).join("")).join("");
+ const so=D.social||{};
+ $("#soc").innerHTML=`<p class="mut">Facebook account: ${e((so.accounts||[]).join(", ")||"koi nahi")} • Telegram bot: ${so.telegram_bot?"<span class=ok>✔</span>":"<span class=wa>nahi</span>"}</p>`+
+  (so.channels||[]).map(c=>`<div class="row"><span>${e(c.name)}</span><span>${c.fb?`<span class="pill ok">FB ${e(c.fb)}</span>`:`<span class="pill">FB ✕</span>`} ${c.ig?`<span class="pill ok">IG @${e(c.ig)}</span>`:`<span class="pill">IG ✕</span>`} ${c.tg?`<span class="pill ok">TG ${e(c.tg)}</span>`:`<span class="pill">TG ✕</span>`}</span></div>`).join("")+
+  `<p class="mut">Aaj: FB ${so.today?so.today.fb:0} • IG ${so.today?so.today.ig:0} • Telegram ${so.today?so.today.tg:0}. Shorts → FB/IG Reels, long video → FB link post${so.long_links_live?"":" (audit ke baad)"}, sab → Telegram.</p>`+
+  (so.fails||[]).map(f=>`<div class="row"><span>${e(f.title)}<br><span class="mut er">${e(f.err)}</span></span><button class="b" onclick="social('${e(f.id)}')">↻</button></div>`).join("")+
+  `<p class="mut">Channel ko Page se jodna: <a href="/creatorpulse" style="color:var(--t)">CreatorPulse → Settings → Meta</a></p>`;
  drawLog()}
+async function social(id){try{await api("/api/pulse/meta_retry",{id});load()}catch(x){}}
 function drawLog(){if(!D)return;const f=$("#flt").value.toLowerCase();$("#log").textContent=D.log.filter(l=>!f||l.toLowerCase().includes(f)).slice(-120).join("\n");$("#log").scrollTop=1e9}
 $("#flt").oninput=drawLog;
 if(!pin())$("#pinbox").style.display="grid";else load();setInterval(load,20000);

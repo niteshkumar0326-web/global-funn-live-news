@@ -203,12 +203,46 @@ def ig_reel(page, path, text):
     return graph(f"{page['ig_id']}/media_publish", "POST", {"creation_id": c["id"], "access_token": page["token"]})["id"]
 
 
+def fb_link(page, yt_id, text):
+    """a long YouTube video as a link post on the Facebook Page (drives viewers to YouTube; FB Reels max out at 90 s)"""
+    return graph(f"{page['id']}/feed", "POST", {"message": text, "link": f"https://youtu.be/{yt_id}", "access_token": page["token"]})["id"]
+
+
+def tg_chats():
+    """Settings 'tg_chats': one line per channel, slot=@telegram_channel (or chat id); '*=@x' for every channel"""
+    out = {}
+    for ln in str(pulse.settings().get("tg_chats") or "").replace(",", "\n").splitlines():
+        if "=" in ln:
+            k, v = [x.strip() for x in ln.split("=", 1)]
+            if k and v: out[k] = v
+    return out
+
+
+def telegram(post):
+    """send the new YouTube video (title + link, YouTube shows the preview) to the channel's Telegram channel"""
+    tok = (pulse.settings().get("tg_token") or "").strip(); ch = tg_chats(); chat = ch.get(post["slot"]) or ch.get("*")
+    if not (tok and chat and post.get("yt_id")): return {}
+    url = f"https://youtu.be/{post['yt_id']}" if post.get("kind") not in ("short", "bgm_short") else f"https://youtube.com/shorts/{post['yt_id']}"
+    text = (post.get("title", "").strip() + "\n\n▶ " + url)[:4000]
+    try:
+        pulse.req(f"https://api.telegram.org/bot{tok}/sendMessage", "POST", {"chat_id": chat, "text": text}, timeout=30)
+        log("Telegram", post["id"], chat); return {"tg": chat}
+    except Exception as e:
+        msg = str(e).replace(tok, "***")[:200]; log("Telegram fail", post["id"], msg); return {"tg_error": msg}
+
+
 def share(post):
-    """post one uploaded Short to the channel's Facebook Page and Instagram; returns fields to store on the post"""
+    """post one uploaded video to the channel's Facebook Page / Instagram / Telegram; returns fields to store on the post"""
+    out = telegram(post)
     c = next((x for x in pulse.slots() if x["slot"] == post["slot"]), {})
     page = next((p for p in acct().get("pages", []) if p["id"] == c.get("fb_page")), None)
-    if not (c.get("meta_on") and page): return {}
-    path = meta_file(f"{pulse.OUT}/{post['src']}"); text = caption(post); out = {}
+    if not (c.get("meta_on") and page): return out
+    if post.get("kind") not in ("short", "bgm_short"):  # long video: link post on the Page (only once the video is public)
+        if pulse.settings().get("audited") and post.get("yt_id"):
+            try: out["fb_id"] = fb_link(page, post["yt_id"], caption(post)); log("FB link post", post["id"], out["fb_id"])
+            except Exception as e: out["fb_error"] = str(e)[:300]; log("FB link fail", post["id"], e)
+        return out
+    path = meta_file(f"{pulse.OUT}/{post['src']}"); text = caption(post)
     try: out["fb_id"] = fb_reel(page, path, text); log("FB reel", post["id"], out["fb_id"])
     except Exception as e: out["fb_error"] = str(e)[:300]; log("FB fail", post["id"], e)
     if page.get("ig_id") and c.get("meta_ig", True):
@@ -218,7 +252,8 @@ def share(post):
 
 
 def enqueue(post):
-    if post.get("kind") in ("short", "bgm_short") and acct().get("pages"): JOBS.put(dict(post))
+    tg = bool((pulse.settings().get("tg_token") or "").strip() and tg_chats())
+    if acct().get("pages") or tg: JOBS.put(dict(post))
 
 
 def worker():
@@ -238,8 +273,24 @@ def worker():
 def retry(pid):
     p = next((x for x in pulse.posts() if x["id"] == pid), None)
     if not p or p.get("status") != "uploaded": raise RuntimeError("pehle YouTube par upload hona chahiye")
-    for k in ("fb_error", "ig_error"): p.pop(k, None)
+    for k in ("fb_error", "ig_error", "tg_error"): p.pop(k, None)
     JOBS.put(p); return {"queued": True}
+
+
+def summary():
+    """for the Control Center: who is connected, which channels post where, today's shares"""
+    today = pulse.now().strftime("%Y-%m-%d"); a = acct(); pages = {p["id"]: p for p in a.get("pages", [])}; tg = tg_chats()
+    chans = []
+    for c in pulse.slots():
+        pg = pages.get(c.get("fb_page") or "")
+        chans.append({"slot": c["slot"], "name": c.get("name", c["slot"]), "fb": pg["name"] if (pg and c.get("meta_on")) else None,
+                      "ig": (pg.get("ig_user") if pg and c.get("meta_on") and c.get("meta_ig", True) else None), "tg": tg.get(c["slot"]) or tg.get("*")})
+    ps = [p for p in pulse.posts() if str(p.get("uploaded_at", ""))[:10] == today]
+    fails = [{"id": p["id"], "title": p.get("title", "")[:60], "err": (p.get("fb_error") or p.get("ig_error") or p.get("tg_error"))[:160]}
+             for p in pulse.posts()[-80:] if p.get("fb_error") or p.get("ig_error") or p.get("tg_error")][-8:]
+    return {"accounts": [x["user"] for x in info()["accounts"]], "channels": chans, "telegram_bot": bool((pulse.settings().get("tg_token") or "").strip()),
+            "today": {"fb": sum(1 for p in ps if p.get("fb_id")), "ig": sum(1 for p in ps if p.get("ig_id")), "tg": sum(1 for p in ps if p.get("tg"))},
+            "fails": fails, "long_links_live": bool(pulse.settings().get("audited"))}
 
 
 def start(): threading.Thread(target=worker, daemon=True).start()

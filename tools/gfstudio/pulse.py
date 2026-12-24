@@ -298,7 +298,7 @@ def publisher():
                                               "note": "" if settings().get("audited") else "Audit se pehle API upload private-lock ho sakta hai"}
                     log("uploaded", due["id"], vid)
                     try:
-                        import meta; meta.enqueue({**due, "yt_id": vid})  # Shorts also go to the Facebook Page + Instagram
+                        import meta; meta.enqueue({**due, "yt_id": vid})  # Shorts -> FB/IG Reels, long -> FB link post; all -> Telegram
                     except Exception as e: log("meta queue", e)
                 except Exception as e:
                     msg = str(e)
@@ -439,7 +439,7 @@ def state():
     for c in slots():
         t = token(c["slot"]) or {}
         cs.append({**c, "connected": bool(t.get("refresh_token")), "yt_title": t.get("title", ""), "yt_id": t.get("channel_id", ""), "thumb": t.get("thumb", "")})
-    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token")},
+    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "tg_token")}, "tg_chats": s.get("tg_chats", ""),
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
             "meta": _meta_info(), "movie": _movie_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
@@ -460,7 +460,7 @@ def _meta_info():
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key", "movie_minutes", "movie_writer", "movie_gemini_model", "img_week_min", "songs_autoplan", "fc_per_day"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key", "movie_minutes", "movie_writer", "movie_gemini_model", "img_week_min", "songs_autoplan", "fc_per_day", "tg_token", "tg_chats"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])
