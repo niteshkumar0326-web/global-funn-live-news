@@ -10,7 +10,8 @@ Uses the graphics/photo helpers of maker_v2 (/m2.py in the container).
 """
 import os, sys, json, time, glob, subprocess, datetime as dt, urllib.request, hashlib, random
 sys.path.insert(0, "/"); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import m2 as v2  # maker_v2 helpers (fonts, photos, graphics)
+try: import m2 as v2  # maker_v2 helpers (fonts, photos, graphics): /m2.py in the gfnews container
+except ImportError: import maker_v2 as v2  # running from the repo (engine livetv)
 
 ENGINE = os.environ.get("ENGINE_URL", "http://201.18.192.185:8090").rstrip("/")
 EVERY = int(os.environ.get("EVERY_MIN", "30"))

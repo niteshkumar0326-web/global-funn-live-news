@@ -509,6 +509,12 @@ def status():
                        "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public()}
 
 
+def _live():
+    try:
+        import livetv; return livetv.public()
+    except Exception as e: return {"error": str(e)[:200]}
+
+
 def _social():
     try:
         import meta; return meta.summary()
@@ -871,7 +877,7 @@ class H(SimpleHTTPRequestHandler):
             "autopilots": {"topics_per_day": os.environ.get("PER_DAY", "2"), "fc_per_day": s.get("fc_per_day") or "2", "songs_autoplan": s.get("songs_autoplan") or "on",
                            "img_week_min": s.get("img_week_min") or "360", "auto_hour": AUTO_HOUR},
             "funncut": [{"id": k, **v} for k, v in sorted(STATE.get("fc", {}).items(), key=lambda x: -x[1]["t"])[:8]],
-            "social": _social(), "brief": _brief(), "log": list(LOGS)[-150:]})
+            "social": _social(), "brief": _brief(), "live": _live(), "log": list(LOGS)[-150:]})
     def cc_action(self, body):
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         a, job = str(body.get("a", "")), str(body.get("job", ""))[:120]
