@@ -51,7 +51,10 @@ def tick():
                 try:
                     import cine; cine.finish(f"{out}/video.mp4", f"{out}/video.mp4", "story"); cine.finish(f"{out}/short.mp4", f"{out}/short.mp4", "calm")
                 except Exception as e: log("cine skip", e)
-                pulse.autoplan(m.SLOT, os.path.basename(out)); s["made"].append(m.ID); save(s); log("song video planned", m.ID, "->", m.SLOT)
+                if str(pulse.settings().get("songs_autoplan") or "").lower() in ("1", "on", "yes", "true"):
+                    pulse.autoplan(m.SLOT, os.path.basename(out)); log("song video planned", m.ID, "->", m.SLOT)
+                else: log("song video ready for review (not planned):", m.ID)  # Nitesh listens first, then plans it in CreatorPulse
+                s["made"].append(m.ID); save(s)
             except Exception: log("song render fail", m.ID, traceback.format_exc()[-600:])
     # send new songs to Kaggle (one job at a time, max one new job a day)
     busy = any(j["state"] not in ("done", "failed") for j in s["jobs"].values())
