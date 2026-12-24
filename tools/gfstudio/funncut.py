@@ -16,7 +16,21 @@ STYLES = {
     "tech": "sleek futuristic product photography, neon cyan and purple rim light, dark studio, ultra detailed, no text, no watermark",
     "bhakti": "divine devotional painting realism, golden light, rich saffron and gold tones, ultra detailed, no text, no watermark",
     "comedy": "bright colourful 3D cartoon style, expressive characters, Pixar-like lighting, no text, no watermark",
+    "stickman": ("minimal 2D stick figure explainer illustration, thick black marker lines on clean off-white paper, simple round-head "
+                 "stick figures with expressive poses, flat pastel colour accents, simple props and icons, lots of empty space, "
+                 "doodle documentary style, no text, no letters, no watermark"),
 }
+
+
+def wiki_facts(title, lang="en", limit=7000):
+    """plain-text facts of a Wikipedia article (the research source for a true-story documentary)"""
+    import urllib.request, urllib.parse
+    u = (f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&titles="
+         + urllib.parse.quote(title))
+    d = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "GLOBAL-FUNN-research/1.0"}), timeout=30))
+    page = next(iter((d.get("query") or {}).get("pages", {}).values()), {})
+    txt = re.sub(r"\n==+ (See also|References|External links|Further reading|Notes)[\s\S]*$", "", page.get("extract") or "")
+    return re.sub(r"\n{3,}", "\n\n", txt).strip()[:limit]
 
 
 def clean_project(p):
@@ -81,7 +95,7 @@ def comedy_plan(topic, minutes=5, channel="Julie Comedy"):
     return clean_project(d)
 
 
-def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi"):
+def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi", facts=""):
     """Topic -> full timeline with Gemini (script, scenes, art prompts, SEO). Falls back to a simple outline."""
     import pulse, movie
     n = int(min(60, max(4, minutes * 60 / 9)))
@@ -96,6 +110,13 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
+    if facts:  # a true story: every claim must come from the researched source
+        user += ("\n\nSOURCE FACTS (from the Wikipedia article; use ONLY these facts — never invent numbers, dates, names, quotes or "
+                 "outcomes that are not here; say 'रिपोर्ट्स के मुताबिक' for claims):\n" + facts)
+    if style == "stickman":
+        user += ("\nSTYLE: a Hindi 'stickman documentary' — curiosity hook, a mystery that builds, simple funny analogies, "
+                 "each scene's art is ONE simple stick-figure scene (who does what, with what props), and the title is a curiosity "
+                 "hook like '<who> ने <what> किया, फिर जो हुआ...' (no false claims, no shock words that the facts do not support).")
     try:
         import llm
         d = llm.ask_json(sys_msg, user + "\nEach scene's say: 22-35 Hindi words.", max_new=8000, prefer=["gemini", "groq", "openrouter"])
@@ -106,7 +127,7 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             have = sum(len(str(s.get("say", "")).split()) for s in d.get("scenes", []))
             if have >= need * 0.85: break
             last = " / ".join(str(s.get("say", ""))[:60] for s in d.get("scenes", [])[-3:])
-            more = llm.ask_json(sys_msg, f"Topic: {topic}. We already have {len(d.get('scenes', []))} scenes ending with: {last}\n"
+            more = llm.ask_json(sys_msg, (f"SOURCE FACTS (use only these): {facts[:4000]}\n" if facts else "") + f"Topic: {topic}. We already have {len(d.get('scenes', []))} scenes ending with: {last}\n"
                                 f"Write the NEXT {min(25, int((need - have) / 28) + 2)} scenes that continue the story with new facts/sections "
                                 "(no repetition; keep the curiosity lines; the last of all scenes is the closing). Each say 22-35 Hindi words. "
                                 f'JSON: {{"scenes": [{{"kind": "scene|card", "say": "...", "art": "...", "set": "...", "keyframe": "...", "title": "", "items": []}}]}}',

@@ -34,3 +34,9 @@ comedy | 5 | comedy | Lomdi Rani ki dukaan — Sherkhan ne udhaar maanga
 comedy | 5 | comedy | Chiku bandar ka online class — jungle school mein hungama
 comedy | 5 | comedy | Sherkhan ka birthday — sab janwar surprise party mein ulat gaye
 comedy | 5 | comedy | Jungle ka cricket match — Sherkhan captain, Bholu umpire
+ajab | 9 | stickman | अमेरिका ने सांपों को रोकने के लिए आसमान से चूहे गिराए — Guam के साँपों की पूरी कहानी || wiki:Brown tree snake
+ajab | 9 | stickman | जब एक देश ने emus से जंग लड़ी… और हार गया! || wiki:Emu War
+ajab | 9 | stickman | चीन ने गौरैया मारने का अभियान चलाया, फिर जो हुआ उसने लाखों की जान ले ली || wiki:Four Pests campaign
+ajab | 9 | stickman | अंग्रेज़ों ने सांप मारने पर इनाम रखा, लोग सांप पालने लगे — Cobra Effect || wiki:Perverse incentive
+ajab | 9 | stickman | एक लड़के ने 264 घंटे (11 दिन) तक नींद नहीं ली — Randy Gardner का सच || wiki:Randy Gardner sleep deprivation experiment
+ajab | 9 | stickman | एक आदमी 18 महीने तक बिना खाए जिंदा रहा — विज्ञान क्या कहता है || wiki:Angus Barbieri's fast

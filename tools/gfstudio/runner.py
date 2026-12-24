@@ -251,13 +251,19 @@ def fc_refill(kind):
     about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
+             "ajab": "true, well-documented, surprising real events (science, animals, governments, engineering, history) told as Hindi stickman documentaries; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'",
              "comedy": "family-friendly Hindi jungle-cartoon comedy sketches (Sherkhan the lion, Lomdi Rani, Bholu bear, Chiku monkey) and husband-wife / saas-bahu home comedy situations"}[kind]
     import llm
     d = llm.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
                    f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
                    'JSON: {"topics": ["..."]}', max_new=1500)
-    new = [str(x).replace("|", "-").strip()[:140] for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
-    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy")}[kind]
+    def clean(x):
+        x = str(x); w = ""
+        if "wiki:" in x: x, w = x.split("wiki:", 1); x = x.rstrip(" |"); w = " || wiki:" + w.strip().replace("|", "")[:90]
+        return x.replace("|", "-").strip()[:140] + w
+    new = [clean(x) for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
+    if kind == "ajab": new = [t for t in new if "|| wiki:" in t]  # a true story needs its source
+    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy"), "ajab": (9, "stickman")}[kind]
     with open(FC_EXTRA, "a", encoding="utf-8") as fh:
         for t in new: fh.write(f"{kind} | {mins} | {style} | {t}\n")
     log("funncut topics refilled", kind, len(new))
@@ -270,7 +276,9 @@ def fc_topics():
     for ln in lines:
         if ln.startswith("#") or ln.count("|") < 3: continue
         ch, mins, style, topic = [x.strip() for x in ln.split("|", 3)]
-        out.append({"ch": ch, "mins": float(mins or 4), "style": style, "topic": topic, "id": zlib.crc32(topic.encode()).to_bytes(4, "big").hex()})
+        wiki = ""
+        if "|| wiki:" in topic: topic, wiki = [x.strip() for x in topic.split("|| wiki:", 1)]
+        out.append({"ch": ch, "mins": float(mins or 4), "style": style, "topic": topic, "wiki": wiki, "id": zlib.crc32(topic.encode()).to_bytes(4, "big").hex()})
     return out
 
 
@@ -284,6 +292,9 @@ def fc_slot(hint):
     if hint == "comedy":
         j = [c for c in sl if "comedy" in nm(c) and "julie" in nm(c)] or [c for c in sl if c["slot"] == "jc"]
         return [j[0]["slot"]] if j else []
+    if hint == "ajab":  # Ajab Duniya stickman documentaries: GLOBAL FUNN (setting ajab_slot moves them to another channel)
+        want = (pulse.settings().get("ajab_slot") or "gf").strip()
+        return [c["slot"] for c in sl if c["slot"] == want][:1] or ["gf"]
     if hint == "movie":
         m = [c for c in sl if "movie" in nm(c)]
         return [m[0]["slot"]] if m else []
@@ -296,7 +307,7 @@ def fc_autopilot(today):
     n = int(str(pulse.settings().get("fc_per_day") or "2") or 2)
     if n <= 0: return
     done = STATE.setdefault("fc_topics_done", [])
-    turn = STATE.get("fc_turn", 0); kinds = ["gf", "bhakti", "comedy", "movie"]; picks = []
+    turn = STATE.get("fc_turn", 0); kinds = ["ajab", "gf", "bhakti", "comedy", "ajab", "movie"]; picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
     for i in range(len(kinds)):
         if len(picks) >= n: break
@@ -310,8 +321,13 @@ def fc_autopilot(today):
         import funncut
         try:
             sl = fc_slot(t["ch"]); ch = next((c.get("name", s) for c in pulse.slots() for s in sl if c["slot"] == s), "GLOBAL FUNN")
+            facts = ""
+            if t.get("wiki"):
+                try: facts = funncut.wiki_facts(t["wiki"])
+                except Exception as e: log("wiki facts", t["wiki"], e)
+                if len(facts) < 800: log("funncut: too few facts for", t["topic"]); return  # a true story needs a real source
             proj = (funncut.comedy_plan(t["topic"], t["mins"], ch) if t["ch"] == "comedy" else
-                    funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch))
+                    funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch, facts=facts))
             if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
             proj["id"] = "auto" + t["id"]
             os.makedirs(FC_DIR, exist_ok=True)
