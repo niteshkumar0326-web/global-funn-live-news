@@ -223,6 +223,64 @@ def resolve(job):
     return {"type": "topic", "job": job, "meta": meta} if meta else None
 
 
+def fc_topics():
+    out = []
+    for ln in open(f"{APP}/series/funncut_topics.md", encoding="utf-8"):
+        if ln.startswith("#") or ln.count("|") < 3: continue
+        ch, mins, style, topic = [x.strip() for x in ln.split("|", 3)]
+        out.append({"ch": ch, "mins": float(mins or 4), "style": style, "topic": topic, "id": zlib.crc32(topic.encode()).to_bytes(4, "big").hex()})
+    return out
+
+
+def fc_slot(hint):
+    """channel hint from the topic list -> real CreatorPulse slot(s)"""
+    sl = pulse.slots(); nm = lambda c: (c.get("name", "") + " " + c.get("niche", "")).lower()
+    if hint == "gf": return [c["slot"] for c in sl if c["slot"] == "gf"][:1] or ["gf"]
+    if hint == "bhakti":
+        b = [c for c in sl if "bhakti" in nm(c) and "julie" not in nm(c)] or [c for c in sl if "bhakti" in nm(c)]
+        return [b[0]["slot"]] if b else []
+    if hint == "movie":
+        m = [c for c in sl if "movie" in nm(c)]
+        return [m[0]["slot"]] if m else []
+    return [hint] if any(c["slot"] == hint for c in sl) else []
+
+
+def fc_autopilot(today):
+    """every day: take the next FunnCut topics (one per channel kind), write each timeline with Gemini in the background,
+    then queue the render. Settings: fc_per_day (default 2, 0 = off)."""
+    n = int(str(pulse.settings().get("fc_per_day") or "2") or 2)
+    if n <= 0: return
+    done = STATE.setdefault("fc_topics_done", [])
+    turn = STATE.get("fc_turn", 0); kinds = ["gf", "bhakti", "movie"]; picks = []
+    allt = [t for t in fc_topics() if t["id"] not in done]
+    for i in range(len(kinds)):
+        if len(picks) >= n: break
+        k = kinds[(turn + i) % len(kinds)]
+        t = next((t for t in allt if t["ch"] == k and t not in picks), None)
+        if t and fc_slot(k): picks.append(t)
+    STATE["fc_turn"] = (turn + 1) % len(kinds)
+    for t in picks: done.append(t["id"])
+    save_state(STATE)
+    def work(t):
+        import funncut
+        try:
+            sl = fc_slot(t["ch"]); ch = next((c.get("name", s) for c in pulse.slots() for s in sl if c["slot"] == s), "GLOBAL FUNN")
+            proj = funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch)
+            if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
+            proj["id"] = "auto" + t["id"]
+            os.makedirs(FC_DIR, exist_ok=True)
+            json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+            with LOCK:
+                job = "fc:" + proj["id"]
+                if job not in STATE["queue"]: STATE["queue"].append(job)
+                STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": sl, "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}
+                save_state(STATE)
+            log("funncut autopilot queued", proj["id"], proj["title"][:60], "->", sl)
+        except Exception as e:
+            log("funncut autopilot fail", t["topic"], e)
+    for t in picks: threading.Thread(target=work, args=(t,), daemon=True).start()
+
+
 def render_funncut(spec):
     out = f"{OUT}/fc-{spec['id']}"; os.makedirs(WORK, exist_ok=True)
     pj = f"{WORK}/fc_{spec['id']}.json"; json.dump(spec["project"], open(pj, "w", encoding="utf-8"), ensure_ascii=False)
@@ -295,6 +353,8 @@ def worker():
                     todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # GLOBAL FUNN: one mobile/gadget video a day, then AI + online safety
                     todo += [t["id"] for t in free if t.get("slot") and t.get("cat") == "filmi"][:1]  # Global Movie: one filmi research video a day
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
+                    try: fc_autopilot(today)  # FunnCut: AI-written documentaries/explainers, rendered on GitHub (VPS stays light)
+                    except Exception as e: log("funncut autopilot", e)
                     cap = int(os.environ.get("BACKLOG", "9")); spd = int(os.environ.get("SHOW_PER_DAY", "1"))
                     for c in pulse.slots():
                         nm = (c.get("niche", "") + " " + c["name"]).lower()
