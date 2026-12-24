@@ -439,7 +439,7 @@ def state():
     for c in slots():
         t = token(c["slot"]) or {}
         cs.append({**c, "connected": bool(t.get("refresh_token")), "yt_title": t.get("title", ""), "yt_id": t.get("channel_id", ""), "thumb": t.get("thumb", "")})
-    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "tg_token")}, "tg_chats": s.get("tg_chats", ""),
+    return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "tg_token", "pixabay_key")}, "tg_chats": s.get("tg_chats", ""),
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
             "meta": _meta_info(), "movie": _movie_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}

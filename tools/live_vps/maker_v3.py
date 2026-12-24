@@ -65,18 +65,18 @@ def story_overlay(s, ph, stamp):
     d.rounded_rectangle([W - 150, 14, W - 24, 52], 9, fill=RED); text(d, (W - 98, 13), "LIVE", F(28, 800), WHITE)
     text(d, (W - 170, 22), stamp, F(22, 600), WHITE, anchor="ra")
     cc = CATC.get(s.get("cat"), RED)
-    hf = F(46, 800); lines = wrap(d, s["head"], hf, W - 130)[:2]
-    top = H - 150 - 60 * len(lines)
+    hf = F(40, 800); lines = wrap(d, s["head"], hf, W - 130)[:2]
+    top = H - 150 - 52 * len(lines)
     kt = (s.get("kicker") or s.get("cat") or "खबर")[:18]; kw = int(v2.tlen(d, kt, F(28, 800))) + 40
     d.rounded_rectangle([40, top - 58, 40 + kw, top - 8], 10, fill=cc); text(d, (40 + kw // 2, top - 33), kt, F(28, 800), WHITE, anchor="mm")
     d.rounded_rectangle([50 + kw, top - 52, 50 + kw + 150, top - 14], 9, fill=(4, 12, 36, 220)); text(d, (50 + kw + 75, top - 33), s.get("cat", ""), F(22, 700), GOLD, anchor="mm")
     d.rounded_rectangle([40, top, W - 40, H - 128], 16, fill=(4, 12, 36, 212)); d.rectangle([40, top, 50, H - 128], cc)
     y = top + 14
-    for ln in lines: text(d, (72, y), ln, hf, WHITE); y += 60
+    for ln in lines: text(d, (72, y), ln, hf, WHITE); y += 52
     text(d, (72, H - 122), "स्रोत: " + s.get("src", "")[:60], F(22, 600), (210, 220, 240))
     if ph:
-        text(d, (W - 40, 84), "प्रतीकात्मक तस्वीर", F(20, 600), (240, 240, 240), anchor="ra")
-        text(d, (W - 40, 108), "फोटो: " + ph["credit"][:70], F(16, 500), (220, 225, 235), anchor="ra")
+        text(d, (W - 40, 84), "प्रतीकात्मक दृश्य", F(20, 600), (240, 240, 240), anchor="ra")
+        text(d, (W - 40, 108), ph["credit"][:80], F(16, 500), (220, 225, 235), anchor="ra")
     text(d, (W - 24, H - 72), "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (180, 190, 210), anchor="ra")
     return o
 
@@ -98,30 +98,85 @@ def headline_overlay(stories, stamp, title):
     return o
 
 
-def segment(key, voice_text, bg, ov, ticker_items, seed):
-    """one broadcast segment (photo pan, slide-in graphics, ticker, LIVE blink), cached by key"""
+TRANS = ["fade", "smoothleft", "circleopen", "dissolve", "slideup", "smoothright", "radial", "wipeleft"]
+
+
+def visuals(s, i, used):
+    """3-5 moving shots for a story: free stock video clips (from the engine) or several photos (Wikimedia Commons)"""
+    out = []; tag = s.get("id", str(i))
+    for k, u in enumerate(s.get("clips") or []):
+        try:
+            dst = P(f"work/c_{tag}_{k}.mp4")
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r, open(dst, "wb") as f: f.write(r.read())
+            out.append({"type": "clip", "path": dst, "credit": "वीडियो: Pixabay"})
+        except Exception as e: log("clip", repr(e)[:100])
+        if len(out) >= 4: return out
+    for k, q in enumerate((s.get("shots") or []) + ([s["place"]] if s.get("place") else [])):
+        if len(out) >= 4: break
+        try:
+            ph = v2.commons_photo(q, used)
+            if not ph: continue
+            dst = P(f"work/p_{tag}_{k}.jpg")
+            with urllib.request.urlopen(urllib.request.Request(ph["url"], headers={"User-Agent": v2.UA}), timeout=30) as r, open(dst, "wb") as f: f.write(r.read())
+            used.add(ph["url"]); ph["path"] = dst
+            g = P(f"work/g_{tag}_{k}.jpg"); v2.background(ph, i * 10 + k).save(g, quality=92)
+            out.append({"type": "img", "path": g, "credit": ph["credit"]})
+        except Exception as e: log("shot", q, repr(e)[:100])
+    if len(out) < 2:
+        ph = v2.find_photo(s.get("head", ""), i, used)
+        g = P(f"work/g_{tag}_x.jpg"); v2.background(ph, i).save(g, quality=92)
+        out.append({"type": "img", "path": g, "credit": (ph or {}).get("credit", "")})
+        if len(out) < 2:
+            g2 = P(f"work/g_{tag}_y.jpg"); v2.background(None, i + 50).save(g2, quality=92); out.append({"type": "img", "path": g2, "credit": ""})
+    return out
+
+
+def segment(key, voice_text, vis, ov, ticker_items, seed):
+    """one film-style news segment: several moving shots (stock video / photos with camera moves) joined by cinematic
+    transitions, colour grade + vignette, sliding lower-third, ticker, blinking LIVE — cached by key"""
     out = P(f"seg/{key}.mp4")
     if os.path.exists(out): return out
     os.makedirs(P("seg"), exist_ok=True); w = P(f"work/{key}")
     os.makedirs(w, exist_ok=True)
     dur = speak(voice_text, f"{w}/a.wav", seed)
-    bg.save(f"{w}/bg.jpg", quality=92); ov.save(f"{w}/ov.png")
-    tw = v2.ticker(ticker_items, f"{w}/tk.png"); v2.dot(f"{w}/dot.png")
-    rnd = random.Random(seed); dirx = rnd.choice((-1, 1)); z = rnd.choice((0.0, 0.06))
-    x_expr = f"(iw-1280)/2+{dirx}*(iw-1280)/2*(t/{dur:.3f}-0.5)*1.6"
-    fc = (f"[0:v]fps=30,crop=1280:720:x='{x_expr}':y='(ih-720)/2+(ih-720)/2*(t/{dur:.3f}-0.5)',format=yuv420p,setsar=1,"
-          f"eq=contrast=1.06:saturation=1.08,vignette=PI/5,fade=in:st=0:d=0.35,fade=out:st={max(0, dur - 0.4):.2f}:d=0.4[b];"
-          f"[1:v]fps=30,format=rgba,fade=in:st=0.15:d=0.45:alpha=1[o];"
-          f"[b][o]overlay=x='if(lt(t,0.6),-120*(1-t/0.6),0)':y=0:shortest=1[v0];"
-          f"[2:v]crop=1280:52:x='mod(t*120,{tw})':y=0[tk];[v0][tk]overlay=0:{H - 52}:shortest=1[v1];"
-          f"[3:v]format=rgba[dt];[v1][dt]overlay=x={W - 141}:y=21:enable='lt(mod(t,1),0.6)',format=yuv420p[v]")
-    cmd = (["nice", "-n", "15", "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{dur:.3f}", "-i", f"{w}/bg.jpg", "-loop", "1", "-t", f"{dur:.3f}",
-            "-i", f"{w}/ov.png", "-loop", "1", "-i", f"{w}/tk.png", "-loop", "1", "-i", f"{w}/dot.png", "-i", f"{w}/a.wav",
-            "-filter_complex", fc, "-map", "[v]", "-map", "4:a", "-t", f"{dur:.3f}"] + ENC + ["-f", "mp4", out + ".tmp"])
+    ov.save(f"{w}/ov.png"); tw = v2.ticker(ticker_items, f"{w}/tk.png"); v2.dot(f"{w}/dot.png")
+    rnd = random.Random(seed); n = max(1, min(len(vis), max(2, int(dur // 5))))
+    vis = vis[:n]; X = 0.6 if n > 1 else 0.0
+    dk = dur / n + X * (n - 1) / n
+    inputs, fc = [], ""
+    for k, v in enumerate(vis):
+        if v["type"] == "clip":
+            inputs += ["-stream_loop", "-1", "-t", f"{dk:.3f}", "-i", v["path"]]
+            fc += (f"[{k}:v]fps=30,scale=1408:792:force_original_aspect_ratio=increase,crop=1408:792,"
+                   f"crop=1280:720:x='64+64*sin(t/{2 + k})':y='36+20*cos(t/3)',setsar=1,format=yuv420p[v{k}];")
+        else:
+            dirx = rnd.choice((-1, 1)); inputs += ["-loop", "1", "-t", f"{dk:.3f}", "-i", v["path"]]
+            x_expr = f"(iw-1280)/2+{dirx}*(iw-1280)/2*(t/{dk:.3f}-0.5)*1.7"
+            fc += f"[{k}:v]fps=30,crop=1280:720:x='{x_expr}':y='(ih-720)/2+(ih-720)/2*(t/{dk:.3f}-0.5)',setsar=1,format=yuv420p[v{k}];"
+    last = "v0"
+    for k in range(1, n):
+        tr = TRANS[(seed + k) % len(TRANS)]; off = k * dk - k * X
+        fc += f"[{last}][v{k}]xfade=transition={tr}:duration={X}:offset={off:.3f}[x{k}];"; last = f"x{k}"
+    b = n
+    fc += (f"[{last}]eq=contrast=1.07:saturation=1.1,vignette=PI/5,fade=in:st=0:d=0.35,fade=out:st={max(0, dur - 0.4):.2f}:d=0.4[bg];"
+           f"[{b}:v]fps=30,format=rgba,fade=in:st=0.15:d=0.45:alpha=1[o];"
+           f"[bg][o]overlay=x='if(lt(t,0.6),-120*(1-t/0.6),0)':y=0:shortest=1[v0o];"
+           f"[{b + 1}:v]crop=1280:52:x='mod(t*120,{tw})':y=0[tk];[v0o][tk]overlay=0:{H - 52}:shortest=1[v1];"
+           f"[{b + 2}:v]format=rgba[dt];[v1][dt]overlay=x={W - 141}:y=21:enable='lt(mod(t,1),0.6)',format=yuv420p[v]")
+    inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", f"{w}/ov.png", "-loop", "1", "-i", f"{w}/tk.png", "-loop", "1", "-i", f"{w}/dot.png", "-i", f"{w}/a.wav"]
+    cmd = (["nice", "-n", "15", "ffmpeg", "-y", "-loglevel", "error"] + inputs +
+           ["-filter_complex", fc, "-map", "[v]", "-map", f"{b + 3}:a", "-t", f"{dur:.3f}"] + ENC + ["-f", "mp4", out + ".tmp"])
     subprocess.run(cmd, check=True); os.replace(out + ".tmp", out)
     for f in glob.glob(w + "/*"): os.remove(f)
     os.rmdir(w)
+    for v in vis:
+        try: os.remove(v["path"])
+        except OSError: pass
     return out
+
+
+def _bgfile(i):
+    p = P(f"work/bg_{i}.jpg"); v2.background(None, i).save(p, quality=90); return p
 
 
 def once():
@@ -130,19 +185,21 @@ def once():
     stamp = now.strftime("%d-%m-%Y %I:%M %p")
     heads = [{"head": s["head"]} for s in stories]
     used = set(); segs = []
-    # intro: headlines of this half hour (rendered fresh every cycle)
-    p0 = v2.find_photo(stories[0]["head"], 0, used) if stories else None
+    os.makedirs(P("work"), exist_ok=True)
     intro_txt = "नमस्कार, आप देख रहे हैं ग्लोबल फन लाइव न्यूज़। पेश हैं इस वक्त की बड़ी खबरें। " + "। ".join(s["head"] for s in stories[:5]) + "। अब विस्तार से।"
-    segs.append(segment("intro_" + now.strftime("%Y%m%d%H%M"), intro_txt, v2.background(p0, 0), headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
+    ikey = "intro_" + now.strftime("%Y%m%d%H%M")
+    segs.append(segment(ikey, intro_txt, visuals(stories[0], 0, used) if stories else [], headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
     for i, s in enumerate(stories):
         try:
-            ph = v2.find_photo((s.get("place") or "") + " " + s["head"], i + 1, used)
+            key = "s_" + s["id"]
+            vis = [] if os.path.exists(P(f"seg/{key}.mp4")) else visuals(s, i + 1, used)
+            cr = next((v["credit"] for v in vis if v.get("credit")), "")
             others = [h for h in heads if h["head"] != s["head"]][:8]
-            segs.append(segment("s_" + s["id"], f"{s.get('kicker', '')}। {s['head']}। {s['body']}", v2.background(ph, i + 1),
-                                story_overlay(s, ph, "अपडेट " + (s.get("at", "")[11:16] or stamp[-8:])), others, int(s["id"][:6], 16)))
+            segs.append(segment(key, f"{s.get('kicker', '')}। {s['head']}। {s['body']}", vis,
+                                story_overlay(s, {"credit": cr} if cr else None, "अपडेट " + (s.get("at", "")[11:16] or stamp[-8:])), others, int(s["id"][:6], 16)))
         except Exception as e: log("story fail", s.get("id"), repr(e)[:200])
-    segs.append(segment("outro_v3", "ये थीं अभी की बड़ी खबरें। हर आधे घंटे नई और विस्तार से खबरों के लिए देखते रहिए ग्लोबल फन लाइव न्यूज़। धन्यवाद।",
-                        v2.background(None, 99), headline_overlay(stories, "GLOBAL FUNN", "देखते रहिए — लगातार अपडेट"), heads, 99))
+    segs.append(segment("outro_v3f", "ये थीं अभी की बड़ी खबरें। हर आधे घंटे नई और विस्तार से खबरों के लिए देखते रहिए ग्लोबल फन लाइव न्यूज़। धन्यवाद।",
+                        [{"type": "img", "path": _bgfile(99)}, {"type": "img", "path": _bgfile(98)}], headline_overlay(stories, "GLOBAL FUNN", "देखते रहिए — लगातार अपडेट"), heads, 99))
     lst = P("work/list.txt")
     with open(lst, "w") as f:
         for sp in segs: f.write(f"file '{sp}'\n")

@@ -55,9 +55,25 @@ def write_reports(items):
         "report only what is stated, both sides if given. Return ONLY JSON.",
         f"Stories:\n{lst}\n\nFor each story write: kicker (2-3 word Hindi label like 'बड़ी खबर', 'राज्य', 'कारोबार'), head (clean Hindi headline <80 chars), "
         "body (160-220 words spoken Hindi for a TV anchor: what happened, background that is IN the given headlines, what the related outlets add; simple, clear, attributed, ends with the source names), place (one English word for a "
-        "photo search: city/topic, never a person's name). "
-        'JSON: {"r": [{"i": 0, "kicker": "...", "head": "...", "body": "...", "place": "..."}]}', max_new=6000)
+        "photo search: city/topic, never a person's name), shots (3 short English stock-video search phrases that SHOW the story like a film: "
+        "places, objects, actions, weather, crowds from far — never a person's name, never logos). "
+        'JSON: {"r": [{"i": 0, "kicker": "...", "head": "...", "body": "...", "place": "...", "shots": ["...", "...", "..."]}]}', max_new=7000)
     return {int(x["i"]): x for x in (d.get("r") if isinstance(d, dict) else d) or [] if str(x.get("i", "")).isdigit() and x.get("body")}
+
+
+def clips(queries, n=4):
+    """free stock video clips (Pixabay, free for commercial use) for a story, if a Pixabay key is saved"""
+    key = (pulse.settings().get("pixabay_key") or "").strip(); out = []
+    if not key: return out
+    for q in queries:
+        try:
+            d = pulse.req("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": key, "q": q[:90], "per_page": 5, "safesearch": "true"}), timeout=20)
+            for h in (d.get("hits") or [])[:2]:
+                v = h.get("videos", {}); u = (v.get("small") or v.get("medium") or {}).get("url")
+                if u and u not in out and 3 <= h.get("duration", 0) <= 60: out.append(u)
+        except Exception as e: log("pixabay", str(e)[:80])
+        if len(out) >= n: break
+    return out[:n]
 
 
 def cycle():
@@ -80,6 +96,8 @@ def cycle():
             if not r: continue
             have[it["id"]] = {"id": it["id"], "cat": it["cat"], "kicker": str(r.get("kicker", it["cat"]))[:20], "head": str(r.get("head") or it["head"])[:110],
                               "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"],
+                              "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3],
+                              "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3]),
                               "related_src": [], "at": now}
     # rolling rundown: newest first, keep a mix of categories
     allst = sorted(have.values(), key=lambda x: x["at"], reverse=True)
