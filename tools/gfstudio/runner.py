@@ -320,7 +320,7 @@ def fc_autopilot(today):
         except Exception as e:
             log("funncut autopilot fail", t["topic"], e)
     for t in picks: threading.Thread(target=work, args=(t,), daemon=True).start()
-    if str(pulse.settings().get("fc_news") or "on").lower() not in ("0", "off", "no") and STATE.get("fc_news_day") != today:
+    if str(pulse.settings().get("fc_news") or "off").lower() in ("1", "on", "yes") and STATE.get("fc_news_day") != today:  # off: news lives on the 24x7 live stream
         STATE["fc_news_day"] = today; save_state(STATE)
         def news():  # daily Tech News bulletin for GLOBAL FUNN from today's headlines
             import funncut
@@ -438,6 +438,7 @@ def worker():
                         pre = c.get("bgm") or BGM.get(c["slot"]) or ("bhakti" if "bhakti" in nm else "comedy" if "comedy" in nm else "focus" if ("tech" in nm or "ai" in nm.split()) else "")
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
                         n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
+                        if c["slot"] == os.environ.get("TOPIC_SLOT", "gf"): pre = ""  # owner 24 Dec: GLOBAL FUNN = tech videos/reels only (no BGM, no news)
                         if pre:
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()

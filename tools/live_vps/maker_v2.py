@@ -413,6 +413,8 @@ def once():
 
 def enqueue_upload(items, now):
     """Every AUTO_UPLOAD_EVERY_H hours, hand a copy of the bulletin to the publisher (outbox)."""
+    if os.environ.get("LIVE_ONLY", "1") == "1":  # Nitesh 24 Dec: news goes ONLY to the 24x7 live stream, no news uploads/reels
+        return
     every = float(os.environ.get("AUTO_UPLOAD_EVERY_H", "3") or 0)
     if every <= 0:
         return

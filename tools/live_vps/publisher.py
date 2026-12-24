@@ -212,7 +212,7 @@ def main():
         {"youtube": bool(env("YT_REFRESH_TOKEN")), "facebook": bool(env("FB_PAGE_TOKEN")), "instagram": bool(env("IG_USER_ID"))})
     while True:
         try:
-            if env("PUBLISH_PAUSED") == "1":
+            if env("PUBLISH_PAUSED") == "1" or env("LIVE_ONLY", "1") == "1":  # news = live stream only (no uploads)
                 time.sleep(60); continue
             cap = int(env("MAX_UPLOADS_PER_DAY", "100") or 100)
             jobs = sorted(f for f in os.listdir(OUT) if f.endswith(".json"))
