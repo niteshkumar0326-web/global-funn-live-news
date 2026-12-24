@@ -16,8 +16,8 @@ FEEDS = [("देश", "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"),
          ("खेल", _q("क्रिकेट OR खेल")),
          ("टेक", _q("स्मार्टफोन OR टेक्नोलॉजी OR AI")),
          ("दुनिया", _q("अंतरराष्ट्रीय OR दुनिया"))]
-PER_CAT = {"देश": 6, "झारखंड": 3, "कारोबार": 2, "खेल": 2, "टेक": 2, "दुनिया": 3}
-KEEP = 18  # stories in the rolling ~30 minute rundown
+PER_CAT = {"देश": 8, "झारखंड": 4, "कारोबार": 3, "खेल": 3, "टेक": 3, "दुनिया": 4}
+KEEP = 27  # stories in the rolling ~30 minute rundown (~140 words each ≈ 1 min of speech)
 
 
 def log(*a): print("[newsdesk]", *a, flush=True)
