@@ -1,7 +1,7 @@
 """Nano Banana bridge for the video engines: AI scene art (free) with cache, pacing and placeholder guard.
 Order: Cloudflare Workers AI (settings cf_account+cf_token, commercial-OK) -> Gemini (GEMINI_API_KEY, if the account has image quota) -> Pollinations with free key (settings 'pollinations_key'
 or POLLINATIONS_KEY) -> anonymous Pollinations (slow: ~1 image / 45 s). Rejects the 'free limit reached' card."""
-import os, json, time, hashlib, urllib.request, urllib.parse, base64
+import re, os, json, time, hashlib, urllib.request, urllib.parse, base64
 import numpy as np, cv2
 
 CACHE = os.environ.get("GF_AIART") or os.path.join(os.environ.get("GF_DATA", "/data"), "aiart"); os.makedirs(CACHE, exist_ok=True)
@@ -73,8 +73,10 @@ def pkey(prompt, w, h):
 
 
 def _factory(prompt, w, h):
-    """our own image first: local cache (VPS), else ask the VPS for it when rendering on GitHub"""
-    k = pkey(prompt, w, h); path = f"{CACHE}/{k}.jpg"
+    """our own image first: local cache (VPS), else ask the VPS for it when rendering on GitHub.
+    'media:m_<id>' = a photo Nitesh uploaded in FunnCut"""
+    mm = re.match(r"media:(m_[0-9a-f]{12})", prompt or "")
+    k = mm.group(1) if mm else pkey(prompt, w, h); path = f"{CACHE}/{k}.jpg"
     if os.path.exists(path): return path
     if os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
         try:

@@ -831,6 +831,19 @@ class H(SimpleHTTPRequestHandler):
                 b = io.BytesIO(); sf.write(b, a, katha.SR, format="WAV"); b = b.getvalue()
                 self.send_response(200); self.send_header("Content-Type", "audio/wav"); self.send_header("Content-Length", str(len(b))); self.end_headers()
                 self.wfile.write(b); return
+            if p == "/api/fc/upload":  # own photo for a scene, in chunks (the web proxy takes ~4 MB per request)
+                import base64, io
+                mid = re.sub(r"[^0-9a-f]", "", str(body.get("mid", "")))[:12] or uuid_hex()[:12]
+                idx, tot = int(body.get("idx", 0)), int(body.get("total", 1))
+                if not (0 <= idx < tot <= 12): return self.j(400, {"error": "file bahut badi (max ~30 MB)"})
+                tmp = f"{WORK}/up_{mid}.part"; os.makedirs(WORK, exist_ok=True)
+                with open(tmp, "ab" if idx else "wb") as fh: fh.write(base64.b64decode(body.get("data", "")))
+                if idx + 1 < tot: return self.j(200, {"mid": mid, "next": idx + 1})
+                from PIL import Image, ImageOps
+                im = ImageOps.exif_transpose(Image.open(tmp)).convert("RGB"); im.thumbnail((2400, 2400))
+                d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); os.makedirs(d, exist_ok=True)
+                im.save(f"{d}/m_{mid}.jpg", quality=92); os.remove(tmp)
+                return self.j(200, {"mid": mid, "media": f"media:m_{mid}", "w": im.width, "h": im.height})
             if p == "/api/fc/render":
                 proj = funncut.clean_project(body.get("project") or {})
                 known = {c["slot"] for c in pulse.slots()}
@@ -920,8 +933,9 @@ class H(SimpleHTTPRequestHandler):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         import funncut, aiart
         prompt = (q.get("p") or [""])[0][:600]; style = funncut.STYLES.get((q.get("s") or ["cinematic"])[0], funncut.STYLES["cinematic"])
+        if prompt.startswith("media:"): style = ""
         if not prompt: return self.j(400, {"error": "prompt chahiye"})
-        f = aiart.fetch(f"{prompt}, {style}", 1344, 768)
+        f = aiart.fetch(f"{prompt}, {style}" if style else prompt, 1344, 768)
         if not f: return self.j(503, {"error": "tasveer abhi nahi bani (AI limit) — render ke waqt fir koshish hogi"})
         from PIL import Image; import io
         im = Image.open(f); im.thumbnail((640, 640)); b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=84); b = b.getvalue()
@@ -944,7 +958,7 @@ class H(SimpleHTTPRequestHandler):
         """our own factory image for a GitHub render (GitHub-signed token only)"""
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
         k = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
-        if not re.fullmatch(r"f_[0-9a-f]{18}", k): return self.j(400, {"error": "bad key"})
+        if not re.fullmatch(r"f_[0-9a-f]{18}|m_[0-9a-f]{12}", k): return self.j(400, {"error": "bad key"})
         f = os.path.join(os.environ.get("GF_AIART", "/data/aiart"), k + ".jpg")
         if not os.path.exists(f): return self.j(404, {"error": "no image"})
         b = open(f, "rb").read(); self.send_response(200); self.send_header("Content-Type", "image/jpeg")
