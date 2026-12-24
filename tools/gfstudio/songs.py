@@ -123,7 +123,7 @@ def tick():
     # send new songs to Kaggle (one job at a time, max one new job a day)
     busy = any(j["state"] not in ("done", "failed") for j in s["jobs"].values())
     today = datetime.date.today().isoformat()
-    if busy or any(j.get("day") == today and j["state"] != "failed" for j in s["jobs"].values()): return
+    if busy or sum(1 for j in s["jobs"].values() if j.get("day") == today and j["state"] != "failed") >= 2: return  # up to 2 song jobs a day
     todo = [m for f, m in bhajans() if m.ID not in s["audio"] and sum(1 for j in s["jobs"].values() if m.ID in j["ids"] and j["state"] == "failed" and j.get("v", 1) >= KV) < 2][:4]
     if not todo: return
     slug = f"gf-song-{today.replace('-', '')}-{len(s['jobs']) % 10}"

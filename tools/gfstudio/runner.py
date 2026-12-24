@@ -242,6 +242,13 @@ def resolve(job):
 FC_EXTRA = DATA + "/pulse/funncut_topics_extra.md"  # topics the engine writes itself when the list runs low
 
 
+def fc_line(kind, mins, style, t):
+    """one topic-list line; a comedy topic's trailing [cast] becomes its style (comedy-school, comedy-family...)"""
+    m = re.search(r"\[(\w+)\]\s*$", t)
+    if kind == "comedy" and m: style, t = f"{style}-{m.group(1)}", t[:m.start()].strip()
+    return f"{kind} | {mins} | {style} | {t}\n"
+
+
 def fc_refill(kind):
     """the AI researches new topics for a channel kind (original ideas, evergreen, no copying)"""
     import movie
@@ -265,7 +272,7 @@ def fc_refill(kind):
     if kind == "ajab": new = [t for t in new if "|| wiki:" in t]  # a true story needs its source
     mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy"), "ajab": (9, "stickman")}[kind]
     with open(FC_EXTRA, "a", encoding="utf-8") as fh:
-        for t in new: fh.write(f"{kind} | {mins} | {style}-{re.search(r'\[(\w+)\]\s*$', t).group(1) if kind == 'comedy' and re.search(r'\[(\w+)\]\s*$', t) else ''} | {re.sub(r'\s*\[\w+\]\s*$', '', t)}\n".replace("comedy- |", "comedy |").replace(f"{style}- |", f"{style} |"))
+        for t in new: fh.write(fc_line(kind, mins, style, t))
     log("funncut topics refilled", kind, len(new))
 
 
