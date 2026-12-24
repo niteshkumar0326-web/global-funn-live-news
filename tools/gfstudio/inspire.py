@@ -4,7 +4,15 @@ Once a day the engine reads each channel's public video list (titles, length, vi
 import os, re, json, time, urllib.request
 
 DATA = os.environ.get("GF_DATA", "/data"); F = f"{DATA}/pulse/inspire.json"
-CHANNELS = {"UCyVYa8485Ox6kPFPu8jZolw": {"name": "Ravi worldtube", "for": ["jb", "cf2b45e"], "style": "long photoreal itihas/rahasya documentary"}}
+CHANNELS = {"UCyVYa8485Ox6kPFPu8jZolw": {"name": "Ravi worldtube", "for": ["jb", "cf2b45e"], "style": "long photoreal itihas/rahasya documentary"},
+            "@ShreeDhunBhakti": {"name": "Shree Dhun Bhakti", "for": ["jb"], "style": "long naam dhun / mantra chanting (30-60 min) for focus and peace"}}
+
+
+def cid_of(c):
+    """a channel given by @handle: its UC id from the channel page (for the RSS feed)"""
+    if not c.startswith("@"): return c
+    m = re.search(r'"(?:channelId|externalId)":"(UC[\w-]{22})"', _get(f"https://www.youtube.com/{c}"))
+    return m.group(1) if m else c
 
 
 def _get(url):
@@ -45,11 +53,12 @@ def rss(cid):
 
 
 def videos(cid):
+    cid = cid_of(cid)
     try:
         r = rss(cid)
         if r: return r
     except Exception: pass
-    html = _get(f"https://www.youtube.com/channel/{cid}/videos")
+    html = _get((f"https://www.youtube.com/channel/{cid}/videos" if cid.startswith("UC") else f"https://www.youtube.com/{cid}/videos"))
     m = re.search(r"var ytInitialData = (\{.*?\});</script>", html, re.S)
     out = []
     if m:

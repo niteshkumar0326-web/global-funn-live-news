@@ -76,17 +76,39 @@ def main(ep_path, audio, out):
     ep = importlib.import_module(os.path.basename(ep_path)[:-3]); os.makedirs(out, exist_ok=True)
     D = dur(audio)
     arts = load_art(ep, 1280, 720)
-    render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D)
+    loop_min = float(getattr(ep, "LOOP_MINUTES", 0) or 0)
+    if loop_min > D / 60 + 1:
+        # long dhun: the take repeats with 5 s crossfades (its silent intro and tail cut off) into one long track, and one
+        # cycle of pictures (all images, ~45 s each) is rendered once and repeated under it, so 35 minutes renders in minutes
+        body = f"{out}/body.wav"; a0, a1 = min(6.0, D * .05), max(D - 6.0, D * .9)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{a0:.2f}", "-to", f"{a1:.2f}", "-i", audio, "-ar", "48000", "-ac", "2", body], check=True)
+        n = int(loop_min * 60 // ((a1 - a0) - 5)) + 1
+        ins, fc, last = [], "", "[0:a]"
+        for i in range(n): ins += ["-i", body]
+        for i in range(1, n):
+            fc += f"{last}[{i}:a]acrossfade=d=5:c1=tri:c2=tri[x{i}];"; last = f"[x{i}]"
+        long_a = f"{out}/long.m4a"; T = loop_min * 60
+        subprocess.run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex", fc + f"{last}afade=t=in:d=3,afade=t=out:st={T - 6:.1f}:d=6[a]",
+                        "-map", "[a]", "-t", f"{T:.1f}", "-c:a", "aac", "-b:a", "192k", long_a], check=True)
+        cyc = min(T, max(len(arts) * 45.0, 240.0))
+        render(ep, arts, long_a, f"{out}/cycle.mp4", 1280, 720, 0, cyc)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-stream_loop", "-1", "-i", f"{out}/cycle.mp4", "-i", long_a, "-map", "0:v", "-map", "1:a",
+                        "-c:v", "copy", "-c:a", "copy", "-t", f"{T:.1f}", "-movflags", "+faststart", f"{out}/video.mp4"], check=True)
+        for f in (body, f"{out}/cycle.mp4"): os.remove(f)
+        audio, D = long_a, T
+    else:
+        render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D)
     s0 = min(max(0, D * .28), max(0, D - 55)); vert = [cv2.resize(a[:, max(0, (a.shape[1] - int(a.shape[0] * 9 / 16)) // 2):][:, :int(a.shape[0] * 9 / 16)], (720, 1280)) for a in arts]
     render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 720, 1280, s0, min(D, s0 + 52), title_secs=4.0)
     th = frame_of(arts[min(1, len(arts) - 1)], 1280, 720, .5, 0).astype(np.float32)
-    rgb, a = text_rgba((1280, 720), [(getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()), 96, (255, 225, 90, 255), 470, False), ("नया भजन", 48, (255, 255, 255, 255), 60, True)])
+    rgb, a = text_rgba((1280, 720), [(getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()), 96, (255, 225, 90, 255), 470, False), (getattr(ep, "THUMB_SUB", "राम धुन • 35 मिनट" if getattr(ep, "LOOP_MINUTES", 0) else "नया भजन"), 48, (255, 255, 255, 255), 60, True)])
     cv2.imwrite(f"{out}/thumbnail.jpg", np.clip(th * (1 - a) + rgb * a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
     meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "bhajan", "episode": ep.ID, "title": ep.TITLE[:100], "desc": ep.DESC,
             "tags": ep.TAGS, "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts #Bhajan", "short_tags": ep.TAGS,
             "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(D, 1),
             "note": "AI music + voice: YouTube par 'Altered or synthetic content' = Yes."}
     json.dump(meta, open(f"{out}/meta.json", "w"), ensure_ascii=False, indent=1)
+    if os.path.exists(f"{out}/long.m4a"): os.remove(f"{out}/long.m4a")
     print("songvid done", out, round(D, 1), flush=True)
 
 
