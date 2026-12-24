@@ -33,8 +33,9 @@ def worker():
     os.makedirs(LIVE, exist_ok=True)
     while True:
         try:
-            on = str(pulse.settings().get("live_news") or "on").lower() not in ("0", "off", "no") and bool(key())
+            live = str(pulse.settings().get("live_news") or "on").lower() not in ("0", "off", "no")
             for name, script in (("maker", "maker_v3.py"), ("streamer", "streamer.py")):
+                on = live and (name == "maker" or bool(key()))  # the bulletin is made ahead, so it is ready the moment the key is saved
                 p = PROCS.get(name)
                 if on and (p is None or p.poll() is not None):
                     if p is not None: log(name, "exited", p.returncode, "- restarting")
