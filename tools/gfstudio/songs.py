@@ -5,6 +5,7 @@ the long video + Short in CreatorPulse."""
 import os, sys, json, glob, time, threading, subprocess, importlib.util, traceback, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie
+KV = 2  # song kernel version: failures of older versions don't block a retry
 F = f"{pulse.DATA}/pulse/songs.json"; OUTD = f"{pulse.OUT}/songs_audio"; LOCK = threading.Lock()
 
 
@@ -56,12 +57,12 @@ def tick():
     busy = any(j["state"] not in ("done", "failed") for j in s["jobs"].values())
     today = datetime.date.today().isoformat()
     if busy or any(j.get("day") == today and j["state"] != "failed" for j in s["jobs"].values()): return
-    todo = [m for f, m in bhajans() if m.ID not in s["audio"] and sum(1 for j in s["jobs"].values() if m.ID in j["ids"] and j["state"] == "failed") < 2][:4]
+    todo = [m for f, m in bhajans() if m.ID not in s["audio"] and sum(1 for j in s["jobs"].values() if m.ID in j["ids"] and j["state"] == "failed" and j.get("v", 1) >= KV) < 2][:4]
     if not todo: return
     slug = f"gf-song-{today.replace('-', '')}-{len(s['jobs']) % 10}"
     cfg = {"songs": [{"id": m.ID, "caption": m.CAPTION, "lyrics": m.LYRICS, "duration": getattr(m, "DURATION", 180), "lang": getattr(m, "LANG", "hi"), "takes": 1} for m in todo]}
     movie.push(slug, cfg, gpu=True, kernel="songs/song_kernel.py", marker="CFG = {}  # <-- filled by songs.py")
-    s["jobs"][slug] = {"ids": [m.ID for m in todo], "state": "pushed", "day": today, "at": time.time()}; save(s); log("songs pushed", slug, s["jobs"][slug]["ids"])
+    s["jobs"][slug] = {"ids": [m.ID for m in todo], "state": "pushed", "day": today, "at": time.time(), "v": KV}; save(s); log("songs pushed", slug, s["jobs"][slug]["ids"])
 
 
 def worker():

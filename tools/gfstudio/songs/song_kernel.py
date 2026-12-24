@@ -21,8 +21,13 @@ import json, os, sys, time, shutil
 from acestep.handler import AceStepHandler
 from acestep.llm_inference import LLMHandler
 from acestep.inference import GenerationParams, GenerationConfig, generate_music
+import types, torch
+# T4 (pre-Ampere) gets float16 from ACE-Step and the music turns into NaN: make that choice float32 instead
+import acestep.core.generation.handler.init_service_orchestrator as _orch
+_t = types.ModuleType("torch_f32"); _t.__dict__.update(torch.__dict__); _t.float16 = torch.float32; _orch.torch = _t
 cfg = json.load(open("/tmp/ace/cfg.json"))
 dit = AceStepHandler(); dit.initialize_service(project_root="/tmp/ace", config_path="acestep-v15-turbo", device="cuda", offload_to_cpu=True)
+print("ACE dtype:", dit.dtype, flush=True)
 llm = LLMHandler()
 try: llm.initialize(checkpoint_dir="/tmp/ace/checkpoints", lm_model_path="acestep-5Hz-lm-0.6B", backend="pt", device="cuda")
 except Exception as e: print("LM init fail (continue without LM):", e, flush=True); llm = None
