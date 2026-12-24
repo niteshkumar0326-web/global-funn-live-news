@@ -38,7 +38,8 @@ def write_bhajans(s):
     os.makedirs(AUTO, exist_ok=True)
     pending = [m for f, m in bhajans() if m.ID not in s["audio"] and m.ID not in s.get("made", [])]
     want = int(str(pulse.settings().get("bhajans_per_day") or "2") or 2)
-    if len(pending) >= want * 2: return
+    today = datetime.date.today().isoformat()
+    if len(pending) >= want * 2 or s.get("written", {}).get(today, 0) >= want: return  # at most bhajans_per_day new ones a day
     import llm
     k = s.get("auto_n", 0)
     for _ in range(want):
@@ -66,6 +67,7 @@ def write_bhajans(s):
         with open(f"{AUTO}/{bid}.py", "w", encoding="utf-8") as fh:
             fh.write("# written by the AI bhajan writer (original lyrics)\n" + "".join(f"{k2} = {v!r}\n" for k2, v in spec.items()))
         log("new bhajan written", bid, spec["TITLE"][:60])
+        s.setdefault("written", {})[today] = s.get("written", {}).get(today, 0) + 1
     s["auto_n"] = k; save(s)
 
 
@@ -107,7 +109,11 @@ def tick():
             try:
                 subprocess.run([sys.executable, f"{HERE}/songvid.py", f, s["audio"][m.ID], out], check=True, timeout=5400)
                 try:
-                    import cine; cine.finish(f"{out}/video.mp4", f"{out}/video.mp4", "story"); cine.finish(f"{out}/short.mp4", f"{out}/short.mp4", "calm")
+                    import cine
+                    # a long naam-dhun loop (35 min) is too big to finish in memory on the VPS: that OOM-killed the whole engine
+                    # every 9 minutes on 24 Dec. Its picture cycle was already graded by songvid; only the Short gets the finish.
+                    if not getattr(m, "LOOP_MINUTES", 0): cine.finish(f"{out}/video.mp4", f"{out}/video.mp4", "story")
+                    cine.finish(f"{out}/short.mp4", f"{out}/short.mp4", "calm")
                 except Exception as e: log("cine skip", e)
                 s["made"].append(m.ID); rv[m.ID] = SV; save(s); log("song video ready", m.ID)
             except Exception: log("song render fail", m.ID, traceback.format_exc()[-600:])

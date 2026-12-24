@@ -381,7 +381,11 @@ def render_funncut(spec):
 
 def render(spec):
     if spec["type"] == "funncut": return render_funncut(spec)
-    if spec["type"] == "bgm": return make_bgm(spec["job"], post=False)
+    if spec["type"] == "bgm":
+        sl = spec["job"].split(":")[1]; nm = next(((c.get("name", "") + " " + c.get("niche", "")).lower() for c in pulse.slots() if c["slot"] == sl), "")
+        if "julie" in nm and str(pulse.settings().get("jb_raag") or "off").lower() not in ("1", "on", "yes"):
+            raise RuntimeError("julie channels: no BGM music (owner 24 Dec), job dropped")
+        return make_bgm(spec["job"], post=False)
     if spec["type"] == "show": return render_show(spec)
     return make(spec["meta"], post=False)
 
