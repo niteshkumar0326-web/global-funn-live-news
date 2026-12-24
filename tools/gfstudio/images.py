@@ -66,6 +66,8 @@ def tick():
                 shutil.move(f, f"{aiart.CACHE}/{os.path.basename(f)}"); n += 1
             info = {}
             for f in glob.glob(f"{d}/**/done.json", recursive=True): info = json.load(open(f))
+            for f in glob.glob(f"{d}/**/run_log.txt", recursive=True):
+                j["log"] = "\n".join(l for l in open(f, errors="replace").read().splitlines() if " ok " not in l)[-2500:]
             j.update(state="done", got=n, engine=info.get("engine"), minutes=info.get("minutes"))
             wk = s["week"].setdefault(week_id(), 0); s["week"][week_id()] = wk + float(info.get("minutes") or 60)
             s["made"] = s.get("made", 0) + n; shutil.rmtree(d, ignore_errors=True); log("images in", slug, n, info.get("engine"))

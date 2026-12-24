@@ -565,6 +565,7 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/remote/peek": return self.remote_peek()
         if p == "/api/remote/art": return self.remote_art()
         if p in ("/", "/api/status"): return self.j(200, status())
+        if p == "/api/art_thumb": return self.art_thumb()
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
     def gh(self):
@@ -580,6 +581,20 @@ class H(SimpleHTTPRequestHandler):
             job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
         log("REMOTE claimed", job, "run", c.get("run_id"))
         return self.j(200, {"spec": r["spec"]})
+    def art_thumb(self):
+        """small preview of one of our own factory images (public art, no secrets): ?k=f_... or ?n=0 for the newest"""
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query); d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart")
+        k = (q.get("k") or [""])[0]
+        if not re.fullmatch(r"f_[0-9a-f]{18}", k):
+            fs = sorted(glob.glob(d + "/f_*.jpg"), key=os.path.getmtime, reverse=True)
+            n = int((q.get("n") or ["0"])[0] or 0)
+            if n >= len(fs): return self.j(404, {"error": "no image"})
+            k = os.path.basename(fs[n])[:-4]
+        f = os.path.join(d, k + ".jpg")
+        if not os.path.exists(f): return self.j(404, {"error": "no image"})
+        from PIL import Image; import io
+        im = Image.open(f); im.thumbnail((640, 640)); b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=82); b = b.getvalue()
+        self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def remote_art(self):
         """our own factory image for a GitHub render (GitHub-signed token only)"""
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
