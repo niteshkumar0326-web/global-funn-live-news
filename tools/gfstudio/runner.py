@@ -441,7 +441,7 @@ def review_daily(today):
                 if made >= (2 if first else n) or t["title"].lower() in done: continue
                 try: proj = review.plan(t["title"], t.get("kind", "bollywood"), ch, hint=t.get("hint", ""))
                 except Exception as e: log("review skip", t["title"], e); continue
-                hold = first or str(pulse.settings().get("review_auto") or "off").lower() not in ("1", "on", "yes")
+                hold = str(pulse.settings().get("review_auto") or "on").lower() in ("0", "off", "no")  # Nitesh: no samples, upload directly
                 os.makedirs(FC_DIR, exist_ok=True)
                 json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True, "hold": hold}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
                 with LOCK:
@@ -456,7 +456,7 @@ def review_daily(today):
 
 def release_held():
     """upload a held sample once Nitesh says yes (setting approve_<name> on, or review_auto on)"""
-    st = pulse.settings(); auto = str(st.get("review_auto") or "").lower() in ("1", "on", "yes")
+    st = pulse.settings(); auto = str(st.get("review_auto") or "on").lower() not in ("0", "off", "no")
     for name, sls in list(STATE.get("held", {}).items()):
         if auto or str(st.get("approve_" + name) or "").lower() in ("1", "on", "yes"):
             for sl in sls:
