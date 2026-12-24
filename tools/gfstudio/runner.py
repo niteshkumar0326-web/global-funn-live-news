@@ -223,9 +223,34 @@ def resolve(job):
     return {"type": "topic", "job": job, "meta": meta} if meta else None
 
 
+FC_EXTRA = DATA + "/pulse/funncut_topics_extra.md"  # topics the engine writes itself when the list runs low
+
+
+def fc_refill(kind):
+    """the AI researches new topics for a channel kind (original ideas, evergreen, no copying)"""
+    import movie
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    if not key: return
+    have = [t["topic"] for t in fc_topics()]
+    about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
+             "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
+             "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers"}[kind]
+    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+    d = g.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
+                   f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
+                   'JSON: {"topics": ["..."]}', max_new=1500)
+    new = [str(x).replace("|", "-").strip()[:140] for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
+    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic")}[kind]
+    with open(FC_EXTRA, "a", encoding="utf-8") as fh:
+        for t in new: fh.write(f"{kind} | {mins} | {style} | {t}\n")
+    log("funncut topics refilled", kind, len(new))
+
+
 def fc_topics():
     out = []
-    for ln in open(f"{APP}/series/funncut_topics.md", encoding="utf-8"):
+    lines = list(open(f"{APP}/series/funncut_topics.md", encoding="utf-8"))
+    if os.path.exists(FC_EXTRA): lines += list(open(FC_EXTRA, encoding="utf-8"))
+    for ln in lines:
         if ln.startswith("#") or ln.count("|") < 3: continue
         ch, mins, style, topic = [x.strip() for x in ln.split("|", 3)]
         out.append({"ch": ch, "mins": float(mins or 4), "style": style, "topic": topic, "id": zlib.crc32(topic.encode()).to_bytes(4, "big").hex()})
@@ -279,6 +304,12 @@ def fc_autopilot(today):
         except Exception as e:
             log("funncut autopilot fail", t["topic"], e)
     for t in picks: threading.Thread(target=work, args=(t,), daemon=True).start()
+    def refill():
+        for k in kinds:
+            if sum(1 for t in fc_topics() if t["ch"] == k and t["id"] not in done) < 3 and fc_slot(k):
+                try: fc_refill(k)
+                except Exception as e: log("funncut refill", k, e)
+    threading.Thread(target=refill, daemon=True).start()
 
 
 def render_funncut(spec):
