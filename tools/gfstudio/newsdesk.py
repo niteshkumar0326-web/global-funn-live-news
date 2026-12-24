@@ -78,7 +78,7 @@ def clips(queries, n=4):
 
 
 def cycle():
-    s = st(); have = {x["id"]: x for x in s["stories"]}; fresh = []
+    s = st(); have = {x["id"]: x for x in s["stories"] + s.get("archive", [])}; fresh = []
     for cat, url in FEEDS:
         try:
             for it in rss(url, PER_CAT[cat] + 4):
@@ -103,11 +103,15 @@ def cycle():
     # rolling rundown: newest first, keep a mix of categories
     allst = sorted(have.values(), key=lambda x: x["at"], reverse=True)
     pick, per = [], {}
-    for x in allst:
+    for x in allst:  # first pass: a mix of categories
         if per.get(x["cat"], 0) >= PER_CAT.get(x["cat"], 2) + 1: continue
         pick.append(x); per[x["cat"]] = per.get(x["cat"], 0) + 1
         if len(pick) >= KEEP: break
-    s = {"stories": pick, "updated": datetime.datetime.now(IST).isoformat(timespec="minutes")}
+    for x in allst:  # then fill the ~30 minutes with the next newest stories (stories stay up to 6 hours)
+        if len(pick) >= KEEP: break
+        if x not in pick and x["at"] >= (datetime.datetime.now(IST) - datetime.timedelta(hours=6)).isoformat(timespec="minutes"): pick.append(x)
+    have = {x["id"]: x for x in allst[:120]}  # remember what was covered, so it is not written twice
+    s = {"stories": pick, "archive": [x for x in have.values() if x not in pick], "updated": datetime.datetime.now(IST).isoformat(timespec="minutes")}
     save(s); log("rundown", len(pick), "stories,", len(fresh), "new")
 
 
@@ -125,4 +129,5 @@ def start():
     if str(pulse.settings().get("newsdesk") or "on").lower() not in ("0", "off", "no"): threading.Thread(target=worker, daemon=True).start()
 
 
-def public(): return st()
+def public():
+    s = st(); return {"stories": s.get("stories", []), "updated": s.get("updated")}
