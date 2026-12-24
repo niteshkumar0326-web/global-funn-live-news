@@ -1,7 +1,7 @@
 """GLOBAL FUNN Live News on the engine: runs the bulletin maker (tools/live_vps/maker_v3.py, 30-min rolling film-style
 bulletin from the newsdesk) and the YouTube Live streamer as supervised child processes. The stream key is saved in
 CreatorPulse Settings (yt_stream_key) and handed to the streamer only through its environment — never logged or shown."""
-import os, sys, time, json, threading, subprocess
+import os, sys, time, json, glob, threading, subprocess
 import pulse
 
 LIVE = os.path.join(pulse.DATA, "live"); SRC = os.environ.get("LIVE_SRC", "/tmp/repo/tools/live_vps")
@@ -48,7 +48,53 @@ def worker():
         time.sleep(30)
 
 
-def start(): threading.Thread(target=worker, daemon=True).start()
+def _uploads_on():
+    """until the 24x7 live stream runs (no stream key yet), the newest bulletin is also uploaded to GLOBAL FUNN as a video
+    every few hours; the moment the key is saved, news goes to the live stream only (setting news_upload: off stops it too)"""
+    s = pulse.settings()
+    return not key() and str(s.get("news_upload") or "on").lower() not in ("0", "off", "no")
+
+
+def upload_bulletin():
+    import datetime, shutil
+    st = json.load(open(os.path.join(LIVE, "status.json"), encoding="utf-8"))
+    src = os.path.join(LIVE, "current.mp4")
+    if not os.path.exists(src) or (st.get("minutes") or 0) < 5: return
+    if st.get("updated") == STATE.get("last"): return
+    now = pulse.now(); vid = "news-" + now.strftime("%Y%m%d-%H%M"); d = os.path.join(pulse.OUT, vid); os.makedirs(d, exist_ok=True)
+    shutil.copy(src, os.path.join(d, "video.mp4"))
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "6", "-i", os.path.join(d, "video.mp4"), "-frames:v", "1", "-vf", "scale=1280:720",
+                    os.path.join(d, "thumbnail.jpg")])
+    heads = [s.get("head") for s in st.get("stories", []) if s.get("head")]
+    hindi_time = now.strftime("%d-%m-%Y, %I:%M %p")
+    title = f"आज की बड़ी खबरें | {heads[0][:45] if heads else 'Top News'} | GLOBAL FUNN News {now.strftime('%d %b %I %p')}"
+    desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{st.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
+            "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
+            "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
+    pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
+                    "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
+                    "ai": True, "publish_at": now.isoformat(timespec="minutes")})
+    STATE["last"] = st.get("updated"); STATE["at"] = time.time(); log("bulletin queued for upload:", vid, st.get("minutes"), "min")
+    for old in sorted(glob.glob(os.path.join(pulse.OUT, "news-*")))[:-3]:  # keep the last 3 news folders only
+        if not any(p.get("src", "").startswith(os.path.basename(old) + "/") and p["status"] in ("scheduled", "due", "uploading") for p in pulse.posts()):
+            shutil.rmtree(old, ignore_errors=True)
+
+
+STATE = {"last": None, "at": 0}
+
+
+def uploader():
+    time.sleep(120)
+    while True:
+        try:
+            every = float(pulse.settings().get("news_upload_hours") or 2)
+            if _uploads_on() and time.time() - STATE["at"] >= every * 3600: upload_bulletin()
+        except Exception as e: log("news upload", e)
+        time.sleep(300)
+
+
+def start():
+    threading.Thread(target=worker, daemon=True).start(); threading.Thread(target=uploader, daemon=True).start()
 
 
 def public():
@@ -56,5 +102,5 @@ def public():
     try: st = json.load(open(os.path.join(LIVE, "status.json"), encoding="utf-8"))
     except Exception: pass
     return {"key_saved": bool(key()), "maker": bool(PROCS.get("maker") and PROCS["maker"].poll() is None),
-            "streamer": bool(PROCS.get("streamer") and PROCS["streamer"].poll() is None),
+            "streamer": bool(PROCS.get("streamer") and PROCS["streamer"].poll() is None), "uploading_bulletins": _uploads_on(),
             "bulletin": {k: st.get(k) for k in ("updated", "minutes", "version")}, "stories": [s.get("head") for s in st.get("stories", [])][:20]}
