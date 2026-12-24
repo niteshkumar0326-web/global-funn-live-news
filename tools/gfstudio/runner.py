@@ -331,6 +331,10 @@ def disk_guard():
 
 
 def worker():
+    if "fc_topics_done" not in STATE:  # first start with FunnCut autopilot: make today's two right away
+        try:
+            with LOCK: fc_autopilot(now().strftime("%Y-%m-%d"))
+        except Exception as e: log("funncut autopilot", e)
     while True:
         try:
             stale = remote_take_stale()
