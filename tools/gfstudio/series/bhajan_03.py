@@ -1,5 +1,6 @@
 # Sample of the new filmy-style bhajan for Julie Bhakti Sagar (original lyrics, AI music/voice/pictures)
 ID = "bhajan_03"; SLOT = "jb"; CHANNEL = "Julie Bhakti Sagar"
+HOLD = True  # sample: Nitesh listens first (preview link), upload only after his yes
 TITLE = "सांवरे तेरी मुरली ने दिल चुरा लिया | नया कृष्ण भजन 2026 | Filmy Krishna Bhajan | Julie Bhakti Sagar"
 SHORT_TITLE = "सांवरे तेरी मुरली ने दिल चुरा लिया 🦚 #Shorts #KrishnaBhajan"
 DESC = ("सांवरे की मुरली की धुन पर एक नया फ़िल्मी अंदाज़ का कृष्ण भजन। 🦚\n"

@@ -114,7 +114,8 @@ def tick():
     # upload: only after Nitesh approved (he listened to the first bhajan on 24 Dec and said upload; later ones go automatically)
     auto = str(pulse.settings().get("songs_autoplan") or "on").lower() not in ("0", "off", "no", "false")
     for f, m in bhajans():
-        if auto and m.ID in s["made"] and m.ID not in s.setdefault("planned", []) and rv.get(m.ID, 1) >= SV:
+        hold = getattr(m, "HOLD", False) and m.ID not in s.get("approved", []) and str(pulse.settings().get("approve_" + m.ID) or "").lower() not in ("1", "on", "yes")
+        if auto and not hold and m.ID in s["made"] and m.ID not in s.setdefault("planned", []) and rv.get(m.ID, 1) >= SV:
             try:
                 pulse.autoplan(m.SLOT, f"show-{m.ID}"); s["planned"].append(m.ID); save(s); log("song video planned", m.ID, "->", m.SLOT)
             except Exception as e:
