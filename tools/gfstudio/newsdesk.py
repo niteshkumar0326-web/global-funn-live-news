@@ -62,6 +62,11 @@ def write_reports(items):
     return {int(x["i"]): x for x in (d.get("r") if isinstance(d, dict) else d) or [] if str(x.get("i", "")).isdigit() and x.get("body")}
 
 
+CATQ = {"देश": ["india city traffic", "india crowd", "indian train", "new delhi"], "झारखंड": ["india village", "coal mine", "india rural road", "ranchi"],
+        "कारोबार": ["stock market", "money rupee", "business office", "factory"], "खेल": ["cricket", "football match", "stadium", "athlete running"],
+        "टेक": ["smartphone", "technology data", "computer code", "artificial intelligence"], "दुनिया": ["world map", "airport", "city skyline", "ship port"]}
+
+
 def clips(queries, n=4):
     """free stock video clips (Pixabay, free for commercial use) for a story, if a Pixabay key is saved"""
     key = (pulse.settings().get("pixabay_key") or "").strip(); out = []
@@ -99,7 +104,7 @@ def cycle():
             have[it["id"]] = {"id": it["id"], "cat": it["cat"], "kicker": str(r.get("kicker", it["cat"]))[:16], "head": str(r.get("head") or it["head"])[:110],
                               "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"],
                               "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3],
-                              "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3]),
+                              "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3] + CATQ.get(it["cat"], [])[:2], n=3),
                               "related_src": [], "at": now}
     # rolling rundown: newest first, keep a mix of categories
     allst = sorted(have.values(), key=lambda x: x["at"], reverse=True)

@@ -566,7 +566,15 @@ _CF = {"at": 0, "res": None}
 def _keys_public():
     """Only yes/no and a check result, never a key."""
     import urllib.request, json as _j, time as _t
-    s = pulse.settings(); out = {k: bool((s.get(k) or "").strip()) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "kaggle_key", "pollinations_key")}
+    s = pulse.settings(); out = {k: bool((s.get(k) or "").strip()) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "kaggle_key", "pollinations_key", "pixabay_key", "yt_stream_key", "tg_token")}
+    pk = (s.get("pixabay_key") or "").strip()
+    if pk and (_t.time() - _CF.get("px_at", 0) > 600 or _CF.get("px_sig") != hash(pk)):
+        try:
+            d = _j.load(urllib.request.urlopen("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": pk, "q": "india city", "per_page": 3}), timeout=15))
+            _CF["px"] = {"ok": True, "videos_found": d.get("totalHits", 0)}
+        except Exception as e: _CF["px"] = {"ok": False, "error": str(e)[:80].replace(pk, "***")}
+        _CF["px_at"] = _t.time(); _CF["px_sig"] = hash(pk)
+    if pk: out["pixabay_check"] = _CF.get("px")
     acc, tok = (s.get("cf_account") or "").strip(), (s.get("cf_token") or "").strip()
     if acc and tok and (_t.time() - _CF["at"] > 300 or _CF.get("sig") != hash(acc + tok)):
         res = {}
