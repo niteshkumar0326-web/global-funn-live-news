@@ -184,7 +184,11 @@ class GeminiLLM:
             names = [x["name"].split("/")[-1] for x in ms if "generateContent" in x.get("supportedGenerationMethods", [])]
             bad = ("tts", "image", "embedding", "audio", "live", "vision")
             names = [n for n in names if n.startswith("gemini") and not any(b in n for b in bad)]
-            def pick(word): return sorted([n for n in names if word in n], key=lambda n: ("preview" in n or "exp" in n, n), reverse=False)
+            names = [n for n in names if not n.startswith(("gemini-1", "gemini-2"))]  # Gemini 2.x answers 404 for new users since Dec 2026
+            def ver(n):
+                import re as _re
+                v = _re.search(r"gemini-(\d+(?:\.\d+)?)", n); return float(v.group(1)) if v else 0
+            def pick(word): return sorted([n for n in names if word in n], key=lambda n: ("preview" in n or "exp" in n, -ver(n), n))  # newest stable first
             want = (pulse.settings().get("movie_gemini_model") or "").strip()
             order = ([want] if want in names else []) + pick("neon") + pick("pro") + pick("helium") + \
                     [n for n in pick("flash") if "lite" not in n] + pick("flash-lite")

@@ -30,7 +30,12 @@ def ask_json(sys_msg, user, max_new=6000, prefer=None):
     for p in order:
         try:
             if p == "groq" and s.get("groq_key"):
-                return _parse(_openai("https://api.groq.com/openai/v1/chat/completions", s["groq_key"], "llama-3.3-70b-versatile", sys_msg, user, min(max_new, 8000)))
+                for m in ("openai/gpt-oss-120b", "qwen/qwen3.6-27b"):  # llama-3.3-70b-versatile was retired by Groq on 16 Aug 2026
+                    if m in DEAD: continue
+                    try: return _parse(_openai("https://api.groq.com/openai/v1/chat/completions", s["groq_key"], m, sys_msg, user, min(max_new, 8000)))
+                    except Exception as e:
+                        if "404" in str(e) or "decommissioned" in str(e): DEAD.add(m)
+                        errs.append(f"groq {m}: {str(e)[:80]}")
             if p == "openrouter" and s.get("openrouter_key"):
                 for m in ("meta-llama/llama-3.3-70b-instruct:free", "deepseek/deepseek-chat-v3-0324:free"):
                     if m in DEAD: continue
