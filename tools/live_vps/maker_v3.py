@@ -263,26 +263,138 @@ def once():
     log(f"bulletin v3 ready: {len(stories)} stories, {dur / 60:.1f} min, made in {time.time() - t0:.0f}s")
 
 
+# ---------- formats for the uploaded bulletins (rotate, like a TV channel's day: speed news, Top 10, explainer, regional, full) ----------
+FORMATS = {
+    "vishesh":   {"label": "VISHESH", "hi": "खास रिपोर्ट", "accent": (200, 30, 60), "title": "विशेष: {lead} | पूरा मामला समझिए + बाकी बड़ी खबरें"},
+    "superfast": {"label": "SUPERFAST", "hi": "सुपरफास्ट खबरें", "accent": (230, 110, 0), "title": "Superfast News: अभी की {n} बड़ी खबरें फटाफट | {lead}"},
+    "top10":     {"label": "TOP 10", "hi": "टॉप 10 खबरें", "accent": (0, 120, 220), "title": "Top 10 News: आज की 10 बड़ी खबरें | {lead}"},
+    "jharkhand": {"label": "JHARKHAND", "hi": "झारखंड बुलेटिन", "accent": (0, 150, 100), "title": "झारखंड की बड़ी खबरें | धनबाद-रांची समेत पूरे राज्य से | {lead}"},
+    "kaam":      {"label": "KAAM KI KHABAR", "hi": "आपके काम की खबरें", "accent": (0, 140, 160), "title": "आपके काम की खबरें: {lead} | योजना, नौकरी, दाम, मौसम"},
+    "full":      {"label": "BULLETIN", "hi": "विस्तार से खबरें", "accent": (120, 60, 210), "title": "आज की बड़ी खबरें विस्तार से | {lead} | {n} खबरें"},
+}
+ORDER = ["superfast", "vishesh", "jharkhand", "top10", "kaam", "full", "superfast", "vishesh", "top10", "jharkhand", "full"]
+BRAND = "ग्लोबल फन न्यूज़ — शोर नहीं, सीधी बात"
+
+
+def short_text(s, words=55):
+    """speed-news read: the first sentences of the report, about 25 seconds"""
+    out, n = [], 0
+    for sent in [x.strip() for x in s.get("body", "").replace("?", "।").split("।") if x.strip()]:
+        out.append(sent); n += len(sent.split())
+        if n >= words: break
+    return "। ".join(out) + "।"
+
+
+def badge(ov, fmt, num=None):
+    """the format's own look on top of the story graphics: coloured band with the show name, countdown number"""
+    from PIL import ImageDraw
+    f = FORMATS[fmt]; d = ImageDraw.Draw(ov)
+    d.rounded_rectangle([24, 84, 24 + 250, 130], 10, fill=f["accent"]); text(d, (149, 107), f["label"] + " • " + f["hi"], F(22, 800), WHITE, anchor="mm")
+    if num is not None:
+        d.ellipse([24, 146, 154, 276], fill=f["accent"], outline=GOLD, width=5); text(d, (89, 211), str(num), F(70, 900), WHITE, anchor="mm")
+    return ov
+
+
+def thumb(fmt, lead, frame_src, out):
+    """custom thumbnail: a frame of the bulletin, dark gradient, big format badge, the lead headline in 2 lines"""
+    from PIL import Image, ImageDraw
+    try: bg = Image.open(frame_src).convert("RGB").resize((1280, 720))
+    except Exception: bg = v2.background(None, 7).convert("RGB")
+    o = Image.new("RGBA", (1280, 720), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
+    for y in range(720): d.line([(0, y), (1280, y)], fill=(0, 0, 0, int(40 + 170 * (y / 720) ** 1.4)))
+    f = FORMATS[fmt]
+    d.rounded_rectangle([40, 40, 40 + 30 + int(v2.tlen(d, f["label"], F(64, 900))), 140], 18, fill=f["accent"]); text(d, (55, 48), f["label"], F(64, 900), WHITE)
+    text(d, (44, 150), f["hi"], F(44, 800), GOLD); text(d, (1236, 60), "GLOBAL FUNN NEWS", F(34, 900), GOLD, anchor="ra")
+    y = 720 - 60 - 2 * 92
+    for ln in wrap(d, lead, F(76, 900), 1200)[:2]: text(d, (44, y), ln, F(76, 900), WHITE); y += 92
+    d.rectangle([0, 712, 1280, 720], fill=f["accent"])
+    Image.alpha_composite(bg.convert("RGBA"), o).convert("RGB").save(out, quality=90)
+
+
+def _dur(p):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p], capture_output=True, text=True).stdout or 0)
+
+
 def fresh_bulletin(stories, segs, stamp, now):
-    """the bulletin for a YouTube upload holds only stories that no earlier uploaded bulletin carried (ids the engine wrote
-    to uploaded_ids.json), with its own intro: every uploaded video is all-fresh news"""
+    """the bulletin for a YouTube upload: only stories no earlier upload carried (uploaded_ids.json from the engine), in the next
+    format of the rotation that the fresh stories allow, with its own intro, look, thumbnail and chapters. Built about every 100 min."""
+    if os.path.exists(P("uploads_off")): return {}  # the live stream carries the news now: no upload bulletins to build
     try: done = set(json.load(open(P("uploaded_ids.json"))))
     except Exception: done = set()
-    new = [(s, P(f"seg/s2_{s['id']}.mp4")) for s in stories if s["id"] not in done and os.path.exists(P(f"seg/s2_{s['id']}.mp4"))]
+    try: last = json.load(open(P("fresh_meta.json")))
+    except Exception: last = {}
+    if last.get("made") and time.time() - last.get("t", 0) < 100 * 60 and os.path.exists(P("fresh.mp4")): return last
+    new = [s for s in stories if s["id"] not in done]
     if len(new) < 4: return {"count": len(new)}
-    ns = [s for s, _ in new]; heads = [{"head": s["head"]} for s in ns]
-    intro = "नमस्कार, आप देख रहे हैं ग्लोबल फन न्यूज़। पेश हैं अभी की ताज़ा खबरें। " + "। ".join(s["head"] for s in ns[:5]) + "। अब विस्तार से।"
-    used = set()
-    first = segment("fintro_" + now.strftime("%Y%m%d%H%M"), intro, visuals(ns[0], 0, used), headline_overlay(ns, stamp, "अभी की ताज़ा खबरें"), heads, 2)
-    lst = P("work/flist.txt")
-    with open(lst, "w") as f:
-        for sp in [first] + [sp for _, sp in new] + [segs[-1]]: f.write(f"file '{sp}'\n")
+    jh = [s for s in new if s.get("cat") == "झारखंड"]; vi = [s for s in new if s.get("vishesh")]
+    k = last.get("k", -1)
+    for step in range(1, len(ORDER) + 1):
+        fmt = ORDER[(k + step) % len(ORDER)]
+        if fmt == "vishesh" and not vi: continue
+        if fmt == "jharkhand" and len(jh) < 4: continue
+        if fmt == "top10" and len(new) < 10: continue
+        if fmt == "superfast" and len(new) < 8: continue
+        if fmt == "kaam" and sum(1 for s in new if s.get("tag") == "kaam") < 4: continue
+        break
+    else: fmt = "full"
+    k = ORDER.index(fmt) if fmt in ORDER else k
+    f = FORMATS[fmt]; used = set(); parts = []; chapters = []
+    if fmt == "vishesh":
+        lead = vi[0]; rest = [s for s in new if s is not lead][:12]; pick = [lead] + rest
+    elif fmt == "jharkhand": pick = jh[:12]; lead = pick[0]
+    elif fmt == "top10": pick = new[:10]; lead = pick[0]
+    elif fmt == "kaam": pick = [s for s in new if s.get("tag") == "kaam"][:12]; lead = pick[0]
+    else: pick = new[:20]; lead = pick[0]
+    heads = [{"head": s["head"]} for s in pick]
+    intro = (f"नमस्कार, आप देख रहे हैं {BRAND}। यह है {f['hi']}। " +
+             ("आज खास रिपोर्ट में समझिए: " + lead["vishesh"]["title"] + "। उसके बाद बाकी बड़ी खबरें। " if fmt == "vishesh" else
+              "गिनती शुरू होती है दसवीं खबर से। " if fmt == "top10" else "पेश हैं अभी की बड़ी खबरें। " + "। ".join(s["head"] for s in pick[:4]) + "। "))
+    parts.append(("शुरुआत: " + f["hi"], segment(f"fi_{fmt}_{now.strftime('%Y%m%d%H%M')}", intro, visuals(lead, 0, used), badge(headline_overlay(pick, stamp, f["hi"]), fmt), heads, 3)))
+    if fmt == "vishesh":
+        v = lead["vishesh"]; vs = dict(lead, clips=v.get("clips") or lead.get("clips"), shots=v.get("shots") or lead.get("shots"))
+        for j, p in enumerate(v["parts"]):
+            sp = segment(f"vs_{lead['id']}_{j}", p["h"] + "। " + p["t"], visuals(dict(vs, id=f"{lead['id']}v{j}", clips=(vs.get("clips") or [])[j:] ), j, used),
+                         badge(story_overlay(dict(lead, kicker=p["h"], head=v["title"]), None, stamp), fmt), [{"head": x["head"]} for x in rest][:8], 40 + j)
+            parts.append(((v["title"] if j == 0 else p["h"]), sp))
+        body = rest
+    else: body = pick
+    order = list(reversed(body)) if fmt == "top10" else body
+    good = next((s for s in new if s.get("tag") == "achhi" and s not in order and s is not lead), None) or \
+        next((s for s in order[:-1] if s.get("tag") == "achhi"), None)
+    if good and fmt != "top10":  # every bulletin signs off with a piece of good news
+        order = [s for s in order if s is not good] + [good]; pick = pick + ([good] if good not in pick else [])
+    for i, s in enumerate(order):
+        try:
+            num = (len(order) - i) if fmt == "top10" else None
+            if fmt in ("full", "jharkhand") and os.path.exists(P(f"seg/s2_{s['id']}.mp4")):
+                sp = P(f"seg/s2_{s['id']}.mp4")  # the full report, as already rendered for the live stream
+            else:
+                txt = (f"नंबर {num}। " if num else ("और अब आज की अच्छी खबर। " if s is good else "")) + f"{s['head']}। " + short_text(s, 70 if fmt == "top10" else 50)
+                vis = visuals(s, i + 1, used)[:3]; cr = next((x["credit"] for x in vis if x.get("credit")), "")
+                sp = segment(f"q{fmt[:2]}_{s['id']}", txt, vis, badge(story_overlay(s, {"credit": cr} if cr else None, stamp), fmt, num),
+                             [h for h in heads if h["head"] != s["head"]][:8], int(s["id"][:6], 16) + 7)
+            parts.append(((f"#{num} " if num else ("आज की अच्छी खबर: " if s is good else "")) + s["head"], sp))
+        except Exception as e: log("format story", fmt, s.get("id"), repr(e)[:150])
+    parts.append(("आगे देखते रहिए", segs[-1]))
+    lst = P("work/flist.txt"); t = 0.0
+    with open(lst, "w") as fh:
+        for title, sp in parts:
+            fh.write(f"file '{sp}'\n"); chapters.append({"t": round(t), "title": title[:90]}); t += _dur(sp)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", P("work/fresh.mp4")], check=True)
     os.replace(P("work/fresh.mp4"), P("fresh.mp4"))
-    d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("fresh.mp4")], capture_output=True, text=True).stdout or 0)
-    for f in glob.glob(P("seg/fintro_*.mp4")):
-        if f != first and time.time() - os.path.getmtime(f) > 3 * 3600: os.remove(f)
-    return {"count": len(ns), "ids": [s["id"] for s in ns], "heads": [s["head"] for s in ns], "minutes": round(d / 60, 1), "made": now.isoformat(timespec="minutes")}
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "12", "-i", P("fresh.mp4"), "-frames:v", "1", P("work/tf.jpg")])
+        thumb(fmt, (lead.get("vishesh") or {}).get("title") if fmt == "vishesh" else lead["head"], P("work/tf.jpg"), P("fresh_thumb.jpg"))
+    except Exception as e: log("thumb", repr(e)[:120])
+    for g in glob.glob(P("seg/fi_*.mp4")) + glob.glob(P("seg/q*_*.mp4")) + glob.glob(P("seg/vs_*.mp4")):
+        if time.time() - os.path.getmtime(g) > 4 * 3600: os.remove(g)
+    lead_head = (lead.get("vishesh") or {}).get("title") if fmt == "vishesh" else lead["head"]
+    info = {"count": len(pick), "ids": [s["id"] for s in pick], "heads": [s["head"] for s in pick], "minutes": round(t / 60, 1),
+            "made": now.isoformat(timespec="minutes"), "t": time.time(), "k": k, "format": fmt, "label": f["label"],
+            "title": f["title"].format(lead=lead_head[:50], n=len(pick)), "chapters": chapters}
+    json.dump(info, open(P("fresh_meta.json"), "w"), ensure_ascii=False)
+    log(f"{fmt} bulletin for upload: {len(pick)} fresh stories, {t / 60:.1f} min")
+    return info
 
 
 def main():

@@ -68,13 +68,19 @@ def upload_bulletin():
     now = pulse.now(); vid = "news-" + now.strftime("%Y%m%d-%H%M"); d = os.path.join(pulse.OUT, vid); os.makedirs(d, exist_ok=True)
     shutil.copy(src, os.path.join(d, "video.mp4"))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "6", "-i", os.path.join(d, "video.mp4"), "-frames:v", "1", "-vf", "scale=1280:720",
-                    os.path.join(d, "thumbnail.jpg")])
+                    os.path.join(d, "thumbnail.jpg")])  # replaced below by the format's own thumbnail when there is one
     heads = fr.get("heads") or []
     hindi_time = now.strftime("%d-%m-%Y, %I:%M %p")
-    title = f"आज की बड़ी खबरें | {heads[0][:45] if heads else 'Top News'} | GLOBAL FUNN News {now.strftime('%d %b %I %p')}"
+    title = (fr.get("title") or f"आज की बड़ी खबरें | {heads[0][:45] if heads else 'Top News'}") + f" | GLOBAL FUNN News {now.strftime('%d %b')}"
+    if len(title) > 100: title = fr.get("title", title)[:100]
+    th = os.path.join(LIVE, "fresh_thumb.jpg")
+    if os.path.exists(th): shutil.copy(th, os.path.join(d, "thumbnail.jpg"))
+    ch = [c for c in (fr.get("chapters") or []) if isinstance(c.get("t"), (int, float))]
+    ch = [c for i, c in enumerate(ch) if i == 0 or c["t"] - ch[i - 1]["t"] >= 10]
+    chap = ("\n\nChapters:\n" + "\n".join(f"{int(c['t']) // 60}:{int(c['t']) % 60:02d} {c['title']}" for c in ch[:40])) if len(ch) >= 3 else ""
     desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{fr.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
             "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
-            "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
+            chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
     pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
@@ -97,7 +103,10 @@ def uploader():
     while True:
         try:
             every = float(pulse.settings().get("news_upload_hours") or 2)
-            if _uploads_on() and time.time() - STATE["at"] >= every * 3600: upload_bulletin()
+            on = _uploads_on(); flag = os.path.join(LIVE, "uploads_off")
+            if on and os.path.exists(flag): os.remove(flag)
+            if not on and not os.path.exists(flag): open(flag, "w").close()
+            if on and time.time() - STATE["at"] >= every * 3600: upload_bulletin()
         except Exception as e: log("news upload", e)
         time.sleep(300)
 

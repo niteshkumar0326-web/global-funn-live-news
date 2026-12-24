@@ -11,12 +11,13 @@ F = f"{pulse.DATA}/pulse/newsdesk.json"; LOCK = threading.Lock()
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 def _q(q): return "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " when:1d") + "&hl=hi&gl=IN&ceid=IN:hi"
 FEEDS = [("देश", "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"),
-         ("झारखंड", _q("झारखंड OR धनबाद OR रांची")),
+         ("झारखंड", _q("धनबाद OR बोकारो OR कोयलांचल OR झरिया")),  # our home ground first: Dhanbad / Koylanchal
+         ("झारखंड", _q("झारखंड OR रांची OR जमशेदपुर")),
          ("कारोबार", _q("शेयर बाजार OR कारोबार OR अर्थव्यवस्था")),
          ("खेल", _q("क्रिकेट OR खेल")),
          ("टेक", _q("स्मार्टफोन OR टेक्नोलॉजी OR AI")),
          ("दुनिया", _q("अंतरराष्ट्रीय OR दुनिया"))]
-PER_CAT = {"देश": 8, "झारखंड": 4, "कारोबार": 3, "खेल": 3, "टेक": 3, "दुनिया": 4}
+PER_CAT = {"देश": 8, "झारखंड": 5, "कारोबार": 3, "खेल": 3, "टेक": 3, "दुनिया": 4}
 KEEP = 27  # stories in the rolling ~30 minute rundown (~140 words each ≈ 1 min of speech)
 
 
@@ -56,9 +57,10 @@ def write_reports(items):
         "if it is clearly about the very same event; never mix two different events in one report. Return ONLY JSON.",
         f"Stories:\n{lst}\n\nFor each story write: kicker (1-2 word Hindi label, max 12 letters, like 'बड़ी खबर', 'मौसम', 'कारोबार'), head (clean Hindi headline <80 chars), "
         "body (160-220 words spoken Hindi for a TV anchor: what happened, background that is IN the given headlines, what the related outlets add; simple, clear, attributed, ends with the source names), place (one English word for a "
-        "photo search: city/topic, never a person's name), shots (3 short English stock-video search phrases that SHOW the story like a film: "
+        "photo search: city/topic, never a person's name), tag ('achhi' if it is genuinely good/positive news, 'kaam' if it is practical "
+        "news people can use — prices, schemes, exams, jobs, weather, trains, rules — else ''), shots (3 short English stock-video search phrases that SHOW the story like a film: "
         "places, objects, actions, weather, crowds from far — never a person's name, never logos). "
-        'JSON: {"r": [{"i": 0, "kicker": "...", "head": "...", "body": "...", "place": "...", "shots": ["...", "...", "..."]}]}', max_new=7000)
+        'JSON: {"r": [{"i": 0, "kicker": "...", "head": "...", "body": "...", "place": "...", "tag": "", "shots": ["...", "...", "..."]}]}', max_new=7000)
     return {int(x["i"]): x for x in (d.get("r") if isinstance(d, dict) else d) or [] if str(x.get("i", "")).isdigit() and x.get("body")}
 
 
@@ -81,6 +83,26 @@ def clips(queries, n=4):
         except Exception as e: log("pixabay", str(e)[:80])
         if len(out) >= n: break
     return out[:n]
+
+
+def write_vishesh(it):
+    """'Vishesh' explainer for the biggest new story: what happened, the background, why it matters, what is next —
+    only facts from its headlines plus plain, undisputed general context (what an institution is, how a process works)"""
+    import llm
+    d = llm.ask_json(
+        "You are the explainer editor of a Hindi TV news channel. Explain one news story for ordinary viewers. HARD RULES: the facts of the "
+        "event come ONLY from the given headline and related lines (same event only); you may add plain, undisputed general context (what an "
+        "institution or law is, how a process works) but never new numbers, names, quotes, causes or predictions; attribute event facts "
+        "('रिपोर्ट के मुताबिक'); neutral, no opinion. Return ONLY JSON.",
+        f"Story: {it['head']} — {it['src']}\nrelated: {' | '.join(it.get('related') or [])}\n\n"
+        "Write 4 parts of spoken Hindi (each 90-130 words): 'क्या हुआ', 'पूरा मामला समझिए', 'आप पर क्या असर', 'आगे क्या'. "
+        "If a part cannot be written from the facts, keep it short and say what is not known yet. Also 6 English stock-video search phrases "
+        "(places, objects, actions; no person names). "
+        'JSON: {"title": "short Hindi explainer title <60 chars", "parts": [{"h": "...", "t": "..."}], "shots": ["..."]}', max_new=3000)
+    parts = [{"h": str(p.get("h", ""))[:30], "t": str(p.get("t", ""))[:1400]} for p in (d.get("parts") or []) if p.get("t")][:4]
+    if len(parts) < 3: return None
+    return {"title": str(d.get("title") or it["head"])[:80], "parts": parts,
+            "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (d.get("shots") or [])][:6]}
 
 
 def cycle():
@@ -106,7 +128,16 @@ def cycle():
                               "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"],
                               "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3],
                               "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3] + CATQ.get(it["cat"], [])[:2], n=3),
+                              "tag": str(r.get("tag") or "") if str(r.get("tag") or "") in ("achhi", "kaam") else "",
                               "related_src": [], "at": now}
+    # one 'Vishesh' explainer per cycle, for the first new national / Jharkhand story
+    lead = next((have[f["id"]] for f in fresh if f["id"] in have and f["cat"] in ("देश", "झारखंड") and "vishesh" not in have[f["id"]]), None)
+    if lead:
+        try:
+            src = next(f for f in fresh if f["id"] == lead["id"]); v = write_vishesh(src)
+            if v:
+                v["clips"] = clips(v["shots"][:4] + CATQ.get(lead["cat"], [])[:2], n=5); lead["vishesh"] = v; log("vishesh:", v["title"])
+        except Exception as e: log("vishesh", e)
     # rolling rundown: newest first, keep a mix of categories
     allst = sorted(have.values(), key=lambda x: x["at"], reverse=True)
     pick, per = [], {}
