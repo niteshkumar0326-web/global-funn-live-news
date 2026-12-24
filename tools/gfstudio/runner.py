@@ -460,6 +460,8 @@ def worker():
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
                         n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
                         if c["slot"] == os.environ.get("TOPIC_SLOT", "gf"): pre = ""  # owner 24 Dec: GLOBAL FUNN = tech videos/reels only (no BGM, no news)
+                        if ("julie" in nm and "bhakti" in nm) and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
+                            pre = ""  # owner 24 Dec night: no more raag (Bhairavi/Durga...) music videos and reels on Julie Bhakti Sagar
                         if pre:
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()
