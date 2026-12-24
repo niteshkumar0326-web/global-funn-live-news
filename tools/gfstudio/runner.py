@@ -251,8 +251,8 @@ def fc_refill(kind):
     about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers"}[kind]
-    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
-    d = g.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
+    import llm
+    d = llm.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
                    f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
                    'JSON: {"topics": ["..."]}', max_new=1500)
     new = [str(x).replace("|", "-").strip()[:140] for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
@@ -555,7 +555,7 @@ _CF = {"at": 0, "res": None}
 def _keys_public():
     """Only yes/no and a check result, never a key."""
     import urllib.request, json as _j, time as _t
-    s = pulse.settings(); out = {k: bool((s.get(k) or "").strip()) for k in ("gemini_key", "cf_account", "cf_token", "kaggle_key", "pollinations_key")}
+    s = pulse.settings(); out = {k: bool((s.get(k) or "").strip()) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "kaggle_key", "pollinations_key")}
     acc, tok = (s.get("cf_account") or "").strip(), (s.get("cf_token") or "").strip()
     if acc and tok and (_t.time() - _CF["at"] > 300 or _CF.get("sig") != hash(acc + tok)):
         res = {}

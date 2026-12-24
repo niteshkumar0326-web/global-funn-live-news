@@ -78,11 +78,8 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
     try:
-        key = (pulse.settings().get("gemini_key") or "").strip()
-        if not key: raise RuntimeError("Gemini key nahi hai")
-        g = movie.GeminiLLM(key)
-        fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
-        d = g.ask_json(sys_msg, user, max_new=8000)
+        import llm
+        d = llm.ask_json(sys_msg, user, max_new=8000, prefer=["gemini", "groq", "openrouter"])
         if isinstance(d, list): d = {"scenes": d}
         d.update(style=style, voice=voice, channel=channel, title=d.get("title") or topic)
         return clean_project(d)
@@ -109,10 +106,9 @@ def news_plan(channel="GLOBAL FUNN"):
         except Exception: pass
     seen = set(); heads = [h for h in heads if not (h["t"][:40] in seen or seen.add(h["t"][:40]))][:10]
     if len(heads) < 4: raise RuntimeError("aaj ki tech khabrein nahi mili")
-    key = (pulse.settings().get("gemini_key") or "").strip()
-    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
+    import llm
     day = datetime.date.today().strftime("%d %B %Y")
-    d = g.ask_json("You are a careful Hindi tech-news anchor. Use ONLY the facts in the given headlines; never add numbers, prices, dates or claims "
+    d = llm.ask_json("You are a careful Hindi tech-news anchor. Use ONLY the facts in the given headlines; never add numbers, prices, dates or claims "
                    "that are not in a headline; if a headline is unclear, skip it. No politics. Return ONLY JSON.",
                    f"Date: {day}. Channel: {channel}. Headlines (with source):\n" + "\n".join(f"- {h['t']} ({h['s']})" for h in heads) +
                    "\nMake a 3-minute Hindi bulletin: 1 'title' scene ('Tech News Today'), then for 5-6 stories one scene each "
