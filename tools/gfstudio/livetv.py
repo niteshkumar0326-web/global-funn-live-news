@@ -58,23 +58,30 @@ def _uploads_on():
 def upload_bulletin():
     import datetime, shutil
     st = json.load(open(os.path.join(LIVE, "status.json"), encoding="utf-8"))
-    src = os.path.join(LIVE, "current.mp4")
-    if not os.path.exists(src) or (st.get("minutes") or 0) < 5: return
-    if st.get("updated") == STATE.get("last"): return
+    fr = st.get("fresh") or {}; idf = os.path.join(LIVE, "uploaded_ids.json")
+    if not os.path.exists(idf):  # first run: the stories of the bulletin already uploaded count as done
+        if st.get("stories") and st["stories"][0].get("id"): json.dump([s["id"] for s in st["stories"]], open(idf, "w"))
+        return
+    src = os.path.join(LIVE, "fresh.mp4")
+    if not os.path.exists(src) or (fr.get("minutes") or 0) < 4 or fr.get("count", 0) < 4: return
+    if fr.get("made") == STATE.get("last"): return
     now = pulse.now(); vid = "news-" + now.strftime("%Y%m%d-%H%M"); d = os.path.join(pulse.OUT, vid); os.makedirs(d, exist_ok=True)
     shutil.copy(src, os.path.join(d, "video.mp4"))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "6", "-i", os.path.join(d, "video.mp4"), "-frames:v", "1", "-vf", "scale=1280:720",
                     os.path.join(d, "thumbnail.jpg")])
-    heads = [s.get("head") for s in st.get("stories", []) if s.get("head")]
+    heads = fr.get("heads") or []
     hindi_time = now.strftime("%d-%m-%Y, %I:%M %p")
     title = f"आज की बड़ी खबरें | {heads[0][:45] if heads else 'Top News'} | GLOBAL FUNN News {now.strftime('%d %b %I %p')}"
-    desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{st.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
+    desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{fr.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
             "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
             "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
     pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
-    STATE["last"] = st.get("updated"); STATE["at"] = time.time(); log("bulletin queued for upload:", vid, st.get("minutes"), "min")
+    try: done = json.load(open(idf))
+    except Exception: done = []
+    json.dump((done + fr.get("ids", []))[-600:], open(idf, "w"))  # these stories never go into another uploaded bulletin
+    STATE["last"] = fr.get("made"); STATE["at"] = time.time(); log("fresh bulletin queued for upload:", vid, fr.get("count"), "stories", fr.get("minutes"), "min")
     for old in sorted(glob.glob(os.path.join(pulse.OUT, "news-*")))[:-3]:  # keep the last 3 news folders only
         if not any(p.get("src", "").startswith(os.path.basename(old) + "/") and p["status"] in ("scheduled", "due", "uploading") for p in pulse.posts()):
             shutil.rmtree(old, ignore_errors=True)
@@ -85,6 +92,8 @@ STATE = {"last": None, "at": 0}
 
 def uploader():
     time.sleep(120)
+    try: STATE["at"] = os.path.getmtime(os.path.join(LIVE, "uploaded_ids.json"))  # the 2-hour gap survives restarts
+    except OSError: pass
     while True:
         try:
             every = float(pulse.settings().get("news_upload_hours") or 2)

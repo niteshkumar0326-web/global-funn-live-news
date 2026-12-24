@@ -102,6 +102,43 @@ def headline_overlay(stories, stamp, title):
 TRANS = ["fade", "smoothleft", "circleopen", "dissolve", "slideup", "smoothright", "radial", "wipeleft"]
 
 
+VQ = {"देश": ["New Delhi traffic", "India street crowd", "Indian Railways train", "India parliament building", "Mumbai city"],
+      "झारखंड": ["Ranchi", "Jharkhand", "coal mine India", "Indian village", "Dhanbad"],
+      "कारोबार": ["stock exchange", "Indian rupee", "market shop India", "container port ship", "factory machine"],
+      "खेल": ["cricket match", "football match", "stadium crowd", "athletics race", "cricket"],
+      "टेक": ["smartphone", "data center", "computer keyboard typing", "robot", "satellite launch"],
+      "दुनिया": ["United Nations", "airport airplane", "city skyline", "ship at sea", "earth from space"]}
+
+
+def commons_video(q, used, dst):
+    """a short moving shot from a free-licensed Wikimedia Commons video (CC / public domain): searched by topic, an 8 second
+    piece cut straight from the 480p/360p transcode over HTTP (no full download), credited on screen"""
+    api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15"
+           "&prop=videoinfo&viprop=url|size|mime|derivatives|extmetadata&gsrsearch=" + urllib.parse.quote(q + " filetype:video"))
+    import re as _re, html as _h
+    pages = list((v2.get_json(api).get("query") or {}).get("pages", {}).values()); random.shuffle(pages)
+    for p in pages:
+        vi = (p.get("videoinfo") or [{}])[0]; url = vi.get("url", "")
+        if not url or url in used or (vi.get("width") or 0) < 400: continue
+        d = float(vi.get("duration") or 0)
+        if d and d < 4: continue
+        md = vi.get("extmetadata") or {}
+        lic = _re.sub("<[^>]+>", "", (md.get("LicenseShortName") or {}).get("value", "")).strip()
+        if not _re.search(r"(?i)cc|public domain|pd", lic): continue
+        der = [x for x in (vi.get("derivatives") or []) if "webm" in (x.get("type") or "") or "mp4" in (x.get("type") or "")]
+        der = sorted(der, key=lambda x: abs((x.get("height") or 0) - 480))
+        src = (der[0]["src"] if der else url)
+        ss = max(0.0, random.uniform(0.1, 0.6) * (d - 9)) if d > 12 else 0
+        r = subprocess.run(["nice", "-n", "15", "ffmpeg", "-y", "-v", "error", "-user_agent", v2.UA, "-ss", f"{ss:.1f}", "-t", "8", "-i", src, "-an",
+                            "-vf", "scale=1408:792:force_original_aspect_ratio=increase,crop=1408:792,fps=30", "-c:v", "libx264", "-preset", "veryfast",
+                            "-crf", "23", "-pix_fmt", "yuv420p", dst], capture_output=True, timeout=180)
+        if r.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 30000:
+            used.add(url)
+            artist = _re.sub(r"\s+", " ", _h.unescape(_re.sub("<[^>]+>", "", (md.get("Artist") or {}).get("value", "")))).strip()[:30]
+            return {"type": "clip", "path": dst, "credit": f"वीडियो: {artist or 'Wikimedia Commons'} / {lic}"}
+    return None
+
+
 def visuals(s, i, used):
     """3-5 moving shots for a story: free stock video clips (from the engine) or several photos (Wikimedia Commons)"""
     out = []; tag = s.get("id", str(i))
@@ -112,6 +149,14 @@ def visuals(s, i, used):
             out.append({"type": "clip", "path": dst, "credit": "वीडियो: Pixabay"})
         except Exception as e: log("clip", repr(e)[:100])
         if len(out) >= 4: return out
+    # real moving footage for every story: Commons videos for the story's own shots, then for its category
+    qs = [q for q in (s.get("shots") or []) if q] + ([s["place"]] if s.get("place") else []) + random.Random(tag).sample(VQ.get(s.get("cat"), VQ["देश"]), 3)
+    for k, q in enumerate(qs):
+        if sum(1 for v in out if v["type"] == "clip") >= 2: break
+        try:
+            v = commons_video(q, used, P(f"work/cv_{tag}_{k}.mp4"))
+            if v: out.append(v)
+        except Exception as e: log("cvideo", q, repr(e)[:100])
     for k, q in enumerate((s.get("shots") or []) + ([s["place"]] if s.get("place") else [])):
         if len(out) >= 4: break
         try:
@@ -192,7 +237,7 @@ def once():
     segs.append(segment(ikey, intro_txt, visuals(stories[0], 0, used) if stories else [], headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
     for i, s in enumerate(stories):
         try:
-            key = "s_" + s["id"]
+            key = "s2_" + s["id"]  # s2: segments with real moving footage
             vis = [] if os.path.exists(P(f"seg/{key}.mp4")) else visuals(s, i + 1, used)
             cr = next((v["credit"] for v in vis if v.get("credit")), "")
             others = [h for h in heads if h["head"] != s["head"]][:8]
@@ -210,9 +255,34 @@ def once():
     for f in glob.glob(P("seg/*.mp4")):  # drop segments of stories that left the rundown (and old intros)
         if os.path.basename(f) not in keep and time.time() - os.path.getmtime(f) > 3 * 3600: os.remove(f)
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("current.mp4")], capture_output=True, text=True).stdout or 0)
-    json.dump({"updated": now.isoformat(timespec="minutes"), "stories": [{"head": s["head"], "cat": s.get("cat"), "src": s.get("src")} for s in stories],
-               "minutes": round(dur / 60, 1), "version": 3}, open(P("status.json"), "w"), ensure_ascii=False)
+    fresh_info = {}
+    try: fresh_info = fresh_bulletin(stories, segs, stamp, now)
+    except Exception as e: log("fresh bulletin", repr(e)[:200])
+    json.dump({"updated": now.isoformat(timespec="minutes"), "stories": [{"id": s["id"], "head": s["head"], "cat": s.get("cat"), "src": s.get("src")} for s in stories],
+               "minutes": round(dur / 60, 1), "version": 3, "fresh": fresh_info}, open(P("status.json"), "w"), ensure_ascii=False)
     log(f"bulletin v3 ready: {len(stories)} stories, {dur / 60:.1f} min, made in {time.time() - t0:.0f}s")
+
+
+def fresh_bulletin(stories, segs, stamp, now):
+    """the bulletin for a YouTube upload holds only stories that no earlier uploaded bulletin carried (ids the engine wrote
+    to uploaded_ids.json), with its own intro: every uploaded video is all-fresh news"""
+    try: done = set(json.load(open(P("uploaded_ids.json"))))
+    except Exception: done = set()
+    new = [(s, P(f"seg/s2_{s['id']}.mp4")) for s in stories if s["id"] not in done and os.path.exists(P(f"seg/s2_{s['id']}.mp4"))]
+    if len(new) < 4: return {"count": len(new)}
+    ns = [s for s, _ in new]; heads = [{"head": s["head"]} for s in ns]
+    intro = "नमस्कार, आप देख रहे हैं ग्लोबल फन न्यूज़। पेश हैं अभी की ताज़ा खबरें। " + "। ".join(s["head"] for s in ns[:5]) + "। अब विस्तार से।"
+    used = set()
+    first = segment("fintro_" + now.strftime("%Y%m%d%H%M"), intro, visuals(ns[0], 0, used), headline_overlay(ns, stamp, "अभी की ताज़ा खबरें"), heads, 2)
+    lst = P("work/flist.txt")
+    with open(lst, "w") as f:
+        for sp in [first] + [sp for _, sp in new] + [segs[-1]]: f.write(f"file '{sp}'\n")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", P("work/fresh.mp4")], check=True)
+    os.replace(P("work/fresh.mp4"), P("fresh.mp4"))
+    d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("fresh.mp4")], capture_output=True, text=True).stdout or 0)
+    for f in glob.glob(P("seg/fintro_*.mp4")):
+        if f != first and time.time() - os.path.getmtime(f) > 3 * 3600: os.remove(f)
+    return {"count": len(ns), "ids": [s["id"] for s in ns], "heads": [s["head"] for s in ns], "minutes": round(d / 60, 1), "made": now.isoformat(timespec="minutes")}
 
 
 def main():
