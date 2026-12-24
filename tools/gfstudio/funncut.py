@@ -16,6 +16,8 @@ STYLES = {
     "tech": "sleek futuristic product photography, neon cyan and purple rim light, dark studio, ultra detailed, no text, no watermark",
     "bhakti": "divine devotional painting realism, golden light, rich saffron and gold tones, ultra detailed, no text, no watermark",
     "comedy": "bright colourful 3D cartoon style, expressive characters, Pixar-like lighting, no text, no watermark",
+    "review": ("original cinematic concept art, moody dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
+               "no real people's faces, no celebrity likeness, no movie poster, no logos, no text, no watermark"),
     "stickman": ("minimal 2D stick figure explainer illustration, thick black marker lines on clean off-white paper, simple round-head "
                  "stick figures with expressive poses, flat pastel colour accents, simple props and icons, lots of empty space, "
                  "doodle documentary style, no text, no letters, no watermark"),

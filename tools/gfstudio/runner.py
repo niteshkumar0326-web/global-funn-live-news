@@ -232,7 +232,7 @@ def resolve(job):
     if job.startswith("fc:"):  # FunnCut 16 Ultra project from the browser editor
         fid = job[3:]
         d = json.load(open(f"{FC_DIR}/{fid}.json", encoding="utf-8"))
-        return {"type": "funncut", "job": job, "id": fid, "project": d["project"], "slots": d.get("slots") or ["gf"]}
+        return {"type": "funncut", "job": job, "id": fid, "project": d["project"], "slots": d.get("slots") or ["gf"], "hold": d.get("hold")}
     if job.startswith("bgm:"): return {"type": "bgm", "job": job, "slot": job.split(":")[1]}
     if job.startswith("show:"): return resolve_show(job)
     meta = next((t for t in topics() if t["id"] == job), None)
@@ -393,6 +393,8 @@ def post_job(spec, name):
             STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
         if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=spec["meta"].get("slot") or os.environ.get("TOPIC_SLOT", "gf"))
         elif spec["type"] == "funncut":
+            if spec.get("hold"):  # a sample: Nitesh watches it first (preview link), upload only after his yes
+                STATE.setdefault("held", {})[name] = spec["slots"]; save_state(STATE); log("held for approval", name); return
             for sl in spec["slots"]:
                 try: pulse.autoplan(sl, name)
                 except Exception as e: log("funncut plan", sl, e)
@@ -419,6 +421,48 @@ def disk_guard():
         _DISK["t"] = 0
         free = shutil.disk_usage(DATA).free / 1e9
     return free >= 1.5
+
+
+def review_daily(today):
+    """Global Movie: one researched Hindi review a day (Bollywood, South, Hollywood, OTT). Settings: review_per_day (1, 0 = off),
+    review_auto (off = every review waits for approval: set approve_<fc-id> on, or review_auto on)."""
+    n = int(str(pulse.settings().get("review_per_day") or "1") or 1); sl = fc_slot("movie")
+    if n <= 0 or not sl or STATE.get("review_day") == today: return
+    STATE["review_day"] = today; save_state(STATE)
+    done = STATE.setdefault("reviews_done", [])
+    def work():
+        import review
+        try:
+            first = "review_samples" not in STATE
+            todo = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"}] if first else review.candidates()
+            STATE["review_samples"] = True; made = 0
+            ch = next((c.get("name", "Global Movie") for c in pulse.slots() if c["slot"] == sl[0]), "Global Movie")
+            for t in todo:
+                if made >= (2 if first else n) or t["title"].lower() in done: continue
+                try: proj = review.plan(t["title"], t.get("kind", "bollywood"), ch, hint=t.get("hint", ""))
+                except Exception as e: log("review skip", t["title"], e); continue
+                hold = first or str(pulse.settings().get("review_auto") or "off").lower() not in ("1", "on", "yes")
+                os.makedirs(FC_DIR, exist_ok=True)
+                json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True, "hold": hold}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+                with LOCK:
+                    job = "fc:" + proj["id"]
+                    if job not in STATE["queue"]: STATE["queue"].append(job)
+                    STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": sl, "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}
+                    done.append(t["title"].lower()); save_state(STATE)
+                made += 1; log("review queued", proj["id"], proj["title"][:70], "hold" if hold else "")
+        except Exception as e: log("review daily fail", e)
+    threading.Thread(target=work, daemon=True).start()
+
+
+def release_held():
+    """upload a held sample once Nitesh says yes (setting approve_<name> on, or review_auto on)"""
+    st = pulse.settings(); auto = str(st.get("review_auto") or "").lower() in ("1", "on", "yes")
+    for name, sls in list(STATE.get("held", {}).items()):
+        if auto or str(st.get("approve_" + name) or "").lower() in ("1", "on", "yes"):
+            for sl in sls:
+                try: pulse.autoplan(sl, name); log("approved, planned", name, "->", sl)
+                except Exception as e: log("held plan", name, e)
+            STATE["held"].pop(name, None); save_state(STATE)
 
 
 def drop_jb_raag():
@@ -454,6 +498,10 @@ def worker():
             with LOCK:
                 # daily auto topic
                 today = now().strftime("%Y-%m-%d")
+                if time.time() - STATE.get("held_chk", 0) > 300:
+                    STATE["held_chk"] = time.time()
+                    try: release_held(); review_daily(today)
+                    except Exception as e: log("review", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = max(int(os.environ.get("PER_DAY", "2")), 4)  # GLOBAL FUNN: several topics a day (advanced features on)
