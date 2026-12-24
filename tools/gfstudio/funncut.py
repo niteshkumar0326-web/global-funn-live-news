@@ -81,7 +81,7 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
         key = (pulse.settings().get("gemini_key") or "").strip()
         if not key: raise RuntimeError("Gemini key nahi hai")
         g = movie.GeminiLLM(key)
-        fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+        fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
         d = g.ask_json(sys_msg, user, max_new=8000)
         if isinstance(d, list): d = {"scenes": d}
         d.update(style=style, voice=voice, channel=channel, title=d.get("title") or topic)
@@ -110,7 +110,7 @@ def news_plan(channel="GLOBAL FUNN"):
     seen = set(); heads = [h for h in heads if not (h["t"][:40] in seen or seen.add(h["t"][:40]))][:10]
     if len(heads) < 4: raise RuntimeError("aaj ki tech khabrein nahi mili")
     key = (pulse.settings().get("gemini_key") or "").strip()
-    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
     day = datetime.date.today().strftime("%d %B %Y")
     d = g.ask_json("You are a careful Hindi tech-news anchor. Use ONLY the facts in the given headlines; never add numbers, prices, dates or claims "
                    "that are not in a headline; if a headline is unclear, skip it. No politics. Return ONLY JSON.",

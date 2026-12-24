@@ -49,7 +49,7 @@ def write_reports(items):
     import movie
     key = (pulse.settings().get("gemini_key") or "").strip()
     if not key: raise RuntimeError("Gemini key nahi")
-    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = movie.GOOD_MODEL[0] if movie.GOOD_MODEL and movie.GOOD_MODEL[0] in g.models else g.models[0]
     lst = "\n".join(f"[{i}] ({it['cat']}) {it['head']} — {it['src']}" + (("\n    related: " + " | ".join(it["related"])) if it["related"] else "") for i, it in enumerate(items))
     d = g.ask_json(
         "You are the senior editor of a Hindi TV news channel. Write neutral, factual reports. HARD RULES: use ONLY facts stated in the "
