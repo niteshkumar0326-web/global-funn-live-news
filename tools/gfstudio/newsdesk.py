@@ -73,7 +73,8 @@ def clips(queries, n=4):
     if not key: return out
     for q in queries:
         try:
-            d = pulse.req("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": key, "q": q[:90], "per_page": 5, "safesearch": "true"}), timeout=20)
+            d = pulse.req("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": key, "q": q[:90], "per_page": 5, "safesearch": "true"}),
+                          headers={"User-Agent": "Mozilla/5.0 (GLOBAL FUNN newsroom)"}, timeout=20)
             for h in (d.get("hits") or [])[:2]:
                 v = h.get("videos", {}); u = (v.get("small") or v.get("medium") or {}).get("url")
                 if u and u not in out and 3 <= h.get("duration", 0) <= 60: out.append(u)

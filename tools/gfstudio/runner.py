@@ -570,9 +570,14 @@ def _keys_public():
     pk = (s.get("pixabay_key") or "").strip()
     if pk and (_t.time() - _CF.get("px_at", 0) > 600 or _CF.get("px_sig") != hash(pk)):
         try:
-            d = _j.load(urllib.request.urlopen("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": pk, "q": "india city", "per_page": 3}), timeout=15))
+            d = _j.load(urllib.request.urlopen(urllib.request.Request("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": pk, "q": "india city", "per_page": 3}),
+                                                                     headers={"User-Agent": "Mozilla/5.0 (GLOBAL FUNN newsroom)"}), timeout=15))
             _CF["px"] = {"ok": True, "videos_found": d.get("totalHits", 0)}
-        except Exception as e: _CF["px"] = {"ok": False, "error": str(e)[:80].replace(pk, "***")}
+        except Exception as e:
+            body = ""
+            try: body = e.read().decode()[:120]
+            except Exception: pass
+            _CF["px"] = {"ok": False, "error": (str(e)[:60] + " " + body).replace(pk, "***"), "key_length": len(pk)}
         _CF["px_at"] = _t.time(); _CF["px_sig"] = hash(pk)
     if pk: out["pixabay_check"] = _CF.get("px")
     acc, tok = (s.get("cf_account") or "").strip(), (s.get("cf_token") or "").strip()
