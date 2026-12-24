@@ -566,6 +566,7 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/remote/art": return self.remote_art()
         if p in ("/", "/api/status"): return self.j(200, status())
         if p == "/api/art_thumb": return self.art_thumb()
+        if p == "/api/preview": return self.preview()
         if p.startswith("/out/") and ".." not in p: return super().do_GET()
         self.j(404, {"error": "not found"})
     def gh(self):
@@ -581,6 +582,28 @@ class H(SimpleHTTPRequestHandler):
             job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
         log("REMOTE claimed", job, "run", c.get("run_id"))
         return self.j(200, {"spec": r["spec"]})
+    def preview(self):
+        """let Nitesh watch/listen to a song video before it is planned: ?v=show-bhajan_01&f=short.mp4"""
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        v, f = (q.get("v") or [""])[0], (q.get("f") or ["video.mp4"])[0]
+        if not re.fullmatch(r"show-bhajan_\d+", v) or f not in ("video.mp4", "short.mp4", "thumbnail.jpg"): return self.j(400, {"error": "bad"})
+        path = os.path.join(OUT, v, f)
+        if not os.path.exists(path): return self.j(404, {"error": "no file"})
+        size = os.path.getsize(path); ctype = "image/jpeg" if f.endswith(".jpg") else "video/mp4"
+        rng = self.headers.get("Range"); a, b = 0, size - 1
+        m = re.match(r"bytes=(\d*)-(\d*)", rng or "")
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1): a = int(m.group(1)); b = int(m.group(2)) if m.group(2) else size - 1
+            else: a = size - int(m.group(2))
+            b = min(b, size - 1); self.send_response(206); self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        else: self.send_response(200)
+        self.send_header("Content-Type", ctype); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
+        with open(path, "rb") as fh:
+            fh.seek(a); left = b - a + 1
+            while left > 0:
+                chunk = fh.read(min(1 << 16, left))
+                if not chunk: break
+                self.wfile.write(chunk); left -= len(chunk)
     def art_thumb(self):
         """small preview of one of our own factory images (public art, no secrets): ?k=f_... or ?n=0 for the newest"""
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query); d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart")
