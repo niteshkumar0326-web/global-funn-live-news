@@ -460,7 +460,7 @@ def _meta_info():
 def save_settings(b):
     with LOCK:
         s = settings()
-        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key", "movie_minutes", "movie_writer", "movie_gemini_model", "img_week_min", "songs_autoplan", "fc_per_day", "tg_token", "tg_chats"):
+        for k in ("client_id", "client_secret", "api_key", "pollinations_key", "gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "meta_app_id", "meta_app_secret", "kaggle_user", "kaggle_key", "movie_slot", "movie_res", "pixabay_key", "movie_minutes", "movie_writer", "movie_gemini_model", "img_week_min", "songs_autoplan", "fc_per_day", "tg_token", "tg_chats", "fc_news"):
             if str(b.get(k, "")).strip(): s[k] = str(b[k]).strip()
         if b.get("mode") in ("manual", "api"): s["mode"] = b["mode"]
         if "audited" in b: s["audited"] = bool(b["audited"])

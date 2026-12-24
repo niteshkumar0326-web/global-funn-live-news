@@ -95,6 +95,37 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
         return p
 
 
+def news_plan(channel="GLOBAL FUNN"):
+    """daily Hindi tech-news bulletin (mobile, AI, online safety) built ONLY from today's headlines (Google News RSS),
+    so the script states nothing the sources don't; each story names its source in the description"""
+    import pulse, movie, urllib.request, urllib.parse, xml.etree.ElementTree as ET, datetime
+    heads = []
+    for q in ("smartphone launch India", "AI artificial intelligence India", "cyber fraud UPI scam", "WhatsApp Android iPhone update"):
+        u = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " when:1d") + "&hl=en-IN&gl=IN&ceid=IN:en"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r: x = ET.fromstring(r.read())
+            for it in list(x.iter("item"))[:4]:
+                src = it.find("source"); heads.append({"t": (it.findtext("title") or "")[:200], "s": src.text if src is not None else ""})
+        except Exception: pass
+    seen = set(); heads = [h for h in heads if not (h["t"][:40] in seen or seen.add(h["t"][:40]))][:10]
+    if len(heads) < 4: raise RuntimeError("aaj ki tech khabrein nahi mili")
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    g = movie.GeminiLLM(key); fast = [m for m in g.models if "flash" in m]; g.models = fast + [m for m in g.models if m not in fast]; g.model = g.models[0]
+    day = datetime.date.today().strftime("%d %B %Y")
+    d = g.ask_json("You are a careful Hindi tech-news anchor. Use ONLY the facts in the given headlines; never add numbers, prices, dates or claims "
+                   "that are not in a headline; if a headline is unclear, skip it. No politics. Return ONLY JSON.",
+                   f"Date: {day}. Channel: {channel}. Headlines (with source):\n" + "\n".join(f"- {h['t']} ({h['s']})" for h in heads) +
+                   "\nMake a 3-minute Hindi bulletin: 1 'title' scene ('Tech News Today'), then for 5-6 stories one scene each "
+                   "(say: 2-3 simple Hindi sentences, art: English prompt for a generic illustrative image, no real faces or logos), "
+                   "end with a safety tip and subscribe line. "
+                   'JSON: {"title": "Tech News Today | <3 top stories> | GLOBAL FUNN", "short_title": "...#Shorts", "thumb_text": "आज की टेक खबरें", '
+                   '"desc": "story list, then the line: Sources: <source names>", "tags": [...], "scenes": [{"kind": "...", "say": "...", "art": "...", "title": "...", "sub": "..."}]}',
+                   max_new=5000)
+    d.update(style="news", voice="male", channel=channel)
+    p = clean_project(d); p["title"] = p["title"][:95]
+    return p
+
+
 if __name__ == "__main__":
     import katha, datetime
     proj = clean_project(json.load(open(sys.argv[1], encoding="utf-8")))

@@ -320,6 +320,22 @@ def fc_autopilot(today):
         except Exception as e:
             log("funncut autopilot fail", t["topic"], e)
     for t in picks: threading.Thread(target=work, args=(t,), daemon=True).start()
+    if str(pulse.settings().get("fc_news") or "on").lower() not in ("0", "off", "no") and STATE.get("fc_news_day") != today:
+        STATE["fc_news_day"] = today; save_state(STATE)
+        def news():  # daily Tech News bulletin for GLOBAL FUNN from today's headlines
+            import funncut
+            try:
+                proj = funncut.news_plan("GLOBAL FUNN"); proj["id"] = "news" + today.replace("-", "")
+                os.makedirs(FC_DIR, exist_ok=True)
+                json.dump({"project": proj, "slots": ["gf"], "t": time.time(), "auto": True}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+                with LOCK:
+                    job = "fc:" + proj["id"]
+                    if job not in STATE["queue"]: STATE["queue"].append(job)
+                    STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": ["gf"], "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}
+                    save_state(STATE)
+                log("funncut news bulletin queued", proj["title"][:70])
+            except Exception as e: log("funncut news fail", e)
+        threading.Thread(target=news, daemon=True).start()
     def refill():
         for k in kinds:
             if sum(1 for t in fc_topics() if t["ch"] == k and t["id"] not in done) < 3 and fc_slot(k):
