@@ -839,9 +839,18 @@ class H(SimpleHTTPRequestHandler):
                 tmp = f"{WORK}/up_{mid}.part"; os.makedirs(WORK, exist_ok=True)
                 with open(tmp, "ab" if idx else "wb") as fh: fh.write(base64.b64decode(body.get("data", "")))
                 if idx + 1 < tot: return self.j(200, {"mid": mid, "next": idx + 1})
+                d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); os.makedirs(d, exist_ok=True)
+                head = open(tmp, "rb").read(16)
+                if b"ftyp" in head or head[:4] in (b"\x1aE\xdf\xa3",) or str(body.get("name", "")).lower().endswith((".mp4", ".mov", ".webm", ".mkv", ".3gp")):
+                    # video clip: normalise to 1440x810 30 fps, max 60 s, no sound (the narration is the sound)
+                    out = f"{d}/m_{mid}.mp4"
+                    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tmp, "-t", "60", "-an", "-vf",
+                                    "scale=1440:810:force_original_aspect_ratio=increase,crop=1440:810,fps=30,format=yuv420p",
+                                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", out], check=True, timeout=900)
+                    os.remove(tmp)
+                    return self.j(200, {"mid": mid, "media": f"video:m_{mid}"})
                 from PIL import Image, ImageOps
                 im = ImageOps.exif_transpose(Image.open(tmp)).convert("RGB"); im.thumbnail((2400, 2400))
-                d = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); os.makedirs(d, exist_ok=True)
                 im.save(f"{d}/m_{mid}.jpg", quality=92); os.remove(tmp)
                 return self.j(200, {"mid": mid, "media": f"media:m_{mid}", "w": im.width, "h": im.height})
             if p == "/api/fc/render":
@@ -934,6 +943,11 @@ class H(SimpleHTTPRequestHandler):
         import funncut, aiart
         prompt = (q.get("p") or [""])[0][:600]; style = funncut.STYLES.get((q.get("s") or ["cinematic"])[0], funncut.STYLES["cinematic"])
         if prompt.startswith("media:"): style = ""
+        if prompt.startswith("video:m_"):
+            vf = os.path.join(os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"), prompt[6:20] + ".mp4"); jf = vf[:-4] + "_p.jpg"
+            if os.path.exists(vf) and not os.path.exists(jf): subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", vf, "-frames:v", "1", "-vf", "scale=640:-2", jf])
+            if not os.path.exists(jf): return self.j(404, {"error": "video nahi mila"})
+            b = open(jf, "rb").read(); self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         if not prompt: return self.j(400, {"error": "prompt chahiye"})
         f = aiart.fetch(f"{prompt}, {style}" if style else prompt, 1344, 768)
         if not f: return self.j(503, {"error": "tasveer abhi nahi bani (AI limit) — render ke waqt fir koshish hogi"})
@@ -959,9 +973,10 @@ class H(SimpleHTTPRequestHandler):
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
         k = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
         if not re.fullmatch(r"f_[0-9a-f]{18}|m_[0-9a-f]{12}", k): return self.j(400, {"error": "bad key"})
-        f = os.path.join(os.environ.get("GF_AIART", "/data/aiart"), k + ".jpg")
+        ext = "mp4" if (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("ext") or [""])[0] == "mp4" and k.startswith("m_") else "jpg"
+        f = os.path.join(os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"), k + "." + ext)
         if not os.path.exists(f): return self.j(404, {"error": "no image"})
-        b = open(f, "rb").read(); self.send_response(200); self.send_header("Content-Type", "image/jpeg")
+        b = open(f, "rb").read(); self.send_response(200); self.send_header("Content-Type", "video/mp4" if ext == "mp4" else "image/jpeg")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def remote_peek(self):
         if not self.gh(): return self.j(403, {"error": "github token rejected"})

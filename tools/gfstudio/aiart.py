@@ -89,6 +89,23 @@ def _factory(prompt, w, h):
     return None
 
 
+def video(ref):
+    """'video:m_<id>' -> local path of the uploaded clip (VPS cache, or fetched from the VPS on a GitHub render)"""
+    mm = re.match(r"video:(m_[0-9a-f]{12})", ref or "")
+    if not mm: return None
+    k = mm.group(1); path = f"{CACHE}/{k}.mp4"
+    if os.path.exists(path): return path
+    if os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
+        try:
+            u, t = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"], os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+            tok = json.loads(_get(u + "&audience=gfstudio-render", {"Authorization": "Bearer " + t}, 30))["value"]
+            st = os.environ.get("STUDIO_URL", "http://201.18.192.185:8090").rstrip("/")
+            data = _get(f"{st}/api/remote/art?k={k}&ext=mp4", {"Authorization": "Bearer " + tok}, 180)
+            if data and b"ftyp" in data[:16]: open(path, "wb").write(data); return path
+        except Exception: pass
+    return None
+
+
 def fetch(prompt, w=1280, h=720, seed=1, retries=3):
     """returns path of a cached JPEG, or None (caller falls back to drawn sets)"""
     own = _factory(prompt, w, h)

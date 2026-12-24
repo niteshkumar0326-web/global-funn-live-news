@@ -269,11 +269,15 @@ def build(ep, out, stills=False):
     series = getattr(ep, "SERIES", ""); subs = {}
     # Nano Banana bridge: AI scene art for scenes that carry an 'art' prompt (falls back to drawn sets)
     style = getattr(ep, "ART_STYLE", "cinematic, rich colors, volumetric light, highly detailed, no text, no watermark")
-    arts = {}
+    arts = {}; vids = {}
     if os.environ.get("GF_NO_AIART") != "1":
         import aiart
         for i, e in enumerate(tl):
             pr = e["sc"].get("art")
+            if pr and pr.startswith("video:") and pr not in vids:
+                vp = aiart.video(pr)
+                if vp: vids[pr] = {"cap": cv2.VideoCapture(vp), "path": vp}
+                continue
             if pr and pr not in arts:
                 p = aiart.fetch(f"{pr}, {style}", 1344, 768, seed=getattr(ep, "SEED", 1) * 100 + i)
                 if p:
@@ -294,6 +298,14 @@ def build(ep, out, stills=False):
             z = z0 + (z1 - z0) * ease(min(1, uu)); px = sc.get("pan", 0) * (u - .5) + sx0 * (1 - .3 * uu)
             cr.save(); cr.translate(640, 360); cr.scale(z, z); cr.translate(-640 - px, -360 - sy0)
             art = arts.get(sc.get("art"))
+            vd = vids.get(sc.get("art"))
+            if vd is not None:  # own video clip: next frame (loops), like a moving camera shot
+                ok, fr = vd["cap"].read()
+                if not ok: vd["cap"].release(); vd["cap"] = cv2.VideoCapture(vd["path"]); ok, fr = vd["cap"].read()
+                if ok:
+                    fr = cv2.convertScaleAbs(cv2.resize(fr, (1440, 810)), alpha=1.05, beta=3)
+                    vd["surf"] = cairo.ImageSurface.create_for_data(bytearray(cv2.cvtColor(fr, cv2.COLOR_BGR2BGRA).tobytes()), cairo.FORMAT_RGB24, 1440, 810, 1440 * 4)
+                art = vd.get("surf")
             if art is not None:
                 cr.save(); cr.translate(640 - 720, 360 - 405); cr.set_source_surface(art, 0, 0); cr.paint(); cr.restore()
             else:
