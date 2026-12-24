@@ -35,6 +35,22 @@ def now(): return datetime.datetime.now(IST)
 def log(*a): print(now().strftime("%d %b %H:%M:%S"), *a, flush=True)
 
 
+import collections
+LOGS = collections.deque(maxlen=600)  # last engine log lines for the Control Center (no secrets are logged)
+
+
+class _Tee:
+    def __init__(self, s): self.s = s; self.buf = ""
+    def write(self, x):
+        self.s.write(x); self.buf += x
+        while "\n" in self.buf:
+            ln, self.buf = self.buf.split("\n", 1)
+            if ln.strip(): LOGS.append(ln[:400])
+        return len(x)
+    def flush(self): self.s.flush()
+    def __getattr__(self, k): return getattr(self.s, k)
+
+
 def load_state():
     try: return json.load(open(STATE_F))
     except Exception: return {"queue": [], "running": None, "last_auto": "", "errors": {}}
@@ -656,6 +672,8 @@ class H(SimpleHTTPRequestHandler):
         if p in ("/funncut", "/funncut/"):
             return self.page(200, open(os.path.join(APP, "web", "funncut.html"), encoding="utf-8").read())
         if p == "/api/fc/list": return self.fc_list()
+        if p in ("/control", "/control/"): return self.page(200, open(os.path.join(APP, "web", "control.html"), encoding="utf-8").read())
+        if p == "/api/cc/overview": return self.cc_overview()
         if p == "/api/fc/art": return self.fc_art()
         if p in ("/ui", "/ui/", "/app"):
             return self.page(200, open(os.path.join(APP, "web", "pulse.html"), encoding="utf-8").read())
@@ -762,6 +780,58 @@ class H(SimpleHTTPRequestHandler):
         except Exception as e:
             return self.j(400, {"error": str(e)[:300]})
         return self.j(404, {"error": "not found"})
+    # ---------- Control Center (engine + pipelines + AI quota, one screen) ----------
+    def cc_overview(self):
+        if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
+        st = status(); ps = pulse.posts(); today = now().strftime("%Y-%m-%d")
+        names = {c["slot"]: c.get("name", c["slot"]) for c in pulse.slots()}
+        ch = {}
+        for p in ps:
+            c = ch.setdefault(p["slot"], {"name": names.get(p["slot"], p["slot"]), "today": 0, "scheduled": 0, "failed": 0, "next": None})
+            if p["status"] == "uploaded" and str(p.get("uploaded_at") or p.get("publish_at", ""))[:10] == today: c["today"] += 1
+            if p["status"] in ("scheduled", "due"):
+                c["scheduled"] += 1
+                if not c["next"] or p.get("publish_at", "") < c["next"]: c["next"] = p.get("publish_at")
+            if p["status"] == "failed": c["failed"] += 1
+        mv = (st.get("movie") or {}).get("week") or {}
+        kag = sum(float((d.get("progress") or {}).get("minutes") or 0) for d in mv.get("days", []))
+        kag += float((st.get("images") or {}).get("week_min") or 0)
+        quota_until = str(pulse.QUOTA.get("until")) if hasattr(pulse, "QUOTA") else None
+        gem = None
+        try:
+            import movie; gem = movie.GOOD_MODEL[0] if movie.GOOD_MODEL else None
+        except Exception: pass
+        s = pulse.settings()
+        return self.j(200, {
+            "now": st["now"], "queue": st["queue"], "running": st["running"], "errors": st["errors"], "disk": st.get("disk"), "remote": st.get("remote"),
+            "channels": ch, "movie": {"title": mv.get("title"), "days": [{k: d.get(k) for k in ("day", "date", "state")} | {"shots": (d.get("progress") or {}).get("made_today")} for d in mv.get("days", [])]},
+            "songs": st.get("songs"), "images": st.get("images"), "keys": st.get("keys"), "youtube_quota_hold_until": quota_until,
+            "ai": {"gemini_model_working": gem, "kaggle_gpu_min_week": round(kag), "kaggle_gpu_limit_min": 1800},
+            "autopilots": {"topics_per_day": os.environ.get("PER_DAY", "2"), "fc_per_day": s.get("fc_per_day") or "2", "songs_autoplan": s.get("songs_autoplan") or "on",
+                           "img_week_min": s.get("img_week_min") or "360", "auto_hour": AUTO_HOUR},
+            "funncut": [{"id": k, **v} for k, v in sorted(STATE.get("fc", {}).items(), key=lambda x: -x[1]["t"])[:8]],
+            "log": list(LOGS)[-150:]})
+    def cc_action(self, body):
+        if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
+        a, job = str(body.get("a", "")), str(body.get("job", ""))[:120]
+        with LOCK:
+            if a == "retry":
+                STATE["errors"].pop(job, None)
+                if job and job not in STATE["queue"]: STATE["queue"].append(job)
+            elif a == "clear_error": STATE["errors"].pop(job, None)
+            elif a == "unqueue":
+                if job in STATE["queue"] and STATE.get("running") != job: STATE["queue"].remove(job)
+            elif a == "top":
+                if job in STATE["queue"] and STATE.get("running") != job: STATE["queue"].remove(job); STATE["queue"].insert(1 if STATE.get("running") else 0, job)
+            elif a == "local":  # a GitHub render that hangs: make it here
+                r = STATE.get("remote", {}).get(job)
+                if r: r["status"] = "local"
+            elif a == "autopilot":
+                threading.Thread(target=lambda: (LOCK.acquire(), fc_autopilot(now().strftime("%Y-%m-%d")), LOCK.release()), daemon=True).start()
+            else: return self.j(400, {"error": "unknown action"})
+            save_state(STATE)
+        log("CONTROL", a, job)
+        return self.j(200, {"ok": True, "queue": STATE["queue"]})
     def fc_list(self):
         if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
         out = []
@@ -868,6 +938,7 @@ class H(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)
         if self.path.split("?")[0] == "/api/remote/fail": return self.remote_fail(body)
         if self.path.split("?")[0].startswith("/api/fc/"): return self.fc_post(body)
+        if self.path.split("?")[0] == "/api/cc/action": return self.cc_action(body)
         if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
         tid = str(body.get("id", ""))
@@ -885,6 +956,7 @@ class H(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    sys.stdout = _Tee(sys.stdout)
     threading.Thread(target=worker, daemon=True).start()
     pulse.start()
     log("studio up on", PORT, "topics", len(topics()))

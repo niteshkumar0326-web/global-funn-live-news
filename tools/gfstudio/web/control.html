@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLOBAL FUNN Control Center</title>
+<style>
+:root{--bg:#0b0e13;--p:#151a21;--el:#1e242d;--bd:#2c343f;--t:#00e5ff;--v:#a855f7;--g:#3fb950;--y:#e3b341;--r:#f85149;--tx:#e6edf3;--m:#8b949e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--p);border-bottom:1px solid var(--bd);padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:2}
+header b{font-size:16px}header .m{color:var(--m);font-size:12px}a.b,button.b{border:1px solid var(--bd);background:var(--el);color:var(--tx);border-radius:8px;padding:6px 10px;text-decoration:none;font-weight:600;cursor:pointer;font-size:12px}
+a.b.p{background:linear-gradient(90deg,var(--t),var(--v));color:#001;border:0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;padding:12px}
+.c{background:var(--p);border:1px solid var(--bd);border-radius:12px;padding:12px}.c h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--m)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed #222a33;align-items:center}.row:last-child{border:0}
+.ok{color:var(--g)}.wa{color:var(--y)}.er{color:var(--r)}.mut{color:var(--m);font-size:12px}
+.pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;background:var(--el);border:1px solid var(--bd)}
+.bar{height:8px;background:var(--el);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--t),var(--v))}
+pre{background:#05070a;border-radius:9px;padding:9px;max-height:340px;overflow:auto;font-size:11px;white-space:pre-wrap;margin:0}
+input{background:var(--el);border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 9px;width:100%;margin-bottom:6px}
+.pin{position:fixed;inset:0;background:#000c;display:none;place-items:center;z-index:9}.pin .c{width:300px}
+.wide{grid-column:1/-1}
+</style>
+</head>
+<body>
+<header><b>🛰️ GLOBAL FUNN Control Center</b><span class="m" id="now"></span><span style="flex:1"></span>
+ <a class="b p" href="/funncut">🎬 FunnCut</a><a class="b" href="/creatorpulse">⚡ CreatorPulse</a><button class="b" onclick="load()">↻</button></header>
+<main>
+ <div class="c"><h3>Aaj ke uploads (channels)</h3><div id="ch"></div></div>
+ <div class="c"><h3>Render line (VPS + GitHub)</h3><div id="q"></div></div>
+ <div class="c"><h3>Galtiyaan (1-click retry)</h3><div id="err"></div></div>
+ <div class="c"><h3>AI movie • bhajan • tasveer kaarkhana</h3><div id="fac"></div></div>
+ <div class="c"><h3>AI brain & free quota</h3><div id="ai"></div></div>
+ <div class="c"><h3>FunnCut autopilot</h3><div id="fc"></div></div>
+ <div class="c wide"><h3>Live engine log</h3><input id="flt" placeholder="filter: movie / songs / images / funncut / ERROR / REMOTE"><pre id="log"></pre></div>
+</main>
+<div class="pin" id="pinbox"><div class="c"><b>🔐 PIN</b><p class="mut">Wahi PIN jo CreatorPulse mein daalte ho.</p><input id="pinin" type="password" inputmode="numeric"><button class="b" style="width:100%" onclick="setPin()">Open</button></div></div>
+<script>
+const BASE=location.pathname.startsWith("/pulse")?"/pulse":"";const $=s=>document.querySelector(s);
+const pin=()=>{try{return localStorage.getItem("cp_pin")||""}catch(e){return""}};
+function setPin(){try{localStorage.setItem("cp_pin",$("#pinin").value.trim())}catch(e){}$("#pinbox").style.display="none";load()}
+async function api(p,b){const o={headers:{"X-Pin":pin()}};if(b){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(b)}const r=await fetch(BASE+p,o);if(r.status===403){$("#pinbox").style.display="grid";throw 0}return r.json()}
+const e=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nice=j=>{j=String(j);if(j.startsWith("fc:"))return"🎬 FunnCut "+j.slice(3);if(j.startsWith("show:")){const a=j.split(":");return"📺 "+a[4]+" • "+a[1]}if(j.startsWith("bgm:"))return"🎵 BGM • "+j.split(":")[1];return"🧩 "+j};
+async function act(a,job){try{await api("/api/cc/action",{a,job});load()}catch(x){}}
+let D=null;
+async function load(){try{D=await api("/api/cc/overview")}catch(x){return}
+ $("#now").textContent="• "+D.now+" • disk "+(D.disk&&D.disk.free_gb!=null?D.disk.free_gb+" GB free":JSON.stringify(D.disk||""));
+ $("#ch").innerHTML=Object.values(D.channels).map(c=>`<div class="row"><span>${e(c.name)}</span><span><span class="pill ok">aaj ${c.today}</span> <span class="pill">line ${c.scheduled}</span> ${c.failed?`<span class="pill er">fail ${c.failed}</span>`:""}</span></div>`).join("")+
+  (D.youtube_quota_hold_until&&D.youtube_quota_hold_until>D.now?`<p class="wa">⏸ YouTube limit: uploads ${e(D.youtube_quota_hold_until)} tak ruke (fail nahi, apne aap chalenge)</p>`:`<p class="mut ok">✔ YouTube upload limit theek</p>`);
+ const rem=(D.remote&&D.remote.jobs)||[];
+ $("#q").innerHTML=(D.running?`<div class="row"><span>▶ ${e(nice(D.running))}</span><span class="pill ok">ban raha (VPS)</span></div>`:"")+
+  rem.map(r=>`<div class="row"><span>☁️ ${e(nice(r.job||r))}</span><span><span class="pill">${e(r.status||"GitHub")}</span> <button class="b" onclick="act('local','${e(r.job||r)}')">VPS par banao</button></span></div>`).join("")+
+  D.queue.filter(j=>j!==D.running).map((j,i)=>`<div class="row"><span>${i+1}. ${e(nice(j))}</span><span><button class="b" onclick="act('top','${e(j)}')">⬆ pehle</button> <button class="b" onclick="act('unqueue','${e(j)}')">✕</button></span></div>`).join("")||"<p class=mut>Line khaali — sab ban chuka ✔</p>";
+ $("#q").insertAdjacentHTML("beforeend",`<p class="mut">GitHub runner: ${D.remote&&D.remote.github_online?'<span class=ok>online</span>':'<span class=wa>offline — render VPS par</span>'}</p>`);
+ const er=Object.entries(D.errors||{});
+ $("#err").innerHTML=er.length?er.map(([j,m])=>`<div class="row"><span>${e(nice(j))}<br><span class="mut er">${e(String(m).slice(-160))}</span></span><span>${j==="disk"?"":`<button class="b" onclick="act('retry','${e(j)}')">↻ retry</button>`} <button class="b" onclick="act('clear_error','${e(j)}')">✕</button></span></div>`).join(""):"<p class=ok>Koi galti nahi ✔</p>";
+ const mv=D.movie||{},sg=D.songs||{},im=D.images||{};
+ $("#fac").innerHTML=`<div class="row"><span>🎬 ${e(mv.title||"movie")}</span><span>${(mv.days||[]).map(d=>`<span class="pill ${d.state==="complete"?"ok":"wa"}">D${d.day} ${e(d.state)}${d.shots?" • "+d.shots:""}</span>`).join(" ")}</span></div>
+  <div class="row"><span>🎵 Bhajan</span><span class="pill">${(sg.with_audio||[]).length} gaane • upload ${(sg.made||[]).length}</span></div>
+  <div class="row"><span>🖼️ Tasveer kaarkhana</span><span class="pill">${im.made||0} bani • baaki ${im.pending||0}</span></div>`;
+ const k=D.keys||{},ai=D.ai||{},pct=Math.min(100,Math.round(100*ai.kaggle_gpu_min_week/ai.kaggle_gpu_limit_min));
+ const cf=k.cloudflare_check&&k.cloudflare_check.user_token&&k.cloudflare_check.user_token.ok;
+ $("#ai").innerHTML=`<div class="row"><span>Gemini (chal raha model)</span><span class="pill ${ai.gemini_model_working?"ok":"wa"}">${e(ai.gemini_model_working||"abhi koi call nahi")}</span></div>
+  <div class="row"><span>Cloudflare Workers AI</span><span class="pill ${cf?"ok":"wa"}">${cf?"active ✔":"check"}</span></div>
+  <div class="row"><span>Kaggle GPU (is hafte)</span><span>${Math.round(ai.kaggle_gpu_min_week/60*10)/10} / 30 h</span></div><div class="bar"><i style="width:${pct}%"></i></div>
+  <p class="mut">Keys: ${["gemini_key","cf_token","kaggle_key"].map(x=>`${x.replace("_key","").replace("_token","")} ${k[x]?"✔":"✕"}`).join(" • ")}. Ek model ki limit khatam hote hi engine khud agla free model leta hai.</p>`;
+ const ap=D.autopilots||{};
+ $("#fc").innerHTML=`<div class="row"><span>Roz FunnCut videos</span><span class="pill">${e(ap.fc_per_day)}</span></div>`+(D.funncut||[]).map(p=>`<div class="row"><span>${p.auto?"🤖":"✋"} ${e(p.title)}</span><span class="pill">${e((p.slots||[]).join(","))}</span></div>`).join("")+
+  `<button class="b" style="margin-top:8px" onclick="if(confirm('Abhi FunnCut autopilot chalayein? (2 nayi video likhi jayengi)'))act('autopilot','')">🤖 Abhi 2 video aur banao</button>`;
+ drawLog()}
+function drawLog(){if(!D)return;const f=$("#flt").value.toLowerCase();$("#log").textContent=D.log.filter(l=>!f||l.toLowerCase().includes(f)).slice(-120).join("\n");$("#log").scrollTop=1e9}
+$("#flt").oninput=drawLog;
+if(!pin())$("#pinbox").style.display="grid";else load();setInterval(load,20000);
+</script>
+</body>
+</html>
