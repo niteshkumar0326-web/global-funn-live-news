@@ -72,15 +72,29 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             f"Length: about {minutes} minutes = about {n} scenes of 7-11 seconds each.\nVisual style: {style}.\n"
             "Structure: hook question in the first 2 scenes, then a 'title' scene, then story/explainer scenes, a 'card' scene with 3-4 key points "
             "in the middle, a curiosity line before each new part, and a short closing with a call to like/subscribe.\n"
-            'JSON: {"title": "SEO title <90 chars with | separators", "short_title": "Shorts title <80 chars with #Shorts", "thumb_text": "3-4 word Hindi hook", '
+            'JSON: {"title": "SEO title <90 chars with | separators", "short_title": "Shorts title <80 chars with #Shorts", "thumb_text": "3-4 word hook in Devanagari Hindi", '
             '"desc": "hook question + what the video covers + 5 hashtags", "tags": ["12 search tags"], "scenes": [{"kind": "scene|title|card", '
             '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
     try:
         import llm
-        d = llm.ask_json(sys_msg, user, max_new=8000, prefer=["gemini", "groq", "openrouter"])
+        d = llm.ask_json(sys_msg, user + "\nEach scene's say: 22-35 Hindi words.", max_new=8000, prefer=["gemini", "groq", "openrouter"])
         if isinstance(d, list): d = {"scenes": d}
+        # the length must really reach the asked minutes: keep asking for the next part of the script until it does
+        need = minutes * 60 * 2.3  # spoken Hindi words (~2.3 words/second at our voice speed)
+        for _ in range(8):
+            have = sum(len(str(s.get("say", "")).split()) for s in d.get("scenes", []))
+            if have >= need * 0.85: break
+            last = " / ".join(str(s.get("say", ""))[:60] for s in d.get("scenes", [])[-3:])
+            more = llm.ask_json(sys_msg, f"Topic: {topic}. We already have {len(d.get('scenes', []))} scenes ending with: {last}\n"
+                                f"Write the NEXT {min(25, int((need - have) / 28) + 2)} scenes that continue the story with new facts/sections "
+                                "(no repetition; keep the curiosity lines; the last of all scenes is the closing). Each say 22-35 Hindi words. "
+                                f'JSON: {{"scenes": [{{"kind": "scene|card", "say": "...", "art": "...", "set": "...", "keyframe": "...", "title": "", "items": []}}]}}',
+                                max_new=8000, prefer=["gemini", "groq", "openrouter"])
+            add = more.get("scenes") if isinstance(more, dict) else more
+            if not add: break
+            d["scenes"] = d.get("scenes", []) + list(add)
         d.update(style=style, voice=voice, channel=channel, title=d.get("title") or topic)
         return clean_project(d)
     except Exception as e:
