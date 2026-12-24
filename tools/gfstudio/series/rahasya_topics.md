@@ -1,6 +1,6 @@
 # Julie Bhakti Sagar • "सम्पूर्ण इतिहास एवं अनसुने रहस्य" (long photoreal documentary, 20-30 min)
 Style reference the owner liked: "चारधाम यात्रा का सम्पूर्ण इतिहास एवं अनसुने रहस्य" (Ravi worldtube, ~1 hour): photoreal cinematic AI paintings for every beat, slow camera, deep calm narration, history + legends + lesser-known facts. Mark done topics with ✓.
-1. चारधाम यात्रा (यमुनोत्री, गंगोत्री, केदारनाथ, बद्रीनाथ) — सम्पूर्ण इतिहास और रहस्य
+1. ✓ चारधाम यात्रा (यमुनोत्री, गंगोत्री, केदारनाथ, बद्रीनाथ) — सम्पूर्ण इतिहास और रहस्य
 2. 12 ज्योतिर्लिंग — हर एक की कथा और रहस्य
 3. कैलाश मानसरोवर — पौराणिक कथाएँ और अनसुलझे रहस्य
 4. जगन्नाथ पुरी — रथ यात्रा, नवकलेवर और रहस्य

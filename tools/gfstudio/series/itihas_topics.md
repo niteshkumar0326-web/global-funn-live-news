@@ -1,6 +1,6 @@
 # GLOBAL FUNN Bhakti • "इतिहास और रहस्य" (long photoreal documentary, 20-30 min; never the same topic as Julie's rahasya list)
 Same style as the owner's reference (photoreal cinematic AI paintings, slow camera, deep male narration). Mark done topics with ✓.
-1. महाभारत के 18 दिन — युद्ध का पूरा इतिहास
+1. ✓ महाभारत के 18 दिन — युद्ध का पूरा इतिहास
 2. रामायण के रहस्यमयी स्थान — आज कहाँ हैं
 3. कुंभ मेला — 2000 साल का इतिहास
 4. कोणार्क सूर्य मंदिर — वास्तु और रहस्य
