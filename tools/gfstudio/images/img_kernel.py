@@ -23,6 +23,15 @@ def good(img):
     return np.isfinite(a).all() and a.mean() > 8 and a.std() > 12
 
 
+def indian(p):
+    """SDXL drifts to East-Asian pagodas and western faces; anchor the look in India"""
+    l = p.lower(); add = []
+    if any(w in l for w in ("temple", "shrine", "sanctum", "mandir")): add.append("ancient Indian Hindu temple, North Indian nagara shikhara architecture, carved stone")
+    if any(w in l for w in ("pilgrim", "devotee", "priest", "people", "crowd", "women", "man ", "king", "sage", "saint")): add.append("Indian people in traditional Indian clothing")
+    if any(w in l for w in ("village", "town", "palace")): add.append("Uttarakhand, India")
+    return p if not add else p + ", " + ", ".join(add)
+
+
 def save(j, img):
     img.convert("RGB").save(f"{OUT}/{j['id']}.jpg", quality=93); done.append(j["id"])
 
@@ -81,7 +90,7 @@ def run_sdxl():
         if j["id"] in done: continue
         if left_min() < 3: log("time up"); break
         t = time.time(); w, h = j.get("w", 1344) // 8 * 8, j.get("h", 768) // 8 * 8
-        img = pipe(j["prompt"][:900], width=w, height=h, num_inference_steps=4, guidance_scale=0,
+        img = pipe(indian(j["prompt"])[:900], width=w, height=h, num_inference_steps=4, guidance_scale=0,
                    generator=torch.Generator("cuda:0").manual_seed(int(j.get("seed", 1)))).images[0]
         if good(img): save(j, img); log("sdxl ok", n, j["id"], round(time.time() - t, 1), "s")
 
