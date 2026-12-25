@@ -397,6 +397,7 @@ def post_job(spec, name):
             STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
         if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=spec["meta"].get("slot") or os.environ.get("TOPIC_SLOT", "gf"))
         elif spec["type"] == "funncut":
+            if review_old(spec["id"]): log("review in the old style, not uploaded", name); return
             if spec.get("hold"):  # a sample: Nitesh watches it first (preview link), upload only after his yes
                 STATE.setdefault("held", {})[name] = spec["slots"]; save_state(STATE); log("held for approval", name); return
             for sl in spec["slots"]:
@@ -469,12 +470,24 @@ def release_held():
             STATE["held"].pop(name, None); save_state(STATE)
 
 
+REVIEW_REV = 2  # look of the reviews; owner 25 Dec rejected rev 1 (bhakti music, unrelated pictures)
+
+
+def review_old(fid):
+    """True for a review project written before the current look: it must not be uploaded"""
+    if not fid.startswith("rv"): return False
+    try: return int(json.load(open(f"{FC_DIR}/{fid}.json", encoding="utf-8"))["project"].get("rev") or 1) < REVIEW_REV
+    except Exception: return True
+
+
 def review_rush():
     """owner: reviews go up directly. A finished review does not wait for the evening slot: the video goes up at once
     (between 8:00 and 23:00 IST, else at 8:00) and its Short 30 minutes later. Once per post, so a time he sets later stays."""
     t = now(); first = t if 8 <= t.hour < 23 else (t + datetime.timedelta(days=1 if t.hour >= 23 else 0)).replace(hour=8, minute=0, second=0, microsecond=0)
     with pulse.LOCK:
         ps = pulse.posts(); n = 0
+        drop = [p for p in ps if p["status"] == "scheduled" and p.get("src", "").startswith("fc-rv") and review_old(p["src"].split("/")[0][3:])]
+        if drop: ps = [p for p in ps if p not in drop]; n = 1; log("old-style review uploads taken off the plan", [p["id"] for p in drop])
         for p in ps:
             if p["status"] != "scheduled" or p.get("rushed") or not p.get("src", "").startswith("fc-rv"): continue
             at = (first + datetime.timedelta(minutes=30 if p.get("kind") == "short" else 0)).isoformat(timespec="minutes")
