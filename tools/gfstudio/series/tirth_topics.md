@@ -1,7 +1,7 @@
 # तीर्थ विकास • GLOBAL FUNN Bhakti research explainers (one per episode, in this order; writer marks done ones)
 Style reference the owner liked: "Somnath Corridor: मंदिर से लेकर पूरे शहर तक, कैसे बदलेगा गुजरात का यह तीर्थस्थल?" (KADAK) — a 6-9 min research explainer: what the project is, area/cost/timeline from official sources, before vs after, what pilgrims get, what is done vs only proposed.
 1. ✓ सोमनाथ मास्टर प्लान / कॉरिडोर (Gujarat)
-2. काशी विश्वनाथ धाम कॉरिडोर (Varanasi) — before/after, numbers
+2. ✓ काशी विश्वनाथ धाम कॉरिडोर (Varanasi) — before/after, numbers
 3. श्री महाकाल लोक (Ujjain)
 4. अयोध्या राम मंदिर और नई अयोध्या (airport, station, ghats)
 5. केदारनाथ पुनर्निर्माण मास्टर प्लान
