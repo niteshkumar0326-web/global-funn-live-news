@@ -249,6 +249,7 @@ def build(ep, out, stills=False):
         a = tts(sc["say"], sc.get("voice") or voice, sc.get("speed") or spd) if sc.get("say") else None  # a scene can have its own speaker
         dur = (len(a) / SR + sc.get("pad", .6)) if a is not None else sc.get("dur", 3)
         tl.append(dict(t0=t, dur=dur, sc=sc, a=a)); t += dur
+    import gc; toon._K = None; gc.collect()  # all lines are spoken: give the voice model's memory back before the encode
     total = t + .5; n = int(total * SR) + SR
     v = np.zeros(n, np.float32); fx = np.zeros(n, np.float32)
     for e in tl:
@@ -376,7 +377,7 @@ def build(ep, out, stills=False):
         wav = master(wav)
         vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.45"] if up else []
         return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav, *vf, "-c:v", "libx264",
-                                 "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
+                                 "-preset", "veryfast", "-crf", "20", "-x264-params", "rc-lookahead=10", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
     global FPS
     FPS = 30 if total <= 25 * 60 else 24  # smooth 30 fps; very long films stay at 24 so the 5.5 h render limit holds
     p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav", up=(1920, 1080))  # YouTube gives 1080p its better bitrate

@@ -469,6 +469,33 @@ def release_held():
             STATE["held"].pop(name, None); save_state(STATE)
 
 
+def review_rush():
+    """owner: reviews go up directly. A finished review does not wait for the evening slot: the video goes up at once
+    (between 8:00 and 23:00 IST, else at 8:00) and its Short 30 minutes later. Once per post, so a time he sets later stays."""
+    t = now(); first = t if 8 <= t.hour < 23 else (t + datetime.timedelta(days=1 if t.hour >= 23 else 0)).replace(hour=8, minute=0, second=0, microsecond=0)
+    with pulse.LOCK:
+        ps = pulse.posts(); n = 0
+        for p in ps:
+            if p["status"] != "scheduled" or p.get("rushed") or not p.get("src", "").startswith("fc-rv"): continue
+            at = (first + datetime.timedelta(minutes=30 if p.get("kind") == "short" else 0)).isoformat(timespec="minutes")
+            if at < p.get("publish_at", ""): log("review upload moved up", p["id"], p.get("kind"), p.get("publish_at"), "->", at); p["publish_at"] = at
+            p["rushed"] = True; n += 1
+        if n: pulse._save("posts.json", ps)
+
+
+def review_retry():
+    """a review whose render died (the VPS ran out of memory and ffmpeg was killed) is offered to GitHub's 16 GB runner,
+    at most twice; if no runner comes within REMOTE_WAIT_MIN, this server renders it as before"""
+    tries = STATE.setdefault("review_tries", {})
+    for job in [j for j in STATE["errors"] if j.startswith("fc:rv")]:
+        if tries.get(job, 0) >= 2 or job in STATE["queue"] or job in STATE.get("remote", {}): continue
+        try: spec = resolve(job)
+        except Exception as e: log("review retry", job, e); tries[job] = 2; continue
+        tries[job] = tries.get(job, 0) + 1; STATE["errors"].pop(job, None)
+        STATE.setdefault("remote", {})[job] = {"spec": spec, "status": "waiting", "t": time.time(), "tries": 0}
+        save_state(STATE); log("review render retry (GitHub first)", job, tries[job])
+
+
 def drop_jb_raag():
     """owner 24 Dec night: Julie Bhakti Sagar gets no more raag music (BGM) videos/reels — scheduled ones are taken off too"""
     if str(pulse.settings().get("jb_raag") or "off").lower() in ("on", "1", "yes"): return
@@ -504,7 +531,7 @@ def worker():
                 today = now().strftime("%Y-%m-%d")
                 if time.time() - STATE.get("held_chk", 0) > 300:
                     STATE["held_chk"] = time.time()
-                    try: release_held(); review_daily(today)
+                    try: release_held(); review_rush(); review_retry(); review_daily(today)
                     except Exception as e: log("review", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
