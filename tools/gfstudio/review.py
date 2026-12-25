@@ -95,7 +95,11 @@ def check(d, facts):
     for s in d.get("scenes") or []:
         k = s.get("kind"); say = s_(s.get("say"), 700)
         if k not in KINDS or not say or any(o["kind"] == k for o in out): continue
-        its = [{"t": s_(i.get("t"), 60), "s": s_(i.get("s"), 80), "en": s_(i.get("en"), 50), "n": i.get("n")} for i in (s.get("items") or []) if isinstance(i, dict) and i.get("t")][:6]
+        raw = s.get("items") or s.get("points") or []; raw = [{"t": i} if isinstance(i, str) else i for i in (raw if isinstance(raw, list) else [])]
+        raw = [dict(i, t=i.get("t") or i.get("text") or i.get("title") or i.get("name")) for i in raw if isinstance(i, dict)]
+        if k in ("pros", "cons") and not raw:  # narration without on-screen points: its own sentences are the points
+            raw = [{"t": " ".join(x.split()[:7])} for x in re.split(r"[।?!]", say) if len(x.split()) >= 3][:4]
+        its = [{"t": s_(i.get("t"), 60), "s": s_(i.get("s"), 80), "en": s_(i.get("en"), 50), "n": i.get("n")} for i in raw if i.get("t")][:6]
         if k == "cast": its = [i for i in its if i["en"] and i["en"].lower() in low]
         if k == "critics":
             ok = []
@@ -126,10 +130,10 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=5, hint=""):
     r = research(title, hint); rr = roundup(title)
     if r["heads"] < 6 and not r["wiki"] and not rr: raise RuntimeError(f"too little research for {title}: {r['heads']} headlines, no Wikipedia page")
     facts = r["facts"] + (f"\n\nCRITICS ROUND-UP (Sacnilk):\n{rr}" if rr else "")
-    d = llm.ask_json(
+    sys_msg, user = (
         "You write for a Hindi movie-review YouTube channel. Voice: an honest friend who knows cinema, simple spoken Hindi in Devanagari with everyday English "
         "words in Hindi script. You use ONLY the given facts: never invent a name, number, rating, quote or plot detail. Return ONLY JSON.",
-        f"Film: {title} ({kind}). FACTS:\n{facts[:22000]}\n\nWrite a {minutes}-minute review as scenes, each kind at most once, in this order: "
+        f"Film: {title} ({kind}{', ' + hint if hint else ''}). FACTS:\n{facts[:22000]}\n\nWrite a {minutes}-minute review as scenes, each kind at most once, in this order: "
         "hook, info, cast, story, pros, cons, acting, tech, critics, boxoffice, verdict. Leave a kind out when the facts do not support it "
         "(hook, pros, cons, verdict are always needed).\n"
         "- say: what the reviewer speaks. hook 30-40 words, others 55-90 words. Short sentences. Write numbers as Hindi words. Start straight with the film, no greeting. "
@@ -144,8 +148,16 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=5, hint=""):
         'JSON: {"film": {"title": "name in Latin letters", "director": "Hindi", "release": "24 दिसंबर 2026"}, "title": "<Film> Movie Review in Hindi | <3-4 word verdict> | Honest Review", '
         '"short_title": "... #Shorts", "thumb_text": "2-4 Hindi words", "desc": "2-3 Hindi sentences + 5 hashtags", "tags": ["12 search tags"], '
         '"scenes": [{"kind": "", "title": "", "say": "", "short": "", "rating": 0, "items": [{"t": "", "s": "", "en": "", "n": 0}]}]}',
-        max_new=8000, prefer=["gemini", "groq", "openrouter"])
-    sc = check(d, facts); fm = d.get("film") or {}; c = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
+        )
+    err = ""
+    for a in range(3):  # an incomplete script is asked for again, naming what was missing
+        d = llm.ask_json(sys_msg, user + (f"\n\nYour last answer was rejected: {err}. Return ALL scenes again; pros, cons and verdict each need say and 2-4 items." if err else ""),
+                         max_new=8000, prefer=["gemini", "groq", "openrouter"] if a < 2 else ["groq", "openrouter", "gemini"])
+        try: sc = check(d if isinstance(d, dict) else {}, facts); break
+        except RuntimeError as e:
+            err = str(e)
+            if a == 2: raise
+    fm = d.get("film") or {}; c = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
     return {"id": "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex() + "b", "rev": 2, "review_of": title, "style": "review", "channel": channel, "voice": "male", "speed": 1.0, "kit": {},
             "film": {"title": c(fm.get("title") or title, 40), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sc,
             "title": c(d.get("title") or f"{title} Movie Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),

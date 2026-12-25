@@ -436,16 +436,21 @@ def review_daily(today):
     and presses the button; then it renders and uploads. Setting: review_per_day (1, 0 = off)."""
     n = int(str(pulse.settings().get("review_per_day") or "1") or 1); sl = fc_slot("movie")
     if n <= 0 or not sl: return
-    redo = STATE.get("reviews_rev2") is None  # the first three were made in the rejected look: write them again
+    FIRST = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"}, {"title": "Dada", "kind": "south", "hint": "Balakrishna"}]
+    tries = STATE.setdefault("rev2_tries", {})  # the first three were made in the rejected look: write them again (at most 3 attempts each)
+    left = [t for t in FIRST if "rv" + zlib.crc32(t["title"].lower().encode()).to_bytes(4, "big").hex() + "b" not in STATE.get("reviews", {}) and tries.get(t["title"], 0) < 3]
+    redo = bool(left)
     if not redo and STATE.get("review_day") == today: return
-    if redo: STATE["reviews_rev2"] = today
+    if redo:
+        if time.time() - STATE.get("rev2_at", 0) < 1200: return
+        STATE["rev2_at"] = time.time()
+        for t in left: tries[t["title"]] = tries.get(t["title"], 0) + 1
     else: STATE["review_day"] = today
     save_state(STATE); done = STATE.setdefault("reviews_done", [])
     def work():
         import review
         try:
-            todo = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"},
-                    {"title": "Dada", "kind": "south", "hint": "Balakrishna"}] if redo else review.candidates()
+            todo = left if redo else review.candidates()
             made = 0; ch = next((c.get("name", "Global Movie") for c in pulse.slots() if c["slot"] == sl[0]), "Global Movie")
             for t in todo:
                 if made >= (3 if redo else n) or (not redo and t["title"].lower() in done): continue
