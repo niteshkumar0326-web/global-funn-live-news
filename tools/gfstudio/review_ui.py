@@ -12,7 +12,7 @@ import toon
 HERE = os.path.dirname(os.path.abspath(__file__)); SR = 24000; FPS = 30
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 VOICES = {"male": "hm_omega", "male2": "hm_psi", "female": "hf_alpha", "female2": "hf_beta"}
-CLIP_MAX, CLIP_TOTAL = 4.5, 50.0  # a trailer cut stays short and always sits under our own commentary
+CLIP_MAX, CLIP_TOTAL, CLIP_GAP = 4.5, 110.0, 9.0  # a trailer cut stays short and always sits under our own commentary
 WHITE, GREY, GOOD, BAD, GOLD = (246, 246, 248), (168, 174, 188), (62, 207, 142), (255, 92, 92), (255, 200, 60)
 _F, _T = {}, {}
 
@@ -88,6 +88,18 @@ class Clip:
     def __init__(self, path):
         self.path, self.cap = path, cv2.VideoCapture(path); self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30
         self.dur = self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.fps; self.seg = None; self.i = -1; self.fr = None
+    def shots(self):
+        """start times of the trailer's own shots, without black frames, title cards (flat pictures) and the logos at both ends"""
+        cap = cv2.VideoCapture(self.path); step = max(1, round(self.fps / 6)); prev, out, i, cur = None, [], 0, None
+        while cap.grab():
+            if i % step == 0:
+                ok, fr = cap.retrieve()
+                if not ok: break
+                g = cv2.cvtColor(cv2.resize(fr, (96, 54), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype(np.float32); t = i / self.fps
+                if prev is None or np.abs(g - prev).mean() > 24: cur = {"t": t, "n": 0, "ok": 0}; out.append(cur)
+                cur["n"] += 1; cur["ok"] += 28 < g.mean() < 225 and g.std() > 22; prev = g
+            i += 1
+        cap.release(); return [o["t"] + .08 for o in out if 6 < o["t"] < self.dur - 12 and o["n"] >= 5 and o["ok"] >= .8 * o["n"]]
     def frame(self, start, t):
         want = int(t * self.fps)
         if self.seg != start: self.cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000); self.seg, self.i = start, -1
@@ -125,23 +137,57 @@ class Review:
         self.ph = {}
 
     # ---------- sound: only the voice ----------
+    def say(self, t):
+        """one spoken text as (words, sound) pieces of a sentence each: the voice model cuts long texts off, and captions stay in sync"""
+        out, cur = [], ""
+        for x in re.findall(r"[^।?!]+[।?!]*", t):
+            x = x.strip()
+            if not x: continue
+            if cur and len((cur + " " + x).split()) > 24: out.append(cur); cur = x
+            else: cur = (cur + " " + x).strip()
+        if cur: out.append(cur)
+        res = []
+        for x in out:
+            w = x.split(); parts = [" ".join(w[i:i + 34]) for i in range(0, len(w), 34)]
+            for y in parts:
+                a = toon.tts(y, VOICES.get(self.p.get("voice"), "hm_omega"), float(self.p.get("speed") or 1.0)); res.append((y, a / max(1e-6, np.abs(a).max()) * .85))
+        return res
+
     def voice(self, scenes):
         tl, t, parts = [], 0., []
+        def add(x, gap):
+            nonlocal t
+            parts.append(x.astype(np.float32)); parts.append(np.zeros(int(gap * SR), np.float32)); d = (len(x) + int(gap * SR)) / SR; t += d; return d
         for s in scenes:
-            a = toon.tts(s["say"], VOICES.get(self.p.get("voice"), "hm_omega"), float(self.p.get("speed") or 1.0))
-            a = a / max(1e-6, np.abs(a).max()) * .85; gap = np.zeros(int(.38 * SR), np.float32); d = (len(a) + len(gap)) / SR
-            tl.append({"s": s, "t0": t, "dur": d, "v": len(a) / SR}); parts += [a, gap]; t += d
+            e = {"s": s, "t0": t, "caps": [], "at": []}
+            for y, a in self.say(s["say"]): e["caps"].append((t - e["t0"], len(a) / SR, y)); add(a, .20)
+            for it in s.get("items") or []:
+                if it.get("say"):
+                    add(np.zeros(1), .16); e["at"].append(t - e["t0"])
+                    for y, a in self.say(it["say"]): e["caps"].append((t - e["t0"], len(a) / SR, y)); add(a, .20)
+                else: e["at"].append(None)
+            add(np.zeros(1), .30); e["dur"] = t - e["t0"]; n = len(e["at"])
+            if n and all(x is None for x in e["at"]): e["at"] = [.25 + i * e["dur"] * .7 / n for i in range(n)]
+            else: e["at"] = [x if x is not None else (.25 if i == 0 else e["at"][i - 1] or .25) for i, x in enumerate(e["at"])]
+            tl.append(e)
         parts.append(np.zeros(int(.6 * SR), np.float32)); return tl, t + .6, np.concatenate(parts)
 
     def cuts(self, tl):
-        """give scenes their trailer cut (start time in the trailer); the first and last seconds (logos, end card) are skipped"""
+        """trailer cuts under the commentary: at the start of a section and when a new point begins, each a few seconds long"""
         if not self.clip or self.clip.dur < 20: return
-        want = [e for e in tl if e["s"]["kind"] in ("hook", "story", "acting", "tech", "pros", "cons", "verdict", "cast") and e["dur"] > 5]
-        usable = self.clip.dur - 16; used = 0.
-        for i, e in enumerate(want):
-            n = min(CLIP_MAX, e["dur"] * .5)
-            if used + n > CLIP_TOTAL: break
-            e["clip"] = (8 + usable * i / max(1, len(want)), n); used += n
+        if not hasattr(self, "_shots"): self._shots = self.clip.shots() or [8 + k * (self.clip.dur - 22) / 40 for k in range(40)]
+        want, last = [], -99
+        for e in tl:
+            k = e["s"]["kind"]
+            if k in ("critics", "boxoffice", "info"): continue
+            marks = [0.] + ([] if k == "cast" else e["at"][1:])
+            for m in marks:
+                nxt = min([x for x in e["at"] if x > m + .5] + [e["dur"]]); n = min(CLIP_MAX, (nxt - m) * (.8 if m == 0 and k != "cast" else .5))
+                if n >= 1.6 and e["t0"] + m - last >= CLIP_GAP * (.5 if m == 0 else 1): want.append((e, m, n)); last = e["t0"] + m + n
+        tot = sum(w[2] for w in want); keep = min(1., CLIP_TOTAL / max(1e-6, tot))
+        for i, (e, m, n) in enumerate(want):
+            if keep < 1 and int((i + 1) * keep) == int(i * keep): continue
+            e.setdefault("clips", []).append((m, self._shots[int(i * len(self._shots) / len(want))], n))
 
     # ---------- picture ----------
     def background(self, W, H):
@@ -175,10 +221,11 @@ class Review:
 
     def draw(self, cr, W, H, e, tt, bg, total, tl):
         s, lt = e["s"], tt - e["t0"]; P = H > W; L = 90 if not P else 64; CW = W - 2 * L; k = s["kind"]; acc = self.acc
-        clip = e.get("clip"); on = clip and lt < clip[1]
+        clip = next((c for c in e.get("clips", []) if c[0] <= lt < c[0] + c[2]), None); on = clip is not None; its = s.get("items") or []
+        cur = max([i for i, x in enumerate(e["at"]) if lt >= x], default=-1)
         put(cr, bg, 0, 0)
         if on:
-            fr = self.clip.frame(clip[0], lt)
+            fr = self.clip.frame(clip[1], lt - clip[0])
             if fr is not None:
                 if P:
                     b = cv2.GaussianBlur(cv2.resize(cover(fr, W, H), (W // 8, H // 8)), (0, 0), 6); put(cr, bgra_surface((cv2.resize(b, (W, H)) * .45).astype(np.uint8)), 0, 0)
@@ -188,21 +235,24 @@ class Review:
             g = cairo.LinearGradient(0, 0, 0, H * .2); g.add_color_stop_rgba(0, 0, 0, 0, .7); g.add_color_stop_rgba(1, 0, 0, 0, 0); cr.set_source(g); cr.paint()
             c = text("क्लिप: आधिकारिक ट्रेलर", 26, WHITE); put(cr, c, W - c.get_width() - 40, H * .135 if P else 100, .75)
         else: self.beams(cr, W, H, tt)
-        gt = lt - (clip[1] if clip else 0); A = lambda d: ease((gt - d) / .45)  # graphics come in after the cut
+        gt = lt; A = lambda d: ease((gt - d) / .45)
         # header: film name + section
         top = 150 if P else 44
         ft = text(self.film["title"], 40 if P else 34, WHITE, CW, "Mukta-ExtraBold.ttf"); rgb(cr, acc); rr(cr, L, top, 8, 40, 4); cr.fill(); put(cr, ft, L + 24, top + 20 - ft.get_height() / 2)
         tag = text("MOVIE REVIEW", 22, GREY, 500, "Inter-Bold.otf")
         if not P: put(cr, tag, W - L - tag.get_width(), top + 12, 0 if on else 1)
         # captions: the words being spoken
-        ws = s["say"].split(); n = 6 if P else 9; ch = [" ".join(ws[i:i + n]) for i in range(0, len(ws), n)]
-        if len(ch) > 1 and len(ch[-1].split()) < 3: ch[-2] += " " + ch.pop()
-        ln = np.cumsum([len(c) for c in ch]); ci = int(np.searchsorted(ln, min(.999, max(0, lt / e["v"])) * ln[-1], side="right")); ci = min(ci, len(ch) - 1)
+        cp = next((c for c in reversed(e["caps"]) if lt >= c[0] - .05), e["caps"][0]); ws = cp[2].split(); n = 6 if P else 9; ch = [" ".join(ws[i:i + n]) for i in range(0, len(ws), n)]
+        if len(ch) > 1 and len(ch[-1].split()) < 3: ch[-2:] = [ch[-2] + " " + ch[-1]]
+        ln = np.cumsum([len(c) for c in ch]); ci = min(int(np.searchsorted(ln, min(.999, max(0, (lt - cp[0]) / cp[1])) * ln[-1], side="right")), len(ch) - 1)
         c = fit(ch[ci], 50 if P else 44, CW - 40, 2 if P else 1, align="center"); cy = H - (430 if P else 122); rr(cr, W / 2 - c.get_width() / 2 - 26, cy - 20, c.get_width() + 52, c.get_height() + 40, 18); rgb(cr, (0, 0, 0), .62); cr.fill(); put(cr, c, W / 2 - c.get_width() / 2, cy)
         rgb(cr, WHITE, .14); cr.rectangle(0, H - 8, W, 8); cr.fill(); rgb(cr, acc); cr.rectangle(0, H - 8, W * tt / total, 8); cr.fill()
         y0 = top + (120 if P else 86); y1 = cy - 40; big = text if on else None
         if on:
-            ttl = fit(s.get("title") or self.film["title"], 84 if P else 72, CW, 2, f="Mukta-ExtraBold.ttf"); put(cr, ttl, L, y1 - ttl.get_height() - (0 if not P else 40), ease(lt / .4)); return
+            q = ease((lt - clip[0]) / .4); pt = its[cur]["t"] if cur >= 0 and k != "cast" else ""
+            ttl = fit(pt or s.get("title") or self.film["title"], 84 if P else 72, CW, 2, f="Mukta-ExtraBold.ttf"); yy = y1 - ttl.get_height() - (0 if not P else 40); put(cr, ttl, L, yy, q)
+            if pt: hh = text(s.get("title") or "", 34, {"pros": GOOD, "cons": BAD}.get(k, acc), CW); put(cr, hh, L, yy - hh.get_height() - 22, q)
+            return
         if k == "hook":
             nm = fit(self.film["title"], 230 if not P else 190, CW, 2, f="Mukta-ExtraBold.ttf"); z = 1 + .03 * min(1, gt / 6); y = y0 + (30 if not P else 120)
             cr.save(); cr.translate(L, y); cr.scale(z, z); put(cr, nm, 0, 0, A(0)); cr.restore(); y += nm.get_height() + 56
@@ -211,8 +261,9 @@ class Review:
             if m: put(cr, text(m, 38, GREY, CW), L, y, A(.7))
             return
         hd = fit(s.get("title") or "", 84 if not P else 78, CW, 1 if not P else 2, f="Mukta-ExtraBold.ttf", col={"pros": GOOD, "cons": BAD}.get(k, WHITE)); put(cr, hd, L, y0 - 14 + 24 * (1 - A(0)), A(0)); y = y0 + hd.get_height() + (40 if not P else 56)
-        its = s.get("items") or []; dur = max(1.5, e["dur"] - (clip[1] if clip else 0)); st = lambda i, m=.78: .25 + i * dur * m / max(1, len(its))  # items arrive as they are spoken about
+        dur = e["dur"]; st = lambda i, m=0: e["at"][i]  # a point arrives when the voice reaches it
         room = y1 - y; cap = 1.0 if not P else 1.45  # a phone screen has the height: larger rows
+        if k == "cast" and cur >= 0 and any(i["en"].lower() == n.lower() for i in its for n in self.photos): return self.spotlight(cr, W, H, e, lt, its, cur, L, CW, y0, y1)
         if k == "cast":
             cols = 2 if P else (3 if len(its) > 4 or len(its) == 3 else 2); rows = math.ceil(len(its) / cols); cw = CW / cols; rh = min(room / rows, 330 if not P else 300)
             for i, it in enumerate(its):
@@ -242,7 +293,7 @@ class Review:
             if P: put(cr, n_, L, y + 2 * R + 50, a); y += 2 * R + 220
             else: put(cr, n_, L + R * 11.8 + 30, y + R + 8 - n_.get_height() / 2, a); y += 2 * R + 70
             for i, it in enumerate(its):
-                a = A(1.2 + i * dur * .2); t1 = text(it["t"], 38 if not P else 46, acc, CW, lines=1); t2 = fit(it.get("s", ""), 54 if not P else 62, CW, 2); put(cr, t1, L, y, a); put(cr, t2, L, y + t1.get_height() + 20, a); y += t1.get_height() + t2.get_height() + 76
+                a = A(max(1.2, st(i))); t1 = text(it["t"], 38 if not P else 46, acc, CW, lines=1); t2 = fit(it.get("s", ""), 54 if not P else 62, CW, 2); put(cr, t1, L, y, a); put(cr, t2, L, y + t1.get_height() + 20, a); y += t1.get_height() + t2.get_height() + 76
             return
         # story / info / pros / cons / acting / tech: points with a marker, one by one with the voice
         rh = min(room / max(1, len(its)), 190 * cap); col = {"pros": GOOD, "cons": BAD}.get(k, acc)
@@ -251,18 +302,42 @@ class Review:
             cx, cyy = L + 54, yy + rh / 2 - 2; rgb(cr, col, a); cr.arc(cx, cyy, 27, 0, 7); cr.fill(); cr.set_line_width(6); cr.set_line_cap(cairo.LINE_CAP_ROUND); rgb(cr, (14, 14, 18), a)
             if k == "pros": cr.move_to(cx - 11, cyy + 1); cr.line_to(cx - 3, cyy + 10); cr.line_to(cx + 12, cyy - 9); cr.stroke()
             elif k == "cons": cr.move_to(cx - 9, cyy - 9); cr.line_to(cx + 9, cyy + 9); cr.move_to(cx + 9, cyy - 9); cr.line_to(cx - 9, cyy + 9); cr.stroke()
+            elif it.get("en") and any(n.lower() == it["en"].lower() for n in self.photos): put(cr, self.monogram(it["en"], 84), cx - 42, cyy - 42, a)
             else: n_ = text(str(i + 1), 34, (14, 14, 18), 80, "Inter-Black.otf"); put(cr, n_, cx - n_.get_width() / 2 + 1, cyy - n_.get_height() / 2, a)
             two = bool(it.get("s")); t1 = fit(it["t"], 54 if not P else 60, CW - 140, 1 if two and not P else 2, f="Mukta-ExtraBold.ttf"); t2 = fit(it["s"], 36 if not P else 42, CW - 140, 2 if P or rh > 150 else 1, col=GREY) if two else None
             hh = t1.get_height() + (t2.get_height() + 20 if two else 0); ty = cyy - hh / 2; put(cr, t1, L + 104, ty, a)
             if two: put(cr, t2, L + 104, ty + t1.get_height() + 20, a)
 
+    def spotlight(self, cr, W, H, e, lt, its, cur, L, CW, y0, y1):
+        """one actor at a time: large photo, name and role; the whole cast stays below as a strip"""
+        P = H > W; it = its[cur]; q = ease((lt - e["at"][cur]) / .5); z = 1.0 + .06 * min(1, (lt - e["at"][cur]) / 9); sr = 108 if not P else 118
+        ph = next((v for n, v in self.photos.items() if n.lower() == it["en"].lower()), None); bw, bh = (560, int(y1 - y0 - sr - 58)) if not P else (int(CW), int((y1 - y0) * .52))
+        bx, by = (W - L - bw, y0 - 10) if not P else (L, y0)
+        cr.save(); rr(cr, bx, by, bw, bh, 28); cr.clip()
+        if ph is not None:
+            k = ("big", it["en"], bw)
+            if k not in self.ph: self.ph[k] = bgra_surface(cover(ph, int(bw * 1.08), int(bh * 1.08)))
+            cr.translate(bx + bw / 2, by + bh / 2); cr.scale(z / 1.06, z / 1.06); put(cr, self.ph[k], -self.ph[k].get_width() / 2, -self.ph[k].get_height() / 2, q)
+        else: rgb(cr, WHITE, .06); cr.paint(); d = int(min(bw, bh) * .6); put(cr, self.monogram(it["en"], d), bx + (bw - d) / 2, by + (bh - d) / 2, q)
+        cr.restore(); tw = CW - bw - 70 if not P else CW; nm = fit(it["t"], 120 if not P else 92, tw, 2, f="Mukta-ExtraBold.ttf"); ty = y0 + (bh - nm.get_height()) * .32 if not P else by + bh + 44
+        put(cr, nm, L - 40 * (1 - q), ty, q); ty += nm.get_height() + 34
+        if it.get("s"): put(cr, fit(it["s"], 54, tw, 2, col=self.acc), L - 40 * (1 - q), ty, q)
+        gap = min(sr + 26, CW / max(1, len(its)))
+        for i, o in enumerate(its):
+            x = L + i * gap; yy = y1 - sr - 12; put(cr, self.monogram(o["en"], sr), x, yy, 1 if i == cur else .38)
+            if i == cur: rgb(cr, self.acc); cr.set_line_width(5); cr.arc(x + sr / 2, yy + sr / 2, sr / 2 + 5, 0, 7); cr.stroke()
+
     def render(self, path, scenes, W, H, stills=None):
         tl, total, v = self.voice(scenes); self.cuts(tl); bg = self.background(W, H); sfc = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H); cr = cairo.Context(sfc)
         at = lambda t: next((e for e in tl if e["t0"] <= t < e["t0"] + e["dur"]), tl[-1])
-        def shot(t): self.draw(cr, W, H, at(t), t, bg, total, tl); sfc.flush(); return np.ndarray((H, W, 4), np.uint8, sfc.get_data())
+        def shot(t):
+            e = at(t); self.draw(cr, W, H, e, t, bg, total, tl); d = t - e["t0"]
+            if d < .34 and e is not tl[0]: q = d / .34; rgb(cr, self.acc); cr.rectangle(W * (q * 1.25 - .25), 0, W * .25 * (1 - q) + 6, H); cr.fill()  # accent bar sweeps in every new section
+            sfc.flush(); return np.ndarray((H, W, 4), np.uint8, sfc.get_data())
         if stills:
             for i, e in enumerate(tl):
-                for tag, f in (("a", .25), ("b", .93)): cv2.imwrite(f"{stills}_{i:02d}{tag}_{e['s']['kind']}.jpg", shot(e["t0"] + e["dur"] * f)[..., :3])
+                print(i, e["s"]["kind"], round(e["dur"], 1), [round(x, 1) for x in e["at"]], [(round(c[0], 1), round(c[1], 1), round(c[2], 1)) for c in e.get("clips", [])])
+                for tag, f in (("a", .02), ("b", .55), ("c", .97)): cv2.imwrite(f"{stills}_{i:02d}{tag}_{e['s']['kind']}.jpg", shot(e["t0"] + e["dur"] * f)[..., :3])
             return total
         wav = path[:-4] + "_v.wav"; sf.write(wav, v, SR); toon._K = None
         p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", wav, "-af",
@@ -281,8 +356,13 @@ class Review:
             g = cairo.LinearGradient(0, 0, W, 0); g.add_color_stop_rgba(0, 0, 0, 0, .9); g.add_color_stop_rgba(.8, 0, 0, 0, .1); cr.set_source(g); cr.paint()
         else:
             self.beams(cr, W, H, 1)
-            for i, c in enumerate([x for s in self.scenes if s["kind"] == "cast" for x in s["items"]][:2] if self.photos else []): put(cr, self.monogram(c["en"], 330), 900 - i * 190, 330 - i * 250)
-        nm = fit(self.film["title"], 210, 1100, 2, f="Mukta-ExtraBold.ttf"); put(cr, nm, 56, 64); q = fit(self.p.get("thumb_text") or "देखें या छोड़ें?", 130, 1160, 1, col=GOLD, f="Mukta-ExtraBold.ttf"); y = min(64 + nm.get_height() + 56, H - 190 - q.get_height()); put(cr, q, 56, y)
+        lead = [self.photos[n] for s_ in self.scenes if s_["kind"] == "cast" for c in s_["items"] for n in self.photos if n.lower() == c["en"].lower()][:2]
+        if lead:
+            w = 560 if len(lead) == 1 else 330
+            for i, im in enumerate(lead): put(cr, bgra_surface(cover(im, w, H)), W - w * (len(lead) - i), 0)
+            g = cairo.LinearGradient(W - w * len(lead) - 4, 0, W - w * len(lead) + 220, 0); d = [c / 255 for c in self.dark]; g.add_color_stop_rgba(0, *d, 1); g.add_color_stop_rgba(1, *d, 0); cr.set_source(g); cr.rectangle(W - w * len(lead) - 4, 0, w * len(lead) + 4, H); cr.fill()
+        room = W - 110 - (0 if not lead else (560 if len(lead) == 1 else 660) - 110)
+        nm = fit(self.film["title"], 210, room, 2, f="Mukta-ExtraBold.ttf"); put(cr, nm, 56, 64); q = fit(self.p.get("thumb_text") or "देखें या छोड़ें?", 130, room + 40, 1, col=GOLD, f="Mukta-ExtraBold.ttf"); y = min(64 + nm.get_height() + 56, H - 190 - q.get_height()); put(cr, q, 56, y)
         v = next((float(s.get("rating") or 0) for s in self.scenes if s["kind"] == "verdict"), 0)
         for j in range(5): star(cr, 110 + j * 118, H - 96, 52, max(0, min(1, v - j)), GOLD)
         sfc.flush(); cv2.imwrite(path, np.ndarray((H, W, 4), np.uint8, sfc.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -292,7 +372,7 @@ def build(p, out, stills=False):
     os.makedirs(out, exist_ok=True); r = Review(p)
     if r.kitfail: raise RuntimeError("trailer file nahi mila")
     sc = p["scenes"]; pick = [next((s for s in sc if s["kind"] == k), None) for k in ("hook", "pros", "cons", "verdict")]
-    short = [dict(s, say=s.get("short") or s["say"], items=(s.get("items") or [])[:3]) for s in pick if s]
+    short = [dict(s, say=s.get("short") or s["say"] + (" " + "। ".join(i["t"] for i in (s.get("items") or [])[:3]) + "।" if any(i.get("say") for i in s.get("items") or []) and s["kind"] != "verdict" else ""), items=[{k: v for k, v in i.items() if k != "say"} for i in (s.get("items") or [])[:3]]) for s in pick if s]
     if stills: r.render(None, sc, 1920, 1080, f"{out}/L"); r.render(None, short, 1080, 1920, f"{out}/S"); r.thumb(f"{out}/thumbnail.jpg"); return 0
     r.thumb(f"{out}/thumbnail.jpg"); total = r.render(f"{out}/video.mp4", sc, 1920, 1080); r.ph = {}; r.render(f"{out}/short.mp4", short, 1080, 1920)
     return total
