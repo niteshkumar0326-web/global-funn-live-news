@@ -2,8 +2,8 @@
 Research first: Google News review headlines (many outlets, Hindi + English) + the film's Wikipedia page.
 The script uses ONLY those facts: spoiler-free story setup, positives, negatives, performances, music/technical,
 critics vs audience (with attribution), box office only as reported, our own verdict and rating.
-Drawn by review_ui.py: clear voice only, on-screen points about the film. Trailer cuts and cast photos appear only when Nitesh
-adds them on the Review page."""
+Drawn by review_ui.py: clear voice only, on-screen points about the film. The film's poster and cast photos appear when Nitesh
+has added them on the Review page (cast photos are kept and used again in every later review)."""
 import os, re, json, zlib, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 
 UA = {"User-Agent": "Mozilla/5.0 (GLOBAL-FUNN-research)"}
@@ -184,32 +184,4 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
             "film": {"title": c(fm.get("title") or title, 40), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sorted(scenes, key=lambda o: KINDS.index(o["kind"])), "words": words(scenes),
             "title": c(d.get("title") or f"{title} Movie Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),
             "tags": [c(t, 40) for t in d.get("tags") or []][:15],
-            "desc": c(d.get("desc"), 1500) + "\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है। ट्रेलर के छोटे हिस्से सिर्फ समीक्षा के लिए दिखाए गए हैं, सभी अधिकार उनके मालिकों के हैं।"}
-
-
-def faces(video, out_dir, limit=24):
-    """clear close-up faces in the trailer the owner added -> square pictures he can tap and name on the Review page.
-    Only finds that there is a face; who it is, he says himself."""
-    import os, cv2, uuid
-    cd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cascades"); det, eye = (cv2.CascadeClassifier(f"{cd}/haarcascade_{n}.xml") for n in ("frontalface_alt2", "eye"))
-    cap = cv2.VideoCapture(video); fps = cap.get(cv2.CAP_PROP_FPS) or 30; step = max(1, round(fps / 2)); found, i = [], 0
-    while cap.grab():
-        if i % step == 0:
-            ok, fr = cap.retrieve()
-            if not ok: break
-            g = cv2.equalizeHist(cv2.cvtColor(cv2.resize(fr, (640, 360)), cv2.COLOR_BGR2GRAY)); fs = det.detectMultiScale(g, 1.1, 4, minSize=(58, 58))
-            if len(fs):
-                k = fr.shape[1] / 640; f = max(fs, key=lambda x: x[2] * x[3]); x, y, w, h = [float(v) * k for v in f[:4]]
-                if h > fr.shape[0] * .16:
-                    r = max(w, h) * .95; cx, cy = x + w / 2, y + h * .52; a, b = int(max(0, cx - r)), int(min(fr.shape[1], cx + r)); c, e = int(max(0, cy - r)), int(min(fr.shape[0], cy + r)); im = fr[c:e, a:b]
-                    sh = cv2.Laplacian(cv2.cvtColor(cv2.resize(im, (200, 200)), cv2.COLOR_BGR2GRAY), cv2.CV_64F).var(); sure = len(eye.detectMultiScale(g[int(f[1]):int(f[1] + f[3] * .6), int(f[0]):int(f[0] + f[2])], 1.08, 3)) > 0
-                    found.append((i / fps, float(sh) * (1 if sure else .15), im.copy()))  # visible eyes first; uncertain ones only fill the end
-        i += 1
-    cap.release(); found.sort(key=lambda x: -x[1]); keep = []
-    for t, q, im in found:  # sharpest first, one per moment
-        if all(abs(t - k[0]) > 1.6 for k in keep): keep.append((t, q, im))
-        if len(keep) >= limit: break
-    out = []
-    for t, q, im in sorted(keep, key=lambda x: x[0]):
-        mid = uuid.uuid4().hex[:12]; cv2.imwrite(f"{out_dir}/m_{mid}.jpg", cv2.resize(im, (720, int(720 * im.shape[0] / im.shape[1])), interpolation=cv2.INTER_CUBIC), [cv2.IMWRITE_JPEG_QUALITY, 92]); out.append(f"media:m_{mid}")
-    return out
+            "desc": c(d.get("desc"), 1500) + "\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है।"}

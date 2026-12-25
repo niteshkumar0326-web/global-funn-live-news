@@ -431,9 +431,9 @@ def disk_guard():
 
 
 def review_daily(today):
-    """Global Movie: one researched Hindi review script a day (Bollywood, South, Hollywood, OTT). Owner 25 Dec: a review must show the
-    film's own trailer cuts and cast photos, so the script waits on the Review page until he has added them (or says make it without)
-    and presses the button; then it renders and uploads. Setting: review_per_day (1, 0 = off)."""
+    """Global Movie: one researched Hindi review a day (Bollywood, South, Hollywood, OTT). Owner 25 Dec: no trailer, upload by itself.
+    The script stays on the Review page for REVIEW_WAIT hours, in case he wants to add a poster or a new actor's photo, then
+    review_auto() renders it and it uploads. Settings: review_per_day (1, 0 = off), review_wait_h (2)."""
     n = int(str(pulse.settings().get("review_per_day") or "1") or 1); sl = fc_slot("movie")
     if n <= 0 or not sl: return
     FIRST = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"}, {"title": "Dada", "kind": "south", "hint": "Balakrishna"}]
@@ -463,9 +463,29 @@ def review_daily(today):
                     STATE.setdefault("reviews", {})[proj["id"]] = {"t": time.time()}
                     if t["title"].lower() not in done: done.append(t["title"].lower())
                     save_state(STATE)
-                made += 1; log("review script ready, waits for trailer and photos", proj["id"], proj["title"][:70], proj.get("words"), "words")
+                made += 1; log("review script ready", proj["id"], proj["title"][:70], proj.get("words"), "words")
         except Exception as e: log("review daily fail", e)
     threading.Thread(target=work, daemon=True).start()
+
+
+def actor_photos():
+    """photos the owner added once, by actor name: used again in every later review"""
+    try: return json.load(open(DATA + "/pulse/actor_photos.json", encoding="utf-8"))
+    except Exception: return {}
+
+
+def review_auto():
+    """owner: reviews make and upload themselves. Each script gets its waiting time from when it was first seen here"""
+    try: wait = float(pulse.settings().get("review_wait_h") or 2)
+    except ValueError: wait = 2.
+    ch = False
+    for fid, v in list(STATE.get("reviews", {}).items()):
+        if v.get("made") or not fid.endswith("b") or review_old(fid): continue
+        if not v.get("auto_at"): v["auto_at"] = time.time() + wait * 3600; ch = True; continue
+        if time.time() < v["auto_at"] or not 7 <= now().hour < 22: continue
+        if any(p.get("src", "").startswith(f"fc-{fid}/") for p in pulse.posts()): v["made"] = time.time(); ch = True; continue
+        threading.Thread(target=review_make, args=(fid,), daemon=True).start(); break  # LOCK is held here; one film at a time
+    if ch: save_state(STATE)
 
 
 def review_file(fid): return f"{FC_DIR}/{fid}.json"
@@ -478,7 +498,16 @@ def review_save(fid, d):
 
 def review_make(fid):
     """render a review (GitHub first: 16 GB, this server after REMOTE_WAIT_MIN), upload follows by itself"""
-    job = "fc:" + fid; spec = resolve(job)
+    job = "fc:" + fid
+    with LOCK:
+        d = json.load(open(review_file(fid), encoding="utf-8")); kit = d["project"].setdefault("kit", {}); kit.pop("trailer", None); kit.pop("faces", None)
+        art = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); lib = {k.lower(): v for k, v in actor_photos().items()}
+        for s in d["project"]["scenes"]:  # everyone we already have a photo of
+            for i in s.get("items") or []:
+                m = lib.get((i.get("en") or "").lower())
+                if m and os.path.exists(f"{art}/{m[6:]}.jpg"): kit.setdefault("photos", {}).setdefault(i["en"], m)
+        review_save(fid, d)
+    spec = resolve(job)
     with LOCK:
         if job in STATE.get("remote", {}) or job in STATE["queue"]: return
         shutil.rmtree(f"{OUT}/fc-{fid}", ignore_errors=True); STATE["errors"].pop(job, None); STATE.setdefault("review_tries", {}).pop(job, None)
@@ -572,7 +601,7 @@ def worker():
                 today = now().strftime("%Y-%m-%d")
                 if time.time() - STATE.get("held_chk", 0) > 300:
                     STATE["held_chk"] = time.time()
-                    try: release_held(); review_rush(); review_retry(); review_daily(today)
+                    try: release_held(); review_rush(); review_retry(); review_auto(); review_daily(today)
                     except Exception as e: log("review", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
@@ -1105,21 +1134,19 @@ class H(SimpleHTTPRequestHandler):
     # ---------- Movie reviews: trailer + cast photos added by the owner ----------
     def review_list(self):
         if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
-        art = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); out = []
+        art = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); out = []; lib = {k.lower(): x for k, x in actor_photos().items()}
         for fid, v in sorted(STATE.get("reviews", {}).items(), key=lambda x: -x[1].get("t", 0))[:15]:
             try: pr = json.load(open(review_file(fid), encoding="utf-8"))["project"]
             except Exception: continue
-            job = "fc:" + fid; name = "fc-" + fid; kit = pr.get("kit") or {}; tr = kit.get("trailer") or ""
+            job = "fc:" + fid; name = "fc-" + fid; kit = pr.get("kit") or {}
             posts = [p for p in pulse.posts() if p.get("src", "").startswith(name + "/")]
             up = next((p for p in posts if p["kind"] == "long" and p.get("yt_id")), None)
             r = STATE.get("remote", {}).get(job)
             st = ("uploaded" if up else "planned" if posts else "error" if job in STATE["errors"] else "ready" if os.path.exists(f"{OUT}/{name}/meta.json")
                   else "rendering" if (r and r["status"] == "claimed") or STATE.get("running") == job else "queued" if r or job in STATE["queue"] else "waiting")
-            tm = re.match(r"video:(m_[0-9a-f]{12})", tr)
             out.append({"id": fid, "title": pr["film"]["title"], "state": st, "yt": up and up["yt_id"], "error": STATE["errors"].get(job, "")[-160:],
-                        "faces": kit.get("faces") or [], "old": review_old(fid), "minutes": round((pr.get("words") or 0) / 138, 1),
-                        "trailer": "" if not tm else "ok" if os.path.exists(f"{art}/{tm.group(1)}.mp4") else "failed" if os.path.exists(f"{art}/{tm.group(1)}.err") else "busy",
-                        "cast": [{"t": i["t"], "en": i["en"], "photo": (kit.get("photos") or {}).get(i["en"], "")} for s in pr["scenes"] if s["kind"] == "cast" for i in s["items"]]})
+                        "poster": kit.get("poster") or "", "auto_at": v.get("auto_at"), "old": review_old(fid), "minutes": round((pr.get("words") or 0) / 138, 1),
+                        "cast": [{"t": i["t"], "en": i["en"], "photo": (kit.get("photos") or {}).get(i["en"]) or lib.get(i["en"].lower(), "")} for s in pr["scenes"] if s["kind"] == "cast" for i in s["items"]]})
         return self.j(200, {"reviews": out})
     def review_pic(self):
         """small picture of one added photo or trailer face"""
@@ -1138,23 +1165,12 @@ class H(SimpleHTTPRequestHandler):
         try:
             if p == "/api/review/make":
                 if review_old(fid): return self.j(400, {"error": "Is review ki lambi script ban rahi hai, 10-20 minute baad dabaiye"})
-                d = json.load(open(review_file(fid), encoding="utf-8")); tr = (d["project"].get("kit") or {}).get("trailer")
-                if tr:
-                    import aiart
-                    if not aiart.video(tr): return self.j(400, {"error": "Trailer abhi taiyaar ho raha hai, 5-10 minute baad dabaiye"})
                 if any(x.get("src", "").startswith(f"fc-{fid}/") for x in pulse.posts()): return self.j(400, {"error": "Ye review pehle hi upload mein lag chuka hai"})
                 review_make(fid); return self.j(200, {"ok": True})
-            if p == "/api/review/pick":  # a face from the trailer, named by the owner
-                who, md = str(body.get("who", ""))[:50], str(body.get("media", ""))
-                with LOCK:
-                    d = json.load(open(review_file(fid), encoding="utf-8")); kit = d["project"].setdefault("kit", {})
-                    if not who or md not in (kit.get("faces") or []): return self.j(400, {"error": "Photo nahi mili"})
-                    kit.setdefault("photos", {})[who] = md; review_save(fid, d)
-                return self.j(200, {"ok": True})
             if p != "/api/review/upload": return self.j(404, {"error": "not found"})
             mid = re.sub(r"[^0-9a-f]", "", str(body.get("mid", "")))[:12]; mid = mid if len(mid) == 12 else uuid_hex()[:12]
             idx, tot, who = int(body.get("idx", 0)), int(body.get("total", 1)), str(body.get("who", ""))[:50]
-            if not (0 <= idx < tot <= 90): return self.j(400, {"error": "File bahut badi hai (max ~200 MB)"})
+            if not (0 <= idx < tot <= 90): return self.j(400, {"error": "File bahut badi hai"})
             os.makedirs(WORK, exist_ok=True); tmp = f"{WORK}/rk_{mid}.part"
             with open(tmp, "ab" if idx else "wb") as fh: fh.write(base64.b64decode(body.get("data", "")))
             if idx + 1 < tot: return self.j(200, {"mid": mid})
@@ -1162,29 +1178,13 @@ class H(SimpleHTTPRequestHandler):
             if who:  # cast photo
                 from PIL import Image, ImageOps
                 im = ImageOps.exif_transpose(Image.open(tmp)).convert("RGB"); im.thumbnail((1200, 1200)); im.save(f"{art}/m_{mid}.jpg", quality=92); os.remove(tmp)
-            else:
-                def conv():  # takes minutes on this server, so it runs behind the answer; sound is dropped, the review has only our voice
-                    out = f"{art}/m_{mid}.mp4"
-                    try:
-                        subprocess.run(["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", tmp, "-t", "240", "-an", "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,format=yuv420p",
-                                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30", "-x264-params", "rc-lookahead=10", out + ".tmp.mp4"], check=True, timeout=3600)
-                        os.replace(out + ".tmp.mp4", out); log("review trailer ready", fid)
-                        try:
-                            import review
-                            fs = review.faces(out, art)
-                            with LOCK:
-                                d = json.load(open(review_file(fid), encoding="utf-8")); k = d["project"].setdefault("kit", {})
-                                if k.get("trailer") == f"video:m_{mid}": k["faces"] = fs; review_save(fid, d)
-                            log("review trailer faces", fid, len(fs))
-                        except Exception as e: log("review faces", fid, e)
-                    except Exception as e: open(f"{art}/m_{mid}.err", "w").write(str(e)[:300]); log("review trailer", fid, e)
-                    finally:
-                        if os.path.exists(tmp): os.remove(tmp)
-                threading.Thread(target=conv, daemon=True).start()
+            else: os.remove(tmp); return self.j(400, {"error": "Sirf photo daaliye"})
             with LOCK:
                 d = json.load(open(review_file(fid), encoding="utf-8")); kit = d["project"].setdefault("kit", {})
-                if who: kit.setdefault("photos", {})[who] = f"media:m_{mid}"
-                else: kit["trailer"] = f"video:m_{mid}"; kit.pop("faces", None)
+                if who == "poster": kit["poster"] = f"media:m_{mid}"
+                else:
+                    kit.setdefault("photos", {})[who] = f"media:m_{mid}"; a = actor_photos(); a[who] = f"media:m_{mid}"; t = DATA + "/pulse/actor_photos.json"
+                    json.dump(a, open(t + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(t + ".tmp", t)
                 review_save(fid, d)
             return self.j(200, {"mid": mid, "ok": True})
         except Exception as e: return self.j(400, {"error": str(e)[:300]})

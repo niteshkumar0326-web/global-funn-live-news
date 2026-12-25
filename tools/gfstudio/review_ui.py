@@ -124,7 +124,7 @@ class Review:
         self.p = p; self.film = p["film"]; self.scenes = p["scenes"]
         h = int(hashlib.md5(self.film["title"].encode()).hexdigest()[:4], 16) / 65535  # every film gets its own accent colour
         self.acc = tuple(int(255 * c) for c in colorsys.hsv_to_rgb(h, .72, .98)); self.dark = tuple(int(255 * c) for c in colorsys.hsv_to_rgb(h, .55, .20))
-        kit = p.get("kit") or {}; self.clip = None; self.photos = {}
+        kit = p.get("kit") or {}; self.clip = None; self.photos = {}; self.poster = None
         if kit:
             import aiart
             v = aiart.video(kit.get("trailer") or "")
@@ -133,6 +133,7 @@ class Review:
                 f = aiart.fetch(ref, retries=1) if str(ref).startswith("media:") else None
                 im = cv2.imread(f) if f else None
                 if im is not None: self.photos[n] = im
+        f = aiart.fetch(kit["poster"], retries=1) if str(kit.get("poster", "")).startswith("media:") else None; self.poster = cv2.imread(f) if f else None
         self.kitfail = bool(kit.get("trailer")) and self.clip is None
         self.ph = {}
 
@@ -235,6 +236,14 @@ class Review:
             g = cairo.LinearGradient(0, 0, 0, H * .2); g.add_color_stop_rgba(0, 0, 0, 0, .7); g.add_color_stop_rgba(1, 0, 0, 0, 0); cr.set_source(g); cr.paint()
             c = text("क्लिप: आधिकारिक ट्रेलर", 26, WHITE); put(cr, c, W - c.get_width() - 40, H * .135 if P else 100, .75)
         else: self.beams(cr, W, H, tt)
+        if self.poster is not None and not on and not P and k in ("hook", "info", "story", "boxoffice", "verdict"):  # the poster stands on the right, the words keep the left
+            ph_, pw = H - 330, min(620, int((H - 330) * self.poster.shape[1] / self.poster.shape[0])); q = ease(lt / .5); z = 1 + .04 * min(1, lt / 12)
+            if "poster" not in self.ph: self.ph["poster"] = bgra_surface(cover(self.poster, int(pw * 1.06), int(ph_ * 1.06)))
+            px, py = W - L - pw + 50 * (1 - q), 120; cr.save(); rr(cr, px, py, pw, ph_, 22); cr.clip(); cr.translate(px + pw / 2, py + ph_ / 2); cr.scale(z / 1.06, z / 1.06); o = self.ph["poster"]; put(cr, o, -o.get_width() / 2, -o.get_height() / 2, q); cr.restore(); CW -= pw + 60
+        elif self.poster is not None and P and k == "hook":
+            ph_ = 700; pw = min(W - 2 * L, int(ph_ * self.poster.shape[1] / self.poster.shape[0]))
+            if "poster" not in self.ph: self.ph["poster"] = bgra_surface(cover(self.poster, pw, ph_))
+            cr.save(); rr(cr, (W - pw) / 2, 740, pw, ph_, 24); cr.clip(); put(cr, self.ph["poster"], (W - pw) / 2, 740, ease(lt / .5)); cr.restore()
         gt = lt; A = lambda d: ease((gt - d) / .45)
         # header: film name + section
         top = 150 if P else 44
@@ -245,7 +254,7 @@ class Review:
         cp = next((c for c in reversed(e["caps"]) if lt >= c[0] - .05), e["caps"][0]); ws = cp[2].split(); n = 6 if P else 9; ch = [" ".join(ws[i:i + n]) for i in range(0, len(ws), n)]
         if len(ch) > 1 and len(ch[-1].split()) < 3: ch[-2:] = [ch[-2] + " " + ch[-1]]
         ln = np.cumsum([len(c) for c in ch]); ci = min(int(np.searchsorted(ln, min(.999, max(0, (lt - cp[0]) / cp[1])) * ln[-1], side="right")), len(ch) - 1)
-        c = fit(ch[ci], 50 if P else 44, CW - 40, 2 if P else 1, align="center"); cy = H - (430 if P else 122); rr(cr, W / 2 - c.get_width() / 2 - 26, cy - 20, c.get_width() + 52, c.get_height() + 40, 18); rgb(cr, (0, 0, 0), .62); cr.fill(); put(cr, c, W / 2 - c.get_width() / 2, cy)
+        c = fit(ch[ci], 50 if P else 44, W - 2 * L - 40, 2 if P else 1, align="center"); cy = H - (430 if P else 122); rr(cr, W / 2 - c.get_width() / 2 - 26, cy - 20, c.get_width() + 52, c.get_height() + 40, 18); rgb(cr, (0, 0, 0), .62); cr.fill(); put(cr, c, W / 2 - c.get_width() / 2, cy)
         rgb(cr, WHITE, .14); cr.rectangle(0, H - 8, W, 8); cr.fill(); rgb(cr, acc); cr.rectangle(0, H - 8, W * tt / total, 8); cr.fill()
         y0 = top + (120 if P else 86); y1 = cy - 40; big = text if on else None
         if on:
@@ -254,7 +263,7 @@ class Review:
             if pt: hh = text(s.get("title") or "", 34, {"pros": GOOD, "cons": BAD}.get(k, acc), CW); put(cr, hh, L, yy - hh.get_height() - 22, q)
             return
         if k == "hook":
-            nm = fit(self.film["title"], 230 if not P else 190, CW, 2, f="Mukta-ExtraBold.ttf"); z = 1 + .03 * min(1, gt / 6); y = y0 + (30 if not P else 120)
+            nm = fit(self.film["title"], 230 if not P else 190, CW, 2, f="Mukta-ExtraBold.ttf"); z = 1 + .03 * min(1, gt / 6); y = y0 + (30 if not P else (120 if self.poster is None else 0))
             cr.save(); cr.translate(L, y); cr.scale(z, z); put(cr, nm, 0, 0, A(0)); cr.restore(); y += nm.get_height() + 56
             q = fit(s.get("title") or "देखें या छोड़ें?", 76, CW, 2, col=acc, f="Mukta-ExtraBold.ttf"); put(cr, q, L, y + 30 * (1 - A(.35)), A(.35)); y += q.get_height() + 46
             m = " • ".join(x for x in (self.film.get("director") and "निर्देशक: " + self.film["director"], self.film.get("release")) if x)
@@ -356,7 +365,7 @@ class Review:
             g = cairo.LinearGradient(0, 0, W, 0); g.add_color_stop_rgba(0, 0, 0, 0, .9); g.add_color_stop_rgba(.8, 0, 0, 0, .1); cr.set_source(g); cr.paint()
         else:
             self.beams(cr, W, H, 1)
-        lead = [self.photos[n] for s_ in self.scenes if s_["kind"] == "cast" for c in s_["items"] for n in self.photos if n.lower() == c["en"].lower()][:2]
+        lead = [self.poster] if self.poster is not None else [self.photos[n] for s_ in self.scenes if s_["kind"] == "cast" for c in s_["items"] for n in self.photos if n.lower() == c["en"].lower()][:2]
         if lead:
             w = 560 if len(lead) == 1 else 330
             for i, im in enumerate(lead): put(cr, bgra_surface(cover(im, w, H)), W - w * (len(lead) - i), 0)
