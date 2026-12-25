@@ -375,6 +375,8 @@ def fc_autopilot(today):
 def render_funncut(spec):
     out = f"{OUT}/fc-{spec['id']}"; os.makedirs(WORK, exist_ok=True)
     pj = f"{WORK}/fc_{spec['id']}.json"; json.dump(spec["project"], open(pj, "w", encoding="utf-8"), ensure_ascii=False)
+    if int(spec["project"].get("rev") or 1) >= 2 and spec["id"].startswith("rv"):  # movie review: own renderer, voice only (no music, no cine sound effects)
+        run([sys.executable, "review_ui.py", pj, out], "review " + spec["id"]); return os.path.basename(out)
     run([sys.executable, "funncut.py", pj, out], "funncut " + spec["id"]); cine(out)
     return os.path.basename(out)
 
@@ -429,34 +431,53 @@ def disk_guard():
 
 
 def review_daily(today):
-    """Global Movie: one researched Hindi review a day (Bollywood, South, Hollywood, OTT). Settings: review_per_day (1, 0 = off),
-    review_auto (off = every review waits for approval: set approve_<fc-id> on, or review_auto on)."""
+    """Global Movie: one researched Hindi review script a day (Bollywood, South, Hollywood, OTT). Owner 25 Dec: a review must show the
+    film's own trailer cuts and cast photos, so the script waits on the Review page until he has added them (or says make it without)
+    and presses the button; then it renders and uploads. Setting: review_per_day (1, 0 = off)."""
     n = int(str(pulse.settings().get("review_per_day") or "1") or 1); sl = fc_slot("movie")
-    if n <= 0 or not sl or STATE.get("review_day") == today: return
-    STATE["review_day"] = today; save_state(STATE)
-    done = STATE.setdefault("reviews_done", [])
+    if n <= 0 or not sl: return
+    redo = STATE.get("reviews_rev2") is None  # the first three were made in the rejected look: write them again
+    if not redo and STATE.get("review_day") == today: return
+    if redo: STATE["reviews_rev2"] = today
+    else: STATE["review_day"] = today
+    save_state(STATE); done = STATE.setdefault("reviews_done", [])
     def work():
         import review
         try:
-            first = "review_samples" not in STATE
-            todo = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"}] if first else review.candidates()
-            STATE["review_samples"] = True; made = 0
-            ch = next((c.get("name", "Global Movie") for c in pulse.slots() if c["slot"] == sl[0]), "Global Movie")
+            todo = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"},
+                    {"title": "Dada", "kind": "south", "hint": "Balakrishna"}] if redo else review.candidates()
+            made = 0; ch = next((c.get("name", "Global Movie") for c in pulse.slots() if c["slot"] == sl[0]), "Global Movie")
             for t in todo:
-                if made >= (2 if first else n) or t["title"].lower() in done: continue
+                if made >= (3 if redo else n) or (not redo and t["title"].lower() in done): continue
                 try: proj = review.plan(t["title"], t.get("kind", "bollywood"), ch, hint=t.get("hint", ""))
                 except Exception as e: log("review skip", t["title"], e); continue
-                hold = str(pulse.settings().get("review_auto") or "on").lower() in ("0", "off", "no")  # Nitesh: no samples, upload directly
-                os.makedirs(FC_DIR, exist_ok=True)
-                json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True, "hold": hold}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+                review_save(proj["id"], {"project": proj, "slots": sl, "t": time.time(), "auto": True})
                 with LOCK:
-                    job = "fc:" + proj["id"]
-                    if job not in STATE["queue"]: STATE["queue"].append(job)
-                    STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": sl, "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}
-                    done.append(t["title"].lower()); save_state(STATE)
-                made += 1; log("review queued", proj["id"], proj["title"][:70], "hold" if hold else "")
+                    STATE.setdefault("reviews", {})[proj["id"]] = {"t": time.time()}
+                    if t["title"].lower() not in done: done.append(t["title"].lower())
+                    save_state(STATE)
+                made += 1; log("review script ready, waits for trailer and photos", proj["id"], proj["title"][:70])
         except Exception as e: log("review daily fail", e)
     threading.Thread(target=work, daemon=True).start()
+
+
+def review_file(fid): return f"{FC_DIR}/{fid}.json"
+
+
+def review_save(fid, d):
+    os.makedirs(FC_DIR, exist_ok=True); t = review_file(fid) + ".tmp"
+    json.dump(d, open(t, "w", encoding="utf-8"), ensure_ascii=False); os.replace(t, review_file(fid))
+
+
+def review_make(fid):
+    """render a review (GitHub first: 16 GB, this server after REMOTE_WAIT_MIN), upload follows by itself"""
+    job = "fc:" + fid; spec = resolve(job)
+    with LOCK:
+        if job in STATE.get("remote", {}) or job in STATE["queue"]: return
+        shutil.rmtree(f"{OUT}/fc-{fid}", ignore_errors=True); STATE["errors"].pop(job, None); STATE.setdefault("review_tries", {}).pop(job, None)
+        STATE.setdefault("remote", {})[job] = {"spec": spec, "status": "waiting", "t": time.time(), "tries": 0}
+        STATE.setdefault("reviews", {}).setdefault(fid, {})["made"] = time.time(); save_state(STATE)
+    log("review render asked", fid)
 
 
 def release_held():
@@ -500,7 +521,7 @@ def review_retry():
     """a review whose render died (the VPS ran out of memory and ffmpeg was killed) is offered to GitHub's 16 GB runner,
     at most twice; if no runner comes within REMOTE_WAIT_MIN, this server renders it as before"""
     tries = STATE.setdefault("review_tries", {})
-    for job in [j for j in STATE["errors"] if j.startswith("fc:rv")]:
+    for job in [j for j in STATE["errors"] if j.startswith("fc:rv") and not review_old(j[3:])]:
         if tries.get(job, 0) >= 2 or job in STATE["queue"] or job in STATE.get("remote", {}): continue
         try: spec = resolve(job)
         except Exception as e: log("review retry", job, e); tries[job] = 2; continue
@@ -889,6 +910,8 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/news/feed":
             import newsdesk; return self.j(200, newsdesk.public())
         if p == "/api/fc/list": return self.fc_list()
+        if p in ("/review", "/review/"): return self.page(200, open(os.path.join(APP, "web", "review.html"), encoding="utf-8").read())
+        if p == "/api/review/list": return self.review_list()
         if p in ("/control", "/control/"): return self.page(200, open(os.path.join(APP, "web", "control.html"), encoding="utf-8").read())
         if p == "/api/cc/overview": return self.cc_overview()
         if p == "/api/fc/art": return self.fc_art()
@@ -1071,6 +1094,66 @@ class H(SimpleHTTPRequestHandler):
             save_state(STATE)
         log("CONTROL", a, job)
         return self.j(200, {"ok": True, "queue": STATE["queue"]})
+    # ---------- Movie reviews: trailer + cast photos added by the owner ----------
+    def review_list(self):
+        if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
+        art = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); out = []
+        for fid, v in sorted(STATE.get("reviews", {}).items(), key=lambda x: -x[1].get("t", 0))[:15]:
+            try: pr = json.load(open(review_file(fid), encoding="utf-8"))["project"]
+            except Exception: continue
+            job = "fc:" + fid; name = "fc-" + fid; kit = pr.get("kit") or {}; tr = kit.get("trailer") or ""
+            posts = [p for p in pulse.posts() if p.get("src", "").startswith(name + "/")]
+            up = next((p for p in posts if p["kind"] == "long" and p.get("yt_id")), None)
+            r = STATE.get("remote", {}).get(job)
+            st = ("uploaded" if up else "planned" if posts else "error" if job in STATE["errors"] else "ready" if os.path.exists(f"{OUT}/{name}/meta.json")
+                  else "rendering" if (r and r["status"] == "claimed") or STATE.get("running") == job else "queued" if r or job in STATE["queue"] else "waiting")
+            tm = re.match(r"video:(m_[0-9a-f]{12})", tr)
+            out.append({"id": fid, "title": pr["film"]["title"], "state": st, "yt": up and up["yt_id"], "error": STATE["errors"].get(job, "")[-160:],
+                        "trailer": "" if not tm else "ok" if os.path.exists(f"{art}/{tm.group(1)}.mp4") else "failed" if os.path.exists(f"{art}/{tm.group(1)}.err") else "busy",
+                        "cast": [{"t": i["t"], "en": i["en"], "photo": i["en"] in (kit.get("photos") or {})} for s in pr["scenes"] if s["kind"] == "cast" for i in s["items"]]})
+        return self.j(200, {"reviews": out})
+    def review_post(self, body):
+        if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})
+        import base64
+        p = self.path.split("?")[0]; fid = str(body.get("id", ""))
+        if not re.fullmatch(r"rv[0-9a-f]{8}b", fid) or not os.path.exists(review_file(fid)): return self.j(404, {"error": "review nahi mila"})
+        try:
+            if p == "/api/review/make":
+                d = json.load(open(review_file(fid), encoding="utf-8")); tr = (d["project"].get("kit") or {}).get("trailer")
+                if tr:
+                    import aiart
+                    if not aiart.video(tr): return self.j(400, {"error": "Trailer abhi taiyaar ho raha hai, 5-10 minute baad dabaiye"})
+                if any(x.get("src", "").startswith(f"fc-{fid}/") for x in pulse.posts()): return self.j(400, {"error": "Ye review pehle hi upload mein lag chuka hai"})
+                review_make(fid); return self.j(200, {"ok": True})
+            if p != "/api/review/upload": return self.j(404, {"error": "not found"})
+            mid = re.sub(r"[^0-9a-f]", "", str(body.get("mid", "")))[:12]; mid = mid if len(mid) == 12 else uuid_hex()[:12]
+            idx, tot, who = int(body.get("idx", 0)), int(body.get("total", 1)), str(body.get("who", ""))[:50]
+            if not (0 <= idx < tot <= 90): return self.j(400, {"error": "File bahut badi hai (max ~200 MB)"})
+            os.makedirs(WORK, exist_ok=True); tmp = f"{WORK}/rk_{mid}.part"
+            with open(tmp, "ab" if idx else "wb") as fh: fh.write(base64.b64decode(body.get("data", "")))
+            if idx + 1 < tot: return self.j(200, {"mid": mid})
+            art = os.environ.get("GF_AIART") or os.path.join(DATA, "aiart"); os.makedirs(art, exist_ok=True)
+            if who:  # cast photo
+                from PIL import Image, ImageOps
+                im = ImageOps.exif_transpose(Image.open(tmp)).convert("RGB"); im.thumbnail((1200, 1200)); im.save(f"{art}/m_{mid}.jpg", quality=92); os.remove(tmp)
+            else:
+                def conv():  # takes minutes on this server, so it runs behind the answer; sound is dropped, the review has only our voice
+                    out = f"{art}/m_{mid}.mp4"
+                    try:
+                        subprocess.run(["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", tmp, "-t", "240", "-an", "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,format=yuv420p",
+                                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30", "-x264-params", "rc-lookahead=10", out + ".tmp.mp4"], check=True, timeout=3600)
+                        os.replace(out + ".tmp.mp4", out); log("review trailer ready", fid)
+                    except Exception as e: open(f"{art}/m_{mid}.err", "w").write(str(e)[:300]); log("review trailer", fid, e)
+                    finally:
+                        if os.path.exists(tmp): os.remove(tmp)
+                threading.Thread(target=conv, daemon=True).start()
+            with LOCK:
+                d = json.load(open(review_file(fid), encoding="utf-8")); kit = d["project"].setdefault("kit", {})
+                if who: kit.setdefault("photos", {})[who] = f"media:m_{mid}"
+                else: kit["trailer"] = f"video:m_{mid}"
+                review_save(fid, d)
+            return self.j(200, {"mid": mid, "ok": True})
+        except Exception as e: return self.j(400, {"error": str(e)[:300]})
     def fc_list(self):
         if not self.pin_ok(): return self.j(403, {"error": "PIN galat hai"})
         out = []
@@ -1184,6 +1267,7 @@ class H(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/pulse/"): return self.pulse("POST", body)
         if self.path.split("?")[0] == "/api/remote/fail": return self.remote_fail(body)
         if self.path.split("?")[0].startswith("/api/fc/"): return self.fc_post(body)
+        if self.path.split("?")[0].startswith("/api/review/"): return self.review_post(body)
         if self.path.split("?")[0] == "/api/cc/action": return self.cc_action(body)
         if self.path.split("?")[0] != "/api/make": return self.j(404, {"error": "not found"})
         if not self.pin_ok(body): return self.j(403, {"error": "PIN galat hai"})

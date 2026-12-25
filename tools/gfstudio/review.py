@@ -2,8 +2,8 @@
 Research first: Google News review headlines (many outlets, Hindi + English) + the film's Wikipedia page.
 The script uses ONLY those facts: spoiler-free story setup, positives, negatives, performances, music/technical,
 critics vs audience (with attribution), box office only as reported, our own verdict and rating.
-Pictures are ORIGINAL AI art (mood, genre, cinema) — never posters, stills, trailers or a real actor's face.
-Renders as a FunnCut project (same pipeline as the documentaries)."""
+Drawn by review_ui.py: clear voice only, on-screen points about the film. Trailer cuts and cast photos appear only when Nitesh
+adds them on the Review page."""
 import os, re, json, zlib, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 
 UA = {"User-Agent": "Mozilla/5.0 (GLOBAL-FUNN-research)"}
@@ -72,33 +72,82 @@ def candidates():
     return [t for t in (d.get("titles") if isinstance(d, dict) else d) or [] if t.get("title")]
 
 
-ART = ("original cinematic concept art, moody film-noir lighting, rich colour grade, ultra detailed, no real people's faces, "
-       "no celebrity likeness, no movie poster, no logos, no text, no watermark")
+KINDS = ("hook", "info", "cast", "story", "pros", "cons", "acting", "tech", "critics", "boxoffice", "verdict")
 
 
-def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
-    """research -> full review timeline (FunnCut project). Raises if there is too little to review honestly."""
-    import funncut
-    r = research(title, hint)
-    if r["heads"] < 6 and not r["wiki"]: raise RuntimeError(f"too little research for {title}: {r['heads']} headlines, no Wikipedia page")
-    topic = (f"{title} — पूरा रिव्यू (Hindi): कहानी, अच्छी बातें, कमियां, एक्टिंग, म्यूज़िक, क्रिटिक्स बनाम दर्शक, बॉक्स ऑफिस और फाइनल वर्डिक्ट. "
-             f"Type: {kind}.")
-    facts = r["facts"] + (
-        "\n\nREVIEW RULES: 1) NO SPOILERS: only the setup of the story, never the twist or ending. 2) Sections in this order, each "
-        "opened with a 'title' scene: पहली झलक (hook + release date, language, cast, director, runtime only if in the facts) → कहानी "
-        "(setup only) → अच्छी बातें (positives, a 'card' with 3-4 points) → कमियां (negatives, a 'card' with 3-4 points) → एक्टिंग → "
-        "म्यूज़िक और टेक्निकल (music, VFX, action, camera, editing) → क्रिटिक्स बनाम दर्शक (what critics said vs what audiences said, "
-        "naming the outlet: 'India Today के मुताबिक...') → बॉक्स ऑफिस (only figures in the headlines, as 'शुरुआती रिपोर्ट्स के मुताबिक', "
-        "else skip this section) → फाइनल वर्डिक्ट (a 'card' with our rating out of 5, who should watch, who can skip). "
-        "3) Be balanced and honest: both sides every time, our own opinion said as 'हमारी राय में'. 4) Never invent a number, quote, "
-        "rating or name not in the facts. 5) Art prompts: symbolic mood scenes of the genre (city at night, desert battlefield, "
-        "family dinner table, cinema hall, film reel, popcorn, silhouettes from behind) — never a real actor, a poster or a logo. "
-        "6) Title format: '<Title> Review in Hindi | <3-4 word verdict> | Honest Review' and thumb_text like 'देखें या नहीं?'.")
-    p = funncut.plan(topic, minutes, "review", "male", channel, facts=facts)
-    if p.get("note"): raise RuntimeError(p["note"])
-    for s in p.get("scenes", []):
-        if s.get("art"): s["art"] = re.sub(r"\b(poster|logo|face of \w+ \w+)\b", "", s["art"], flags=re.I)
-    p["review_of"] = title; p["id"] = "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex()
-    p["desc"] = (p.get("desc") or "") + ("\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। "
-                                         "वीडियो की तस्वीरें AI से बनी ओरिजिनल आर्ट हैं, फिल्म का कोई सीन या पोस्टर नहीं।")
-    return p
+def roundup(title, year=None):
+    """critics' ratings in one place (Sacnilk 'review of reviews'), when the page exists"""
+    import datetime
+    y = year or datetime.date.today().year; t = re.sub(r"[^A-Za-z0-9]+", "_", title).strip("_")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://www.sacnilk.com/reviews/{t}_{y}_Review-of-Reviews", headers=UA), timeout=25) as r: h = r.read().decode("utf-8", "ignore")
+        h = re.sub(r"<(script|style)[\s\S]*?</\1>", " ", h); return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))[:6000]
+    except Exception: return ""
+
+
+def _nums(t):
+    t = str(t).translate(str.maketrans("०१२३४५६७८९", "0123456789")); return [float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", t)]
+
+
+def check(d, facts):
+    """keep only what the research supports: cast names, critics' ratings and money figures must be in the facts"""
+    low = facts.lower(); have = set(_nums(facts)); out = []; s_ = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
+    for s in d.get("scenes") or []:
+        k = s.get("kind"); say = s_(s.get("say"), 700)
+        if k not in KINDS or not say or any(o["kind"] == k for o in out): continue
+        its = [{"t": s_(i.get("t"), 60), "s": s_(i.get("s"), 80), "en": s_(i.get("en"), 50), "n": i.get("n")} for i in (s.get("items") or []) if isinstance(i, dict) and i.get("t")][:6]
+        if k == "cast": its = [i for i in its if i["en"] and i["en"].lower() in low]
+        if k == "critics":
+            ok = []
+            for i in its:
+                try: n = float(i["n"])
+                except (TypeError, ValueError): continue
+                p = [m.start() for m in re.finditer(re.escape(i["t"].lower()), low)]
+                if 0 < n <= 5 and any(n in _nums(facts[max(0, a - 60):a + 160]) for a in p): ok.append(dict(i, n=n))
+            if len(ok) != len(its): continue  # the narration would name a rating we cannot show a source for
+            its = ok
+        if k == "boxoffice" and (not its or any(n not in have for i in its for n in _nums(i["t"]))): continue
+        if k not in ("hook",) and not its: continue
+        o = {"kind": k, "title": s_(s.get("title"), 60), "say": say, "items": its}
+        if s.get("short"): o["short"] = s_(s["short"], 260)
+        if k == "verdict":
+            try: o["rating"] = max(1., min(5., round(float(s.get("rating")) * 2) / 2))
+            except (TypeError, ValueError): continue
+        out.append(o)
+    out.sort(key=lambda o: KINDS.index(o["kind"])); have_k = {o["kind"] for o in out}
+    miss = {"hook", "pros", "cons", "verdict"} - have_k
+    if miss: raise RuntimeError("review script incomplete: " + ", ".join(sorted(miss)))
+    return out
+
+
+def plan(title, kind="bollywood", channel="Global Movie", minutes=5, hint=""):
+    """research -> structured review (review_ui.py draws it). Raises if there is too little to review honestly."""
+    import llm
+    r = research(title, hint); rr = roundup(title)
+    if r["heads"] < 6 and not r["wiki"] and not rr: raise RuntimeError(f"too little research for {title}: {r['heads']} headlines, no Wikipedia page")
+    facts = r["facts"] + (f"\n\nCRITICS ROUND-UP (Sacnilk):\n{rr}" if rr else "")
+    d = llm.ask_json(
+        "You write for a Hindi movie-review YouTube channel. Voice: an honest friend who knows cinema, simple spoken Hindi in Devanagari with everyday English "
+        "words in Hindi script. You use ONLY the given facts: never invent a name, number, rating, quote or plot detail. Return ONLY JSON.",
+        f"Film: {title} ({kind}). FACTS:\n{facts[:22000]}\n\nWrite a {minutes}-minute review as scenes, each kind at most once, in this order: "
+        "hook, info, cast, story, pros, cons, acting, tech, critics, boxoffice, verdict. Leave a kind out when the facts do not support it "
+        "(hook, pros, cons, verdict are always needed).\n"
+        "- say: what the reviewer speaks. hook 30-40 words, others 55-90 words. Short sentences. Write numbers as Hindi words. Start straight with the film, no greeting. "
+        "We have not watched the film ourselves: never say 'मैंने देखी'; say 'क्रिटिक्स के मुताबिक' or 'दर्शकों का कहना है', and 'हमारी राय में' for our verdict.\n"
+        "- NO SPOILERS: only the setup, never the twist, the climax or a death.\n"
+        "- title: 2-4 word Hindi heading. items: what appears on screen while it is spoken, same order as the narration; t max 5 words, s max 8 words.\n"
+        "- cast items: t = name in Hindi, en = the name exactly as spelled in the facts, s = character name (empty when not in the facts); at most 6.\n"
+        "- critics items: t = outlet exactly as in the facts, n = its rating out of 5; only outlets with a rating in the facts; at most 5.\n"
+        "- boxoffice items: t = figure like '₹49.25 करोड़', s = what it is and the source.\n"
+        "- verdict: rating (our own, 1-5 in halves, in line with the critics overall), items exactly two: {t:'किसे देखनी चाहिए',s:..},{t:'कौन छोड़ सकता है',s:..}.\n"
+        "- hook, pros, cons, verdict also need short: the same point in 15-22 words, for the YouTube Short.\n"
+        'JSON: {"film": {"title": "name in Latin letters", "director": "Hindi", "release": "24 दिसंबर 2026"}, "title": "<Film> Movie Review in Hindi | <3-4 word verdict> | Honest Review", '
+        '"short_title": "... #Shorts", "thumb_text": "2-4 Hindi words", "desc": "2-3 Hindi sentences + 5 hashtags", "tags": ["12 search tags"], '
+        '"scenes": [{"kind": "", "title": "", "say": "", "short": "", "rating": 0, "items": [{"t": "", "s": "", "en": "", "n": 0}]}]}',
+        max_new=8000, prefer=["gemini", "groq", "openrouter"])
+    sc = check(d, facts); fm = d.get("film") or {}; c = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
+    return {"id": "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex() + "b", "rev": 2, "review_of": title, "style": "review", "channel": channel, "voice": "male", "speed": 1.0, "kit": {},
+            "film": {"title": c(fm.get("title") or title, 40), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sc,
+            "title": c(d.get("title") or f"{title} Movie Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),
+            "tags": [c(t, 40) for t in d.get("tags") or []][:15],
+            "desc": c(d.get("desc"), 1500) + "\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है।"}
