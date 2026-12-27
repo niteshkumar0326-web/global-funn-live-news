@@ -442,12 +442,18 @@ def state():
     return {"settings": {"client_id": s.get("client_id", ""), "has_secret": bool(s.get("client_secret")), "has_api_key": bool(s.get("api_key")), "has_pollinations_key": bool(s.get("pollinations_key")), "ai_keys": {k: bool(s.get(k)) for k in ("gemini_key", "groq_key", "openrouter_key", "cf_account", "cf_token", "tg_token", "pixabay_key", "yt_stream_key")}, "tg_chats": s.get("tg_chats", ""),
                          "mode": s.get("mode", "manual"), "audited": bool(s.get("audited")), "redirect_uri": REDIRECT,
                          "origin": PUBLIC_BASE.split("/pulse")[0]},
-            "meta": _meta_info(), "movie": _movie_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
+            "meta": _meta_info(), "movie": _movie_info(), "toonfilm": _toonfilm_info(), "channels": cs, "posts": sorted(posts(), key=lambda p: p.get("publish_at", "")), "competitors": comps(), "now": now().isoformat(timespec="minutes")}
 
 
 def _movie_info():
     try:
         import movie; return movie.info()
+    except Exception as e: return {"error": str(e)[:200]}
+
+
+def _toonfilm_info():
+    try:
+        import toonfilm_mgr; return toonfilm_mgr.info()
     except Exception as e: return {"error": str(e)[:200]}
 
 
@@ -542,6 +548,9 @@ def start():
         import livetv; livetv.start()  # 24x7 YouTube Live news (maker + streamer)
         threading.Thread(target=lambda: (time.sleep(300), __import__("inspire").refresh()), daemon=True).start()  # follow inspiration channels
     except Exception as e: log("movie start", e)
+    try:
+        import toonfilm_mgr; toonfilm_mgr.start()  # daily 1 hour Hindi cartoon movie (Kaggle CPU) for Global Movie Studio
+    except Exception as e: log("toonfilm start", e)
 
 
 def api(method, path, qs, body):
@@ -576,6 +585,8 @@ def api(method, path, qs, body):
             import movie; return 200, movie.test_ai()
         if p == "movie_enable":
             import movie; return 200, movie.set_enabled(body.get("on", True))
+        if p == "toonfilm_run":
+            import toonfilm_mgr; return 200, toonfilm_mgr.run_now()
         if p == "channel_add": channel_add(body); return 200, state()
         if p == "channel_remove": channel_remove(body.get("slot", "")); return 200, state()
         if p == "post": return 200, add_post({k: v for k, v in body.items() if k != "pin"})
