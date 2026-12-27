@@ -24,6 +24,8 @@ def pip(*p): sh([sys.executable, "-m", "pip", "install", "-q", "-U", *p], check=
 MODE = CFG.get("mode", "bench"); BUDGET = float(CFG.get("budget_min", 240))
 WIDTH, HEIGHT = [int(x) for x in CFG.get("res", "1216x704").split("x")]; FRAMES, FPS = 97, 24
 REL_HI = CFG.get("release_hi", "रविवार"); REL_EN = CFG.get("release_en", "Sunday")
+CHANNEL = "Global Movie Studio"
+def YEAR(): return str(CFG.get("year") or time.strftime("%Y"))  # release year (a Sunday 3 Jan film is a 2027 film)
 MOODS = ["tense", "calm", "sad", "happy", "action", "mystery", "romantic", "epic"]
 
 # ---------------- inputs from earlier days ----------------
@@ -164,14 +166,18 @@ Style mix: {style}.
 {('Starting spark: ' + seed_idea) if seed_idea else ''}
 {('Topics India is talking about this week (loose theme inspiration only - never use real names, events or people): ' + '; '.join(tr)) if tr else ''}
 {('Lessons from our script doctor (follow them): ' + CFG['doctor_notes']) if CFG.get('doctor_notes') else ''}"""
-    cast, why = cast_film(llm, head)
+    if CFG.get("cast"):  # owner-approved cast from movie/seeds: skip the casting room
+        cast = [dict(c) for c in CFG["cast"] if isinstance(c, dict) and c.get("name")]; why = CFG.get("cast_why_hi", "")
+        for c in cast: c.setdefault("role", "other"); c.setdefault("gender", "male"); c.setdefault("look_en", "")
+        log("cast (seed):", ", ".join(f"{c['name']}({c['role']})" for c in cast))
+    else: cast, why = cast_film(llm, head)
     head += "\nFINAL CAST (use exactly these characters, their looks, voices and catchphrases): " + json.dumps(
         [{x: c.get(x) for x in ("name", "role", "persona_en", "voice_hi", "catchphrase_hi", "arc_hi")} for c in cast], ensure_ascii=False)
     n1 = min(20, max(10, n_sc // 3))  # small chunks: long JSON answers break more often
     user = head + f"""
 Return JSON:
 {{"title_hi": "film title in Hindi (Devanagari), 1-3 words, catchy", "title_en": "same title in English",
- "seo_title_en": "YouTube title under 70 characters with high-search words (e.g. New Hindi Action Movie, Full Movie, 2026)",
+ "seo_title_en": "YouTube title under 70 characters with high-search words (e.g. New Hindi Action Movie, Full Movie, {YEAR()})",
  "tags": ["15 YouTube search tags, Hindi/English mix"], "hashtags": ["5 hashtags"],
  "tagline_hi": "one punchy Hinglish line", "logline_hi": "2 sentence story summary in Hinglish",
  "act_plan_hi": "3 lines: act 1, act 2 (with interval twist), act 3 climax",
@@ -180,6 +186,8 @@ Return JSON:
 Rules: use only the final cast. Give the hero a big mass entry, the heroine a memorable entry, and the villain a chilling introduction. Give ONLY the first {n1} scenes now (act 1, ending on a strong hook).
 Locations must be visually varied (Indian cities, villages, forests, ports, palaces, labs, highways, markets)."""
     plan = llm.ask_json(SYS, user, max_new=8000)
+    for k in ("title_hi", "title_en", "seo_title_en", "tags", "hashtags", "tagline_hi", "logline_hi", "act_plan_hi"):
+        if CFG.get(k): plan[k] = CFG[k]  # an approved seed fixes title, SEO and story lines
     plan["characters"] = cast; plan["cast_why_hi"] = why
     while len(plan["scenes"]) < n_sc:
         have = len(plan["scenes"]); k = min(n1, n_sc - have)
@@ -464,11 +472,11 @@ def make_teaser(plan, shot_files, music, day):
     rnd = random.Random(day * 7 + 3)
     # Bollywood-style campaign: each day's reel sells one thing, by days left to release
     left = int(CFG.get("days_left", 3))
-    kind = "first_look" if left >= 5 else {4: "hero", 3: "villain", 2: "love_comedy", 1: "trailer"}.get(left, "trailer")
+    kind = "first_look" if left >= 6 else {5: "heroine", 4: "hero", 3: "villain", 2: "love_comedy", 1: "trailer"}.get(left, "trailer")
     roles = {c.get("role"): c for c in plan.get("characters", [])}
     shots = {s["id"]: s for sc in plan["scenes"] for s in sc["shots"]}
     n_sc = len(plan["scenes"]); safe = {i for i in shot_files if shots.get(i, {}).get("scene", 0) < n_sc * 0.8}  # never show the climax
-    want = {"hero": ["hero"], "villain": ["villain"], "love_comedy": ["heroine", "comedian"], "first_look": ["hero", "heroine"], "trailer": ["hero", "villain", "heroine"]}[kind]
+    want = {"hero": ["hero"], "heroine": ["heroine"], "villain": ["villain"], "love_comedy": ["heroine", "comedian"], "first_look": ["hero", "heroine"], "trailer": ["hero", "villain", "heroine"]}[kind]
     names = {roles[r]["name"] for r in want if r in roles}
     pool = [i for i in safe if names & set(shots.get(i, {}).get("who", []))] or sorted(safe) or sorted(shot_files)
     moods = {i: plan["scenes"][shots[i]["scene"]].get("mood") for i in pool if i in shots}
@@ -486,11 +494,11 @@ def make_teaser(plan, shot_files, music, day):
             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", o]); parts.append(o)
     open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
     sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/v.mp4")
-    star = roles.get({"hero": "hero", "villain": "villain", "love_comedy": "heroine"}.get(kind, "hero"), {})
-    line = {"first_look": plan.get("tagline_hi", ""), "hero": star.get("catchphrase_hi", ""), "villain": star.get("catchphrase_hi", ""),
+    star = roles.get({"hero": "hero", "heroine": "heroine", "villain": "villain", "love_comedy": "heroine"}.get(kind, "hero"), {})
+    line = {"first_look": plan.get("tagline_hi", ""), "hero": star.get("catchphrase_hi", ""), "heroine": star.get("catchphrase_hi", ""), "villain": star.get("catchphrase_hi", ""),
             "love_comedy": star.get("catchphrase_hi", "") or plan.get("tagline_hi", ""),
             "trailer": plan.get("logline_hi", "").split("।")[0] + f"। {plan['title_hi']} — कल शाम 6 बजे"}[kind] or plan.get("tagline_hi", "")
-    label = {"first_look": "FIRST LOOK", "hero": f"MEET {star.get('name','').upper()}", "villain": f"VILLAIN • {star.get('name','').upper()}",
+    label = {"first_look": "FIRST LOOK", "hero": f"MEET {star.get('name','').upper()}", "heroine": f"MEET {star.get('name','').upper()}", "villain": f"VILLAIN • {star.get('name','').upper()}",
              "love_comedy": "LOVE + COMEDY", "trailer": "OFFICIAL TRAILER"}[kind]
     count = "कल शाम 6 बजे" if left <= 1 else f"{left} दिन बाकी • इस {REL_HI} 6 PM"
     vo = f"{d}/vo.mp3"; have_vo = tts(line or plan["title_hi"], vo, "hi-IN-MadhurNeural", "-10Hz", "-8%")
@@ -498,7 +506,7 @@ def make_teaser(plan, shot_files, music, day):
     L = dur(f"{d}/v.mp4")
     ov = text_png(f"{d}/ov.png", (1080, 1920), [(plan["title_hi"], 96, (255, 255, 255, 255), 70, 4),
                                                   (label, 52, (255, 210, 63, 255), 190, 2), ((line or "")[:60], 44, (255, 255, 255, 255), -300, 3),
-                                                  (f"{count}  •  Global Movie", 46, (255, 210, 63, 255), -160, 2)],
+                                                  (f"{count}  •  {CHANNEL}", 46, (255, 210, 63, 255), -160, 2)],
                   boxes=[(0, 260, 140), (-380, 380, 150)])
     vf = None
     ins = ["-i", f"{d}/v.mp4", "-loop", "1", "-i", ov]; fc = [f"[0:v][1:v]overlay=0:0:shortest=1,fade=t=out:st={L-0.8:.2f}:d=0.8[vo]"]
@@ -512,9 +520,9 @@ def make_teaser(plan, shot_files, music, day):
     cmd += ["-t", str(L), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-shortest", f"{W}/teaser.mp4"]
     sh(cmd)
     json.dump({"title": f"{plan['title_hi']} | {plan['title_en']} — {label.title()} | {REL_EN} 6 PM Premiere 🎬", "kind": kind,
-               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस {REL_HI} शाम 6 बजे सिर्फ़ Global Movie पर।\n"
-                       f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovie #Shorts",
-               "tags": list(dict.fromkeys([t for t in (plan.get("tags") or []) if isinstance(t, str)][:15] + ["AI movie", "Hindi movie", "movie teaser", "Global Movie", plan["title_en"], "new hindi movie 2026"]))[:30]},
+               "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\nपूरी फ़िल्म इस {REL_HI} शाम 6 बजे सिर्फ़ {CHANNEL} पर।\n"
+                       f"A GLOBAL FUNN AI original Hindi film (AI generated).\n#AIMovie #HindiMovie #GlobalMovieStudio #Shorts",
+               "tags": list(dict.fromkeys([t for t in (plan.get("tags") or []) if isinstance(t, str)][:15] + ["AI movie", "Hindi movie", "movie teaser", CHANNEL, plan["title_en"], f"new hindi movie {YEAR()}"]))[:30]},
               open(f"{W}/teaser.json", "w"), ensure_ascii=False)
     log("teaser ready", L)
 
@@ -592,14 +600,14 @@ def assemble(plan, shot_files, music):
         "[0:v]crop=iw:iw*9/16,scale=1280:720:flags=lanczos,eq=contrast=1.15:saturation=1.25[b];[b][1:v]overlay=0:0",
         "-q:v", "2", f"{W}/thumbnail.jpg"])
     ch = "\n".join(f"{int(t//3600)}:{int(t%3600//60):02d}:{int(t%60):02d} {txt}" for t, txt, _ in chapters)
-    seo = plan.get("seo_title_en") or "New Hindi Action Movie 2026"
+    seo = plan.get("seo_title_en") or f"New Hindi Action Movie {YEAR()}"
     tags = [t for t in (plan.get("tags") or []) if isinstance(t, str)][:20]
     hashtags = " ".join("#" + h.lstrip("#").replace(" ", "") for h in (plan.get("hashtags") or [])[:5] if isinstance(h, str))
     json.dump({"title": f"{plan['title_hi']} ({plan['title_en']}) | {seo}"[:100],
                "desc": f"{plan.get('tagline_hi','')}\n\n{plan.get('logline_hi','')}\n\n0:00:00 शुरुआत\n{ch}\n\n"
                        f"A GLOBAL FUNN AI original film. Story, visuals, voices and music are AI generated (original story, fictional characters).\n"
-                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovie",
-               "tags": list(dict.fromkeys(tags + ["AI movie", "full hindi movie", "hindi movie 2026", "new hindi movie", "action comedy movie", "Global Movie", plan["title_en"]]))[:30],
+                       f"नई फ़िल्म हर रविवार शाम 6 बजे — Subscribe करें।\n{hashtags} #AIMovie #HindiMovie #FullMovie #GlobalMovieStudio",
+               "tags": list(dict.fromkeys(tags + ["AI movie", "full hindi movie", f"hindi movie {YEAR()}", "new hindi movie", "action comedy movie", CHANNEL, plan["title_en"]]))[:30],
                "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
     log("MOVIE READY", round(t_cursor / 60, 1), "min")
 

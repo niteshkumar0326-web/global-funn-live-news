@@ -1,4 +1,4 @@
-"""CreatorPulse — weekly AI movie manager (Global Movie channel).
+"""CreatorPulse — weekly AI movie manager (Global Movie Studio channel).
 
 Mon..Sat : pushes one Kaggle GPU kernel a day (day 1 also writes the screenplay + music). Each finished day
            brings back a 9:16 teaser, which is planned as that evening's Short.
@@ -126,6 +126,12 @@ def new_week(s):
     s["week"] = w; s.setdefault("history", [])
     log("new week", w["id"], style, "budget/day", w["budget"])
     return w
+
+
+def seed_for(w):
+    """Owner-approved story for one week (movie/seeds/<week id>.json): fixed title, cast and outline the writer must follow."""
+    try: return json.load(open(f"{HERE}/movie/seeds/{w['id']}.json", encoding="utf-8"))
+    except Exception: return {}
 
 
 def slot():
@@ -413,7 +419,7 @@ def tick():
         cfg = {"mode": "render", "day": n, "week": w["id"], "style": w["style"], "budget_min": w["budget"], "target_min": w.get("target_min", 60),
                "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "res": pulse.settings().get("movie_res", "1216x704"),
                "max_shots_day": 900, "doctor_notes": doctor_notes(),
-               "days_left": (datetime.date.fromisoformat(w["sunday"]) - t.date()).days}
+               "days_left": (datetime.date.fromisoformat(w["sunday"]) - t.date()).days, "year": w["sunday"][:4], **seed_for(w)}
         # writer order: Gemini while the paid plan lasts (setting movie_writer="own" switches it off); our own AI on Kaggle is the fallback
         if n == 1 and not good and (pulse.settings().get("movie_writer") or "gemini") == "gemini":
             plan = gemini_plan(w, cfg)  # free Gemini writes the screenplay on the VPS; Kaggle's own LLM is the fallback
@@ -433,7 +439,7 @@ def tick():
             w["done"] = True; w["last_error"] = "is hafte koi render din poora nahi hua"; save(s); return
         slug = f"gf-movie-{w['id']}-final" + (f"r{a['tries']}" if a else "")
         try:
-            push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday")}, good, gpu=False)
+            push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "year": w["sunday"][:4]}, good, gpu=False)
             w["assemble"] = {"slug": slug, "state": "pushed", "tries": (a or {}).get("tries", 0) + 1, "at": t.isoformat(timespec="minutes")}
         except Exception as e: w["last_error"] = str(e)[:400]; log("assemble push fail", e)
         save(s)

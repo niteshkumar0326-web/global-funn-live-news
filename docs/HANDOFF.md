@@ -11,6 +11,15 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-27 23:10 IST — Claude — Global Movie Studio: owner-approved Jan 3 film "Current Raja" fed to the movie engine
+- Done:
+  - movie.py reads movie/seeds/<week id>.json (this week: 2026w53 = Sunday 3 Jan 2027) and passes its title, cast, story outline and SEO to the screenplay writer; kernel.py skips the casting room when a seed cast is given and keeps the seed's title/SEO lines.
+  - Release year now comes from the Sunday date (2027 in teaser/movie tags and SEO examples); channel name "Global Movie Studio" in teaser overlay, descriptions and tags; Tuesday teaser is now a heroine reel (was a second First Look).
+  - Doctor note on SEO title now says <release year>.
+- Branch / PR: live-news-v2 (this commit).
+- Next: gfstudio restart before Mon 28 Dec 02:00 IST so day 1 uses the seed; check that week 2026w53 shows title करंट राजा.
+- Blocked / needs user: nothing.
+
 ### 2026-12-27 23:10 IST — Claude — News uploads: source names/links and whole-word titles
 - Done:
   - CreatorPulse bulletins: the story link now travels newsdesk.py -> maker_v3.py -> livetv.py, and the description lists each story's source (links while they fit YouTube's 5000 bytes, then outlet names). Lead titles cut at a word.
