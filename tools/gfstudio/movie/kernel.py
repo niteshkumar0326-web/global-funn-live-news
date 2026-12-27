@@ -145,7 +145,7 @@ Score every option 1-10 on: star power, freshness, hero-villain contrast, hero-h
 Pick the best hero, heroine and villain (you may improve them), then add 3 to 4 supporting characters
 (a comedian sidekick, a parent or mentor, and others the story needs).
 Return JSON: {{"why_hi": "2 Hinglish lines why this cast will be a hit",
- "characters": [{{"name": "", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|comedian|friend|mother|father|mentor|other",
+ "characters": [{{"name": "", "name_hi": "same name in Devanagari", "gender": "male|female", "age": 30, "role": "hero|heroine|villain|comedian|friend|mother|father|mentor|other",
    "persona_en": "", "look_en": "very specific, same every time: face, skin tone, eyes, hair, facial hair, build, signature costume and colours, accessory",
    "voice_hi": "how they talk (tone, words they use)", "catchphrase_hi": "", "signature_move_en": "", "backstory_hi": "2 lines", "arc_hi": "how they change by the end"}}]}}"""
     cast = llm.ask_json(SYS, u2, max_new=5000)
@@ -393,9 +393,181 @@ def render_shots(plan, already, deadline_min):
 
 PROGRESS = {}
 
+# ---------------- Hinglish speech text (pronunciation fixes for the Kokoro Hindi voice) ----------------
+# Why: Kokoro's Hindi path sends the whole line to espeak "hi". English words in Roman letters then come back wrapped in
+# "(en)...(hi)" language markers that Kokoro SPEAKS as extra sounds, with British vowels; "।" is dropped (no pause);
+# ड़/ढ़ come back as "r." (a full stop in the middle of बड़ा, लड़की, थोड़ा...), acronyms like ACP and long numbers are
+# read as words. Here every line is cleaned, common Hinglish words get their Indian spelling, Devanagari runs are
+# phonemized as Hindi and Roman runs as English with an Indian-accent phoneme map, then Kokoro gets the phonemes directly.
+import unicodedata
+LETTER_HI = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ए बी सी डी ई एफ़ जी एच आई जे के एल एम एन ओ पी क्यू आर एस टी यू वी डब्ल्यू एक्स वाई ज़ेड".split()))
+WORD_CAPS = {"OK", "NO", "GO", "WOW", "STOP", "BOSS", "HELLO", "HI", "BYE", "YES", "SORRY", "NASA", "ISRO", "RAW", "AIIMS", "UNESCO", "WIFI", "LOL"}
+ABBR = {"mr": "मिस्टर", "mrs": "मिसेज़", "ms": "मिस", "dr": "डॉक्टर", "prof": "प्रोफ़ेसर", "insp": "इंस्पेक्टर", "sr": "सीनियर", "jr": "जूनियर",
+        "vs": "वर्सेज़", "etc": "वग़ैरह", "km": "किलोमीटर", "kg": "किलो", "rs": "रुपये", "hrs": "घंटे", "min": "मिनट"}
+# common English words of Hinglish dialogue, spelt the way Indians say them (the Hindi voice then sounds natural)
+HINGLISH = dict(x.split("=") for x in """ok=ओके okay=ओके sorry=सॉरी please=प्लीज़ thanks=थैंक्स thank=थैंक you=यू yes=यस no=नो hello=हेलो hi=हाय bye=बाय
+boss=बॉस sir=सर madam=मैडम mam=मैम ma'am=मैम police=पुलिस inspector=इंस्पेक्टर officer=ऑफ़िसर commissioner=कमिश्नर doctor=डॉक्टर hospital=हॉस्पिटल
+phone=फ़ोन mobile=मोबाइल call=कॉल message=मैसेज number=नंबर photo=फ़ोटो video=वीडियो camera=कैमरा laptop=लैपटॉप computer=कंप्यूटर
+plan=प्लान planning=प्लानिंग mission=मिशन team=टीम deal=डील game=गेम chance=चांस risk=रिस्क risky=रिस्की option=ऑप्शन problem=प्रॉब्लम tension=टेंशन
+time=टाइम minute=मिनट minutes=मिनट second=सेकंड seconds=सेकंड hour=घंटा hours=घंटे late=लेट sharp=शार्प
+office=ऑफ़िस company=कंपनी business=बिज़नेस money=मनी cash=कैश bank=बैंक account=अकाउंट card=कार्ड job=जॉब
+car=कार bike=बाइक truck=ट्रक bus=बस train=ट्रेन station=स्टेशन road=रोड highway=हाईवे airport=एयरपोर्ट flight=फ़्लाइट ticket=टिकट
+hotel=होटल room=रूम door=डोर gate=गेट party=पार्टी shopping=शॉपिंग market=मार्केट school=स्कूल college=कॉलेज class=क्लास exam=एग्ज़ाम
+love=लव friend=फ़्रेंड friends=फ़्रेंड्स best=बेस्ट bro=ब्रो dude=ड्यूड baby=बेबी darling=डार्लिंग sweetheart=स्वीटहार्ट family=फ़ैमिली
+mom=मॉम dad=डैड mummy=मम्मी papa=पापा uncle=अंकल aunty=आंटी brother=ब्रदर sister=सिस्टर
+good=गुड bad=बैड very=वेरी nice=नाइस cool=कूल super=सुपर perfect=परफ़ेक्ट great=ग्रेट awesome=ऑसम fantastic=फ़ैंटास्टिक smart=स्मार्ट
+sure=श्योर confirm=कन्फ़र्म confirmed=कन्फ़र्म done=डन ready=रेडी start=स्टार्ट stop=स्टॉप wait=वेट go=गो come=कम run=रन fast=फ़ास्ट
+just=जस्ट only=ओनली actually=एक्चुअली basically=बेसिकली seriously=सीरियसली really=रियली exactly=एग्ज़ैक्टली obviously=ऑब्वियसली
+sorry=सॉरी excuse=एक्सक्यूज़ me=मी welcome=वेलकम congratulations=कॉन्ग्रैचुलेशन्स congrats=कॉन्ग्रैट्स happy=हैप्पी birthday=बर्थडे
+emergency=इमरजेंसी danger=डेंजर dangerous=डेंजरस safe=सेफ़ security=सिक्योरिटी secret=सीक्रेट file=फ़ाइल files=फ़ाइलें proof=प्रूफ़ case=केस
+gun=गन bomb=बम fight=फ़ाइट action=एक्शन hero=हीरो villain=विलेन style=स्टाइल attitude=ऐटिट्यूड power=पावर control=कंट्रोल system=सिस्टम
+news=न्यूज़ report=रिपोर्ट media=मीडिया channel=चैनल live=लाइव social=सोशल online=ऑनलाइन internet=इंटरनेट app=ऐप data=डेटा code=कोड
+lock=लॉक key=की password=पासवर्ड signal=सिग्नल location=लोकेशन address=एड्रेस target=टारगेट point=पॉइंट level=लेवल
+idea=आइडिया mind=माइंड feeling=फ़ीलिंग moment=मोमेंट life=लाइफ़ dream=ड्रीम dreams=ड्रीम्स promise=प्रॉमिस trust=ट्रस्ट
+sorry=सॉरी miss=मिस meeting=मीटिंग interview=इंटरव्यू project=प्रोजेक्ट report=रिपोर्ट boss=बॉस manager=मैनेजर manage=मैनेज situation=सिचुएशन
+handle=हैंडल sense=सेंस single=सिंगल double=डबल simple=सिंपल full=फ़ुल half=हाफ़ big=बिग small=स्मॉल last=लास्ट first=फ़र्स्ट next=नेक्स्ट
+side=साइड line=लाइन final=फ़ाइनल free=फ़्री public=पब्लिक private=प्राइवेट body=बॉडी guard=गार्ड bodyguard=बॉडीगार्ड driver=ड्राइवर
+yaar=यार yar=यार bhai=भाई bhaiya=भैया arre=अरे arey=अरे accha=अच्छा achha=अच्छा acha=अच्छा haan=हाँ han=हाँ nahi=नहीं nahin=नहीं kya=क्या
+hai=है hain=हैं ho=हो tu=तू tum=तुम main=मैं hum=हम aap=आप ji=जी chalo=चलो chal=चल bas=बस matlab=मतलब pagal=पागल dost=दोस्त
+mumbai=मुंबई delhi=दिल्ली india=इंडिया indian=इंडियन goa=गोवा kolkata=कोलकाता chennai=चेन्नई bangalore=बैंगलोर hyderabad=हैदराबाद
+beautiful=ब्यूटीफ़ुल otherwise=अदरवाइज़ over=ओवर king=किंग queen=क्वीन rule=रूल rules=रूल्स law=लॉ lawyer=लॉयर court=कोर्ट judge=जज jail=जेल
+fair=फ़ेयर unfair=अनफ़ेयर wrong=रॉन्ग right=राइट correct=करेक्ट true=ट्रू fake=फ़ेक real=रियल original=ओरिजिनल duplicate=डुप्लीकेट
+welcome=वेलकम cheers=चीयर्स sorry=सॉरी hey=हे listen=लिसन look=लुक see=सी watch=वॉच enjoy=एंजॉय relax=रिलैक्स chill=चिल
+the=द and=एंड or=ऑर is=इज़ are=आर was=वॉज़ it=इट this=दिस that=दैट what=व्हाट why=व्हाई how=हाउ who=हू my=माय your=योर we=वी they=दे
+not=नॉट all=ऑल of=ऑफ़ to=टू in=इन on=ऑन for=फ़ॉर with=विद at=ऐट from=फ़्रॉम be=बी can=कैन will=विल do=डू don't=डोंट can't=कांट
+lucky=लकी luck=लक unlucky=अनलकी surprise=सरप्राइज़ gift=गिफ़्ट special=स्पेशल important=इंपॉर्टेंट urgent=अर्जेंट serious=सीरियस
+mood=मूड enjoy=एंजॉय fun=फ़न joke=जोक comedy=कॉमेडी drama=ड्रामा scene=सीन film=फ़िल्म movie=मूवी picture=पिक्चर show=शो
+sorry=सॉरी weapon=वेपन knife=नाइफ़ blast=ब्लास्ट attack=अटैक escape=एस्केप chase=चेज़ rescue=रेस्क्यू hostage=होस्टेज kidnap=किडनैप
+gang=गैंग gangster=गैंगस्टर don=डॉन underworld=अंडरवर्ल्ड smuggling=स्मगलिंग drugs=ड्रग्स border=बॉर्डर army=आर्मी soldier=सोल्जर
+minister=मिनिस्टर election=इलेक्शन vote=वोट government=गवर्नमेंट
+coffee=कॉफ़ी tea=टी chai=चाय dinner=डिनर lunch=लंच breakfast=ब्रेकफ़ास्ट
+current=करंट torch=टॉर्च drone=ड्रोन drones=ड्रोन्स grid=ग्रिड contract=कॉन्ट्रैक्ट engineer=इंजीनियर blackout=ब्लैकआउट battery=बैटरी
+rehearsal=रिहर्सल deepfake=डीपफ़ेक jammer=जैमर breaker=ब्रेकर wire=वायर lineman=लाइनमैन sky=स्काई canvas=कैनवस tiffin=टिफ़िन namaste=नमस्ते
+bail=बेल arrest=अरेस्ट warehouse=वेयरहाउस port=पोर्ट godown=गोदाम city=सिटी trial=ट्रायल sponsor=स्पॉन्सर committee=कमेटी jugaad=जुगाड़
+eclipse=एक्लिप्स countdown=काउंटडाउन vault=वॉल्ट necklace=नेकलेस palace=पैलेस lab=लैब labs=लैब्स power=पावर bank=बैंक share=शेयर
+mela=मेला ghar=घर amma=अम्मा papa=पापा beta=बेटा
+""".split())
+HINGLISH.update({"mr": "मिस्टर", "mrs": "मिसेज़", "dr": "डॉक्टर", "i": "आई"})
+DEVA = re.compile(r"[\u0900-\u097F]")
+# spelling signs of an Indian word in Roman letters (aa, ee, bh, dh, kh, gh, -garh, ...): read it the Indian way, not the English way
+INDIC = re.compile(r"(aa|ee|ii|oo|uu|bh|dh|kh|gh|jh|chh|rh$|garh|pur$|bad$|nagar|deep|^[^aeiou]*[aeiou][^aeiou]+[aiu]$)")
+LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z'’]*(?:[ \t\-]+[A-Za-z][A-Za-z'’]*)*")
+EN_IPA = {"tʃ": "c", "dʒ": "ɟ", "ɾ": "ʈ", "ɚ": "əɾ", "ɝ": "əɾ", "ɜː": "əɾ", "ɜ": "əɾ", "ɹ": "ɾ", "oʊ": "oː", "əʊ": "oː", "eɪ": "eː",
+          "æ": "ɛː", "ɑː": "aː", "ɑ": "aː", "ɒ": "ɔ", "ᵻ": "ɪ", "ɐ": "ə", "θ": "tʰ", "ð": "d", "w": "ʋ", "v": "ʋ", "ʔ": "", "t": "ʈ", "d": "ɖ",
+          "ɫ": "l", "ᵊ": "ə", "ɬ": "l", "ʍ": "ʋ"}
+_EN_RE = re.compile("|".join(sorted(map(re.escape, EN_IPA), key=len, reverse=True)))
+
+def roman_hi(w):
+    """Indian name / romanized Hindi word -> Devanagari (Arjun -> अर्जुन, Meera -> मीरा), for names written in Roman letters."""
+    w = w.lower(); V = [("aa", "आ", "ा"), ("ee", "ई", "ी"), ("ii", "ई", "ी"), ("oo", "ऊ", "ू"), ("uu", "ऊ", "ू"), ("ai", "ऐ", "ै"), ("au", "औ", "ौ"),
+                        ("a", "अ", ""), ("i", "इ", "ि"), ("u", "उ", "ु"), ("e", "ए", "े"), ("o", "ओ", "ो"), ("y", "", "")]
+    C = [("ksh", "क्ष"), ("chh", "छ"), ("rh", "ढ़"), ("kh", "ख"), ("gh", "घ"), ("ch", "च"), ("jh", "झ"), ("th", "थ"), ("dh", "ध"), ("ph", "फ"), ("bh", "भ"), ("sh", "श"),
+         ("k", "क"), ("g", "ग"), ("j", "ज"), ("t", "त"), ("d", "द"), ("n", "न"), ("p", "प"), ("b", "ब"), ("m", "म"), ("y", "य"), ("r", "र"), ("l", "ल"),
+         ("v", "व"), ("w", "व"), ("s", "स"), ("h", "ह"), ("f", "फ़"), ("z", "ज़"), ("q", "क़"), ("x", "क्स"), ("c", "क")]
+    out, i, prev_c = "", 0, False
+    while i < len(w):
+        for s, full, mat in V:
+            if s == "y": continue
+            if w.startswith(s, i):
+                if s == "a" and i == len(w) - 1 and prev_c: mat = "ा"  # final -a of names is long: Meera, Priya, Sharma
+                if s == "e" and i == len(w) - 1 and prev_c and len(w) > 3: mat = ""  # silent final -e: Rathore, Thakore
+                if s == "u" and i == len(w) - 1 and prev_c: mat = "ू"  # Pappu, Raju
+                out += mat if prev_c else full; i += len(s); prev_c = False; break
+        else:
+            for s, c in C:
+                if w.startswith(s, i):
+                    if prev_c: out += "्"
+                    out += c; i += len(s); prev_c = True; break
+            else: i += 1; prev_c = False
+    return out
+
+def speech_text(text, names=None):
+    """Clean a dialogue line into the words to be spoken (Devanagari + leftover English words)."""
+    t = unicodedata.normalize("NFC", str(text))
+    t = re.sub(r"[।॥]+", ". ", t).replace("…", ", ").replace("—", ", ").replace("–", ", ")
+    t = re.sub(r"[\"“”«»*_#~<>\[\]{}|/\\]", " ", t)
+    t = re.sub(r"[^\u0900-\u097FA-Za-z0-9\s.,!?;:'’%₹&+\-]", " ", t)  # emoji and symbols out
+    t = re.sub(r"(?<![A-Za-z])['’‘]|['’‘](?![A-Za-z])", " ", t)  # quote marks out, keep don't / ma'am
+    t = re.sub(r"(?:₹|\brs\.?|\binr)\s*([\d,]+)", lambda m: m.group(1) + " रुपये", t, flags=re.I)
+    t = re.sub(r"(\d)\s*%", r"\1 प्रतिशत", t).replace("&", " और ").replace("+", " प्लस ")
+    t = re.sub(r"\b(\d{1,2}):(\d{2})\b(\s*बजे)?", lambda m: f"{int(m.group(1))} बजकर {int(m.group(2))} मिनट" if int(m.group(2)) else f"{int(m.group(1))} बजे", t)
+    t = re.sub(r"(\d),(?=\d)", r"\1", t)
+    t = re.sub(r"\b(?:0\d{3,}|\d{7,})\b", lambda m: " ".join(m.group()), t)  # phone / code numbers: digit by digit (amounts stay numbers)
+    t = re.sub(r"\b(\d+)\s*(am|a\.m\.)", r"सुबह \1 बजे", t, flags=re.I)
+    t = re.sub(r"\b(\d+)\s*(pm|p\.m\.)", r"\1 बजे", t, flags=re.I)
+    t = re.sub(r"\b([A-Za-z]{1,5})\.(?=\s|$)", lambda m: ABBR.get(m.group(1).lower(), m.group(0)), t)
+    names = names or {}
+    def word(m):
+        w = m.group(); lw = w.lower().replace("’", "'")
+        if lw in names: return names[lw]
+        if lw.endswith("'s") and lw[:-2] in names: return names[lw[:-2]] + " का"
+        if re.fullmatch(r"[A-Z]{2,6}", w) and w not in WORD_CAPS: return " ".join(LETTER_HI[c] for c in w)
+        if lw in HINGLISH: return HINGLISH[lw]
+        if INDIC.search(lw) and (w[0].isupper() or lw.endswith(("aa", "ji", "wala", "wali"))): return roman_hi(lw)  # Indian name / romanized Hindi
+        return w
+    t = re.sub(r"[A-Za-z][A-Za-z'’]*", word, t)
+    return re.sub(r"\s+", " ", t).strip(" ,")
+
+def _ph(text, lang):
+    kokoro()  # sets the espeak-ng library paths the first time
+    import phonemizer
+    from kokoro_onnx.tokenizer import _espeak_lock
+    with _espeak_lock:
+        p = phonemizer.phonemize(text, lang, preserve_punctuation=True, with_stress=True, language_switch="remove-flags")
+    return p
+
+def speech_phonemes(text, names=None):
+    """Hinglish line -> Kokoro phonemes: Hindi runs read as Hindi, English runs with Indian-English sounds."""
+    t = speech_text(text, names); parts, last = [], 0
+    for m in LATIN_RUN.finditer(t):
+        if m.start() > last: parts.append(("hi", t[last:m.start()]))
+        parts.append(("en", m.group())); last = m.end()
+    if last < len(t): parts.append(("hi", t[last:]))
+    out = []
+    for lang, seg in parts:
+        if not seg.strip(): continue
+        if lang == "hi":
+            p = _ph(seg, "hi")
+            p = p.replace("r.h", "ɽʰ").replace("r.", "ɽ")  # espeak writes ड़/ढ़ as "r." -> real flap, no false full stop
+        else:
+            p = _EN_RE.sub(lambda m: EN_IPA[m.group()], _ph(seg.replace("’", "'"), "en-us"))
+        out.append(p.strip())
+    p = " ".join(x for x in out if x)
+    p = re.sub(r"\s+([,.!?;:])", r"\1", p)
+    return re.sub(r"\s+", " ", p).strip()
+
+def name_map(plan):
+    """Roman-letter character names -> Devanagari, so 'Arjun' is said अर्जुन and not the English way.
+    plan["pron_hi"] (from the week's seed) and a character's name_hi win over the automatic spelling."""
+    m = {}
+    for c in plan.get("characters", []):
+        parts = re.findall(r"[A-Za-z]+", str(c.get("name", ""))); hi = str(c.get("name_hi") or "").split()
+        for j, part in enumerate(parts):
+            if part.lower() in HINGLISH: continue
+            m[part.lower()] = hi[j] if len(hi) == len(parts) and DEVA.search(hi[j]) else roman_hi(part)
+    for k, v in (plan.get("pron_hi") or {}).items():
+        ks, vs = str(k).lower().split(), str(v).split()
+        if len(ks) == len(vs): m.update(zip(ks, vs))
+        elif len(ks) == 1: m[ks[0]] = str(v)
+    return m
+
+def seed_pron(plan):
+    """carry the seed's pronunciations (CFG pron_hi, cast name_hi) inside movie.json, so Sunday's assemble has them"""
+    if CFG.get("pron_hi"): plan.setdefault("pron_hi", {}).update(CFG["pron_hi"])
+    hi = {c.get("name"): c.get("name_hi") for c in CFG.get("cast") or [] if isinstance(c, dict) and c.get("name_hi")}
+    for c in plan.get("characters", []):
+        if not c.get("name_hi") and hi.get(c.get("name")): c["name_hi"] = hi[c["name"]]
+    return plan
+
 # ---------------- voice ----------------
 VOICES = {"male": ["hi-IN-MadhurNeural"], "female": ["hi-IN-SwaraNeural"]}
-PITCH = ["+0Hz", "-8Hz", "+8Hz", "-14Hz", "+14Hz", "-4Hz"]
+PITCH = ["+0Hz", "-6Hz", "+6Hz", "-10Hz", "+10Hz"]
+# each character its own Kokoro voice: the 2 Hindi voices per gender plus blends of them (no chipmunk pitch tricks needed)
+KV = {"male": [("hm_omega", 1.0, None), ("hm_psi", 1.0, None), ("hm_omega", 0.5, "hm_psi"), ("hm_psi", 0.7, "hm_omega"), ("hm_omega", 0.7, "hm_psi")],
+      "female": [("hf_alpha", 1.0, None), ("hf_beta", 1.0, None), ("hf_alpha", 0.5, "hf_beta"), ("hf_beta", 0.7, "hf_alpha"), ("hf_alpha", 0.7, "hf_beta")]}
+ROLE = {"villain": ("-10Hz", "-8%"), "comedian": ("+6Hz", "+7%"), "mother": ("+0Hz", "-5%"), "father": ("-6Hz", "-6%"), "mentor": ("-6Hz", "-7%")}
+NARRATOR = ("hm_omega", 0.55, "hm_psi")
+NAMES = {}
 _KOK = []
 def kokoro():
     """Our own voice model (Kokoro, open source, runs on the Kaggle machine): no online service needed."""
@@ -409,16 +581,31 @@ def kokoro():
     except Exception as e: log("kokoro unavailable, edge-tts fallback", repr(e)[:200]); _KOK.append(None)
     return _KOK[0]
 
-def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%"):
+def kstyle(k, kv):
+    a, w, b = kv
+    return k.get_voice_style(a) if not b else (w * k.get_voice_style(a) + (1 - w) * k.get_voice_style(b)).astype("float32")
+
+def level(a, target_db=-20.0):
+    """every line at the same speech loudness (RMS of the voiced part), so no character is too soft or too loud"""
+    import numpy as np
+    a = np.asarray(a, np.float32); act = np.abs(a) > 0.02
+    if act.sum() < 200: return a
+    rms = float(np.sqrt(np.mean(a[act] ** 2))) + 1e-9
+    g = min(4.0, max(0.3, 10 ** (target_db / 20) / rms))
+    return np.clip(a * g, -0.99, 0.99)
+
+def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%", kv=None):
     k = kokoro()
     if k is not None and CFG.get("voice_engine", "kokoro") == "kokoro":
         try:
             import soundfile as sf
             hz = int(re.sub(r"[^0-9-]", "", pitch) or 0); fem = "Swara" in voice
-            kv = ("hf_alpha" if hz >= 0 else "hf_beta") if fem else ("hm_omega" if hz <= 0 else "hm_psi")
-            sp = 1.0 + int(re.sub(r"[^0-9-]", "", rate) or 0) / 100.0
-            a, sr = k.create(text, voice=kv, speed=max(0.75, min(1.25, sp)), lang="hi")
-            wav = out + ".wav"; sf.write(wav, a, sr)
+            kv = kv or (KV["female"][0 if hz >= 0 else 1] if fem else KV["male"][0 if hz <= 0 else 1])
+            sp = max(0.75, min(1.25, 1.0 + int(re.sub(r"[^0-9-]", "", rate) or 0) / 100.0)); st = kstyle(k, kv)
+            try: a, sr = k.create(speech_phonemes(text, NAMES), voice=st, speed=sp, is_phonemes=True)  # Hinglish-aware pronunciation
+            except Exception as e:
+                log("hinglish phonemes fail, plain hi", repr(e)[:150]); a, sr = k.create(speech_text(text, NAMES), voice=st, speed=sp, lang="hi")
+            wav = out + ".wav"; sf.write(wav, level(a), sr)
             f = 1 + max(-14, min(14, hz)) / 200.0  # small pitch change so several characters sharing a voice still sound different
             af = f"asetrate={sr}*{f:.3f},aresample={sr},atempo={1/f:.3f}" if abs(hz) >= 4 else "anull"
             # clear documentary voice: rumble cut, less mud, warmth + presence, soft de-ess, gentle compression, limiter
@@ -427,6 +614,8 @@ def tts(text, out, voice="hi-IN-MadhurNeural", pitch="+0Hz", rate="+0%"):
             r = sh(["ffmpeg", "-y", "-i", wav, "-af", af, "-ar", "24000", out], check=False)
             if r.returncode == 0 and os.path.getsize(out) > 800: return True
         except Exception as e: log("kokoro line fail, edge-tts", repr(e)[:150])
+    try: text = speech_text(text, NAMES) or text
+    except Exception: pass
     for i in range(4):
         r = sh([sys.executable, "-m", "edge_tts", "--voice", voice, f"--pitch={pitch}", f"--rate={rate}", "--text", text, "--write-media", out], check=False)
         if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 800: return True
@@ -437,12 +626,19 @@ def dur(f):
     try: return float(r.stdout.strip())
     except Exception: return 0.0
 def voice_for(plan, speaker):
-    chars = plan["characters"]
-    for i, c in enumerate(chars):
-        if c["name"] == speaker:
-            g = "female" if str(c.get("gender", "")).lower().startswith("f") else "male"
-            return VOICES[g][0], PITCH[i % len(PITCH)], "+0%"
-    return "hi-IN-MadhurNeural", "-6Hz", "-6%"  # narrator
+    """(edge voice, pitch, rate, kokoro voice) for a speaker: same character = same voice all film, villains slower and deeper."""
+    chars = plan["characters"]; sp = str(speaker or "").strip().lower(); n = {"male": 0, "female": 0}; slot = {}
+    for c in chars:
+        g = "female" if str(c.get("gender", "")).lower().startswith("f") else "male"; slot[c["name"]] = (g, n[g]); n[g] += 1
+    def same(c):
+        nm = str(c["name"]).strip().lower(); hi = str(c.get("name_hi") or "").strip()
+        return nm == sp or (hi and hi == str(speaker).strip()) or (sp and (sp.split()[0] == nm.split()[0] or nm in sp or sp in nm))
+    for c in chars:
+        if sp and sp != "narrator" and same(c):
+            g, i = slot[c["name"]]; kv = KV[g][i % len(KV[g])]
+            pitch, rate = ROLE.get(str(c.get("role", "")).lower(), (PITCH[(i // len(KV[g])) % len(PITCH)], "+0%"))
+            return VOICES[g][0], pitch, rate, kv
+    return "hi-IN-MadhurNeural", "-6Hz", "-7%", NARRATOR  # narrator
 
 FONT = "/tmp/Mukta-ExtraBold.ttf"
 def get_font():
@@ -501,6 +697,7 @@ def make_teaser(plan, shot_files, music, day):
     label = {"first_look": "FIRST LOOK", "hero": f"MEET {star.get('name','').upper()}", "heroine": f"MEET {star.get('name','').upper()}", "villain": f"VILLAIN • {star.get('name','').upper()}",
              "love_comedy": "LOVE + COMEDY", "trailer": "OFFICIAL TRAILER"}[kind]
     count = "कल शाम 6 बजे" if left <= 1 else f"{left} दिन बाकी • इस {REL_HI} 6 PM"
+    NAMES.update(name_map(plan))
     vo = f"{d}/vo.mp3"; have_vo = tts(line or plan["title_hi"], vo, "hi-IN-MadhurNeural", "-10Hz", "-8%")
     mus = music.get("epic") or music.get("action") or next(iter(music.values()), None)
     L = dur(f"{d}/v.mp4")
@@ -514,8 +711,12 @@ def make_teaser(plan, shot_files, music, day):
     if have_vo: ins += ["-i", vo]
     a = []
     if mus: fc.append(f"[2:a]volume=0.55,afade=t=out:st={L-1.5}:d=1.5[m]"); a.append("[m]")
-    if have_vo: fc.append(f"[{3 if mus else 2}:a]adelay=900|900,volume=1.6[v]"); a.append("[v]")
-    if a: fc.append(f"{''.join(a)}amix=inputs={len(a)}:normalize=0[a]")
+    if have_vo:
+        fc.append(f"[{3 if mus else 2}:a]adelay=900|900,volume=1.2,aresample=48000,asplit=2[v][vk]")
+        if mus: fc[-2] = fc[-2].replace("[m]", "[m0]"); fc.append("[m0][vk]sidechaincompress=threshold=0.02:ratio=5:attack=25:release=400[m]")  # music dips under the voice
+        else: fc[-1] = fc[-1].replace("[v][vk]", "[v]").replace(",asplit=2", "")
+        a.append("[v]")
+    if a: fc.append(f"{''.join(a)}amix=inputs={len(a)}:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]")
     cmd = ["ffmpeg", "-y", *ins, "-filter_complex", ";".join(fc), "-map", "[vo]"] + (["-map", "[a]"] if a else [])
     cmd += ["-t", str(L), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-shortest", f"{W}/teaser.mp4"]
     sh(cmd)
@@ -528,7 +729,7 @@ def make_teaser(plan, shot_files, music, day):
 
 # ---------------- full movie (Sunday) ----------------
 def assemble(plan, shot_files, music):
-    font = get_font(); d = "/tmp/asm"; os.makedirs(d, exist_ok=True)
+    font = get_font(); d = "/tmp/asm"; os.makedirs(d, exist_ok=True); NAMES.update(name_map(plan)); log("spoken names", NAMES)
     VF = "crop=iw:iw*9/16,scale=1920:1080:flags=lanczos,eq=contrast=1.05:saturation=1.08,fps=24,format=yuv420p"
     ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]
     segs, chapters, t_cursor, scene_len = [], [], 0.0, {}
@@ -552,8 +753,8 @@ def assemble(plan, shot_files, music):
             line = (s.get("line_hi") or "").strip()
             a = f"{d}/a{s['id']}.mp3"; L = 0
             if line:
-                v, p, r = voice_for(plan, s.get("speaker", "narrator"))
-                if tts(line, a, v, p, r): L = dur(a)
+                v, p, r, kv = voice_for(plan, s.get("speaker", "narrator"))
+                if tts(line, a, v, p, r, kv): L = dur(a)
             clip_d = FRAMES / FPS
             hero = bool(re.search(r"slow[- ]?mo|slow motion|drone|aerial|hero|establishing|epic|wide shot", s.get("cam_en", ""), re.I)) or s["id"] % 5 == 0
             want = 2.0 if hero else 1.0
@@ -564,7 +765,7 @@ def assemble(plan, shot_files, music):
                   f"tpad=stop_mode=clone:stop_duration={max(0, D - clip_d * slow) + 0.05:.2f},{VF}")
             o = f"{d}/s{s['id']:04d}.mp4"
             ins = ["-i", src] + (["-i", a] if L else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
-            af = "adelay=150|150,apad,volume=1.4" if L else "anull"
+            af = "adelay=150|150,apad" if L else "anull"  # lines are already levelled; the final master sets loudness
             sh(["ffmpeg", "-y", *ins, "-vf", vf, "-af", af, "-map", "0:v", "-map", "1:a", "-t", f"{D:.2f}", *ENC, o])
             segs.append(o); t_cursor += D
         scene_len[sc["scene"]] = (start, t_cursor, sc["mood"])
@@ -589,9 +790,26 @@ def assemble(plan, shot_files, music):
             f"afade=t=in:d=1.2,afade=t=out:st={max(0, ln-1.5):.2f}:d=1.5,aresample=48000", "-ac", "2", o]); mfiles.append(o)
     open(f"{d}/ml.txt", "w").write("".join(f"file '{p}'\n" for p in mfiles))
     sh(f"ffmpeg -y -f concat -safe 0 -i {d}/ml.txt -c copy {d}/music.wav")
-    sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex",
-        "[1:a]volume=0.22[m];[0:a][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=false[a]",
-        "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{W}/movie.mp4"])
+    # dialogue on top: music ducks under every line (sidechain) and rises between lines, then a two-pass master to -14 LUFS (YouTube)
+    mix = ("[0:a]aresample=48000,asplit=2[dl][dk];[1:a]aresample=48000,volume=0.32[m0];"
+           "[m0][dk]sidechaincompress=threshold=0.015:ratio=6:attack=25:release=450:makeup=1[m];[dl][m]amix=inputs=2:normalize=0:duration=first")
+    LN = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    fin = mix + f",{LN},aresample=48000[a]"
+    try:
+        r = sh(["ffmpeg", "-hide_banner", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex", mix + f",{LN}:print_format=json[a]",
+                "-map", "[a]", "-f", "null", "-"])  # audio only: fast even for a 2-hour film
+        mj = json.loads(r.stderr[r.stderr.rfind("{"):r.stderr.rfind("}") + 1])
+        fin = mix + (f",{LN}:measured_I={mj['input_i']}:measured_TP={mj['input_tp']}:measured_LRA={mj['input_lra']}:measured_thresh={mj['input_thresh']}"
+                     f":offset={mj['target_offset']}:linear=true,aresample=48000[a]"); log("master loudness measured", mj.get("input_i"), "LUFS")
+    except Exception as e: log("loudness measure fail, one-pass", repr(e)[:200])
+    try:
+        sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex", fin,
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{W}/movie.mp4"])
+    except Exception as e:
+        log("ducked mix fail, simple mix", repr(e)[:300])
+        sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-i", f"{d}/music.wav", "-filter_complex",
+            "[1:a]volume=0.22[m];[0:a]volume=1.4[v];[v][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=false[a]",
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{W}/movie.mp4"])
     # thumbnail
     mid = list(shot_files.values())[len(shot_files) // 2]
     th = text_png(f"{d}/thumb.png", (1280, 720), [(plan["title_hi"], 110, (255, 255, 255, 255), 500, 6), ("FULL HINDI AI MOVIE", 44, (255, 210, 63, 255), 645, 2)],
@@ -633,7 +851,7 @@ def main():
         else:
             llm = LLM(); plan = write_plan(llm)
             del llm; import gc, torch; gc.collect(); torch.cuda.empty_cache()
-        json.dump(plan, open(f"{W}/movie.json", "w"), ensure_ascii=False, indent=1)
+        seed_pron(plan); json.dump(plan, open(f"{W}/movie.json", "w"), ensure_ascii=False, indent=1)
         if not music:
             make_music(f"{W}/music"); music = {os.path.basename(f)[:-4]: f for f in glob.glob(f"{W}/music/*.wav")}
         else:
