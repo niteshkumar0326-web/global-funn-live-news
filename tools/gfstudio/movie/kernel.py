@@ -866,7 +866,7 @@ def main():
         return
     if MODE == "assemble":
         if not plan_f: raise SystemExit("no movie.json from render days")
-        plan = json.load(open(plan_f))
+        plan = seed_pron(json.load(open(plan_f)))
         if not music: make_music(f"{W}/music"); music = {os.path.basename(f)[:-4]: f for f in glob.glob(f"{W}/music/*.wav")}
         assemble(plan, shots, music)
         json.dump({"total": len(shots), "n_shots": plan["n_shots"], "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))

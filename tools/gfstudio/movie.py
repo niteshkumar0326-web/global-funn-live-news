@@ -439,7 +439,8 @@ def tick():
             w["done"] = True; w["last_error"] = "is hafte koi render din poora nahi hua"; save(s); return
         slug = f"gf-movie-{w['id']}-final" + (f"r{a['tries']}" if a else "")
         try:
-            push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "year": w["sunday"][:4]}, good, gpu=False)
+            push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "year": w["sunday"][:4],
+                        "pron_hi": seed_for(w).get("pron_hi") or {}}, good, gpu=False)  # seed pronunciations for the voices
             w["assemble"] = {"slug": slug, "state": "pushed", "tries": (a or {}).get("tries", 0) + 1, "at": t.isoformat(timespec="minutes")}
         except Exception as e: w["last_error"] = str(e)[:400]; log("assemble push fail", e)
         save(s)
