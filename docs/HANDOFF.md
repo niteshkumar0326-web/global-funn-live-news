@@ -11,6 +11,14 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-27 23:10 IST — Claude — News uploads: source names/links and whole-word titles
+- Done:
+  - CreatorPulse bulletins: the story link now travels newsdesk.py -> maker_v3.py -> livetv.py, and the description lists each story's source (links while they fit YouTube's 5000 bytes, then outlet names). Lead titles cut at a word.
+  - Separate repo global-funn-cloud-autopilot (main, 3ba2370): stories need a date within 36h AND a second outlet; whole-word titles; sources in the description; invented expert lines removed; no upload when too little real news.
+- Branch / PR: live-news-v2 (this commit).
+- Next: restart the gfstudio project when no render is running (a local render in progress is lost on restart), then check that a new bulletin's description has its sources.
+- Blocked / needs user: whether the GitHub autopilot and the Make.com Drive uploader should stay on, as the owner chose one system (CreatorPulse) on 23 Dec.
+
 ### 2026-11-29 19:10 IST — Claude — Live News bulletin produced + GLOBAL FUNN AI connector fixes deployed
 - Done:
   - GLOBAL FUNN AI (separate app, /home/claude/global-funn-ai, Vercel project prj_YxBgxFsirdslm7p3kzFg0WRjFv8s): fixed dead NVIDIA/DeepSeek model IDs and added a Groq rate-limit fallback in lib/llm.ts; replaced the hardcoded "connected" Connectors page with a live `/api/connectors/status` check. Deployed to production, confirmed READY at ai.globalfunn.in (deployment dpl_2upDD1BMydMbCyVDSSQHwzCzmG9q).

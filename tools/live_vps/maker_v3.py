@@ -415,9 +415,9 @@ def fresh_bulletin(stories, segs, stamp, now):
     short = {}
     try: short = make_short(fmt, parts[1][1] if len(parts) > 2 else parts[0][1], lead_head, lead)
     except Exception as e: log("short", repr(e)[:150])
-    info = {"count": len(pick), "ids": [s["id"] for s in pick], "heads": [s["head"] for s in pick], "minutes": round(t / 60, 1),
+    info = {"count": len(pick), "ids": [s["id"] for s in pick], "heads": [s["head"] for s in pick], "srcs": [{"src": s.get("src", ""), "link": s.get("link", "")} for s in pick], "minutes": round(t / 60, 1),
             "made": now.isoformat(timespec="minutes"), "t": time.time(), "k": k, "format": fmt, "label": f["label"],
-            "title": f["title"].format(lead=lead_head[:50], n=len(pick)), "chapters": chapters, "short": short}
+            "title": f["title"].format(lead=lead_head if len(lead_head) <= 50 else lead_head[:51].rsplit(" ", 1)[0], n=len(pick)), "chapters": chapters, "short": short}
     json.dump(info, open(P("fresh_meta.json"), "w"), ensure_ascii=False)
     log(f"{fmt} bulletin for upload: {len(pick)} fresh stories, {t / 60:.1f} min")
     return info

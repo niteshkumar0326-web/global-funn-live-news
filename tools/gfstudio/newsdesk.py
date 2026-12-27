@@ -38,7 +38,7 @@ def rss(url, n):
         desc = html.unescape(re.sub(r"<[^>]+>", " ", it.findtext("description") or ""))
         rel = [x.strip() for x in re.split(r"\s{2,}", desc) if 15 < len(x.strip()) < 200 and x.strip() != t][:4]  # related headlines (other outlets)
         if not re.search("[\u0900-\u097F]", t) or not 15 <= len(t) <= 160: continue
-        out.append({"head": t, "src": src or "Google News", "related": rel, "pub": it.findtext("pubDate") or ""})
+        out.append({"head": t, "src": src or "Google News", "related": rel, "pub": it.findtext("pubDate") or "", "link": (it.findtext("link") or "").strip()})
         if len(out) >= n: break
     return out
 
@@ -125,7 +125,7 @@ def cycle():
             r = rep.get(k)
             if not r: continue
             have[it["id"]] = {"id": it["id"], "cat": it["cat"], "kicker": str(r.get("kicker", it["cat"]))[:16], "head": str(r.get("head") or it["head"])[:110],
-                              "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"],
+                              "body": str(r["body"])[:2400], "place": re.sub(r"[^A-Za-z ]", "", str(r.get("place", "")))[:40], "src": it["src"], "link": it.get("link", ""),
                               "shots": [re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3],
                               "clips": clips([re.sub(r"[^A-Za-z ]", "", str(x))[:60] for x in (r.get("shots") or [])][:3] + CATQ.get(it["cat"], [])[:2], n=3),
                               "tag": str(r.get("tag") or "") if str(r.get("tag") or "") in ("achhi", "kaam") else "",

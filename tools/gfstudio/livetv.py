@@ -81,6 +81,7 @@ def upload_bulletin():
     desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{fr.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
             "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
             chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
+    desc = with_sources(desc, fr.get("srcs") or [])
     pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
@@ -102,6 +103,19 @@ def upload_bulletin():
 
 
 STATE = {"last": None, "at": 0}
+
+
+def with_sources(desc, srcs, limit=4800):
+    """Add each story's source; YouTube allows 5000 bytes, so once links no longer fit only the outlet name is listed."""
+    out = desc + "\n\nस्रोत (Sources):"; size = lambda t: len(t.encode("utf-8"))
+    for i, x in enumerate(srcs, 1):
+        if not x.get("src"): continue
+        name = f"\n{i}. {x['src']}"; full = name + (f": {x['link']}" if x.get("link") else "")
+        left = sum(size(f"\n{j}. {y.get('src', '')}") for j, y in enumerate(srcs[i:], i + 1))  # keep room for the remaining names
+        line = full if size(out + full) + left <= limit else name
+        if size(out + line) > limit: break
+        out += line
+    return out if out != desc + "\n\nस्रोत (Sources):" else desc
 
 
 def uploader():
