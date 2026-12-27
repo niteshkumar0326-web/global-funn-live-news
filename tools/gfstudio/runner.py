@@ -61,6 +61,9 @@ def save_state(s):
 
 
 STATE = load_state(); STATE["running"] = None
+if STATE.get("running_spec"):  # a render cut off by a restart goes back to the queue (GitHub or this server picks it up again)
+    _rs = STATE.pop("running_spec")
+    STATE.setdefault("remote", {})[_rs["job"]] = {"spec": _rs["spec"], "status": "waiting", "t": time.time() - 3600, "tries": 0}
 
 
 def topics():
@@ -591,10 +594,10 @@ def worker():
             stale = remote_take_stale()
             if stale and disk_guard():
                 job, spec = stale
-                with LOCK: STATE["running"] = job
+                with LOCK: STATE["running"] = job; STATE["running_spec"] = {"job": job, "spec": spec}; save_state(STATE)
                 try: post_job(spec, render(spec))
                 except Exception as e: log("ERROR", job, e); STATE["errors"][job] = str(e)[-400:]
-                with LOCK: STATE["running"] = None; save_state(STATE)
+                with LOCK: STATE["running"] = None; STATE.pop("running_spec", None); save_state(STATE)
                 continue
             with LOCK:
                 # daily auto topic
