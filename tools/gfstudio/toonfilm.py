@@ -805,6 +805,7 @@ def plan_film(script, cast):
                 if not isinstance(b, dict): continue
                 who = str(b.get("w") or b.get("who") or "").lower()
                 say = clean_text(b.get("s") or b.get("say") or "")
+                if re.search(r"[\u0600-\u06FF]", say): say = ""  # never speak / show Urdu-script text
                 if who not in cast and who != "narr": who = "narr" if say else ""
                 if who and who != "narr" and who not in on:
                     if len(on) < 5: on.append(who)

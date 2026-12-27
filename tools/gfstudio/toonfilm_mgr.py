@@ -56,7 +56,8 @@ def sdir(): d = f"{pulse.PD}/toonfilm"; os.makedirs(d, exist_ok=True); return d
 # ---------------- writer ----------------
 RULES = (
     "You write ORIGINAL family-friendly Hindi animated feature films for children and families (like a Pixar/Indian 2D cartoon movie). "
-    "All dialogue in simple, natural, pure Hindi in Devanagari script — no English words, no Roman letters, write numbers as Hindi words. "
+    "Every Hindi text (title, names, lines, summaries) MUST be written in DEVANAGARI script (हिंदी लिपि), for example: 'चलो दोस्तो, आज जंगल में नया कारनामा करते हैं!'. "
+    "NEVER use Urdu/Arabic script, never Roman letters. Simple, natural, pure Hindi words (avoid heavy Urdu words), no English words, numbers as Hindi words. "
     "Characters, names and story must be your own invention: never use existing cartoon/movie characters, their names or catchphrases "
     "(no Chhota Bheem, Motu Patlu, Doraemon, Shinchan, Mowgli, Tom and Jerry, Mickey, etc.), no real celebrities, brands or politicians. "
     "Clean: no real violence, blood, weapons, horror, romance, smoking or bad words; fights are slapstick and funny; the villain is greedy or "
@@ -64,12 +65,28 @@ RULES = (
     "for natural pauses. Make it emotional, funny and gripping: setups and payoffs, running jokes, a midpoint twist, a big climax, a warm ending.")
 
 
-def _ask(sys_msg, user, max_new, tries=5):
+ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+DEVA = re.compile(r"[\u0900-\u097F]")
+
+
+def script_ok(obj):
+    """Hindi must be Devanagari: no Urdu/Arabic letters at all, and mostly Devanagari text"""
+    t = json.dumps(obj, ensure_ascii=False)
+    return not ARABIC.search(t) and len(DEVA.findall(t)) > 40
+
+
+ORDERS = [["gemini", "groq", "site", "openrouter"], ["groq", "gemini", "site", "openrouter"], ["site", "gemini", "groq", "openrouter"], ["openrouter", "gemini", "groq", "site"]]
+
+
+def _ask(sys_msg, user, max_new, tries=6):
     import llm
     last = None
     for i in range(tries):
         try:
-            return llm.ask_json(sys_msg, user, max_new, prefer=["groq", "site", "gemini", "openrouter"])
+            r = llm.ask_json(sys_msg, user, max_new, prefer=ORDERS[i % len(ORDERS)])
+            if script_ok(r): return r
+            last = "answer was not in Devanagari Hindi"; log("writer: not Devanagari, asking again", i + 1)
+            user = user + "\n\nIMPORTANT: your last answer used the wrong script. Write ALL Hindi in DEVANAGARI (हिंदी) script only — no Urdu/Arabic letters."
         except Exception as e:
             last = e; log("writer retry", i + 1, str(e)[:200]); time.sleep(30 * (i + 1))
     raise RuntimeError(f"writer failed: {last}")
@@ -246,6 +263,13 @@ def tick():
 def step(s, day, d):
     import movie
     t = now()
+    sp = f"{sdir()}/{day}.json"
+    if d["state"] not in ("writing", "write_error") and os.path.exists(sp):
+        try: good = script_ok(json.load(open(sp, encoding="utf-8")))
+        except Exception: good = False
+        if not good:
+            log("script", day, "is not in Devanagari Hindi: writing it again")
+            os.replace(sp, sp + ".bad"); d.clear(); d.update(state="writing", tries=0, at=t.isoformat(timespec="minutes")); save(s)
     if d["state"] in ("writing", "write_error"):
         if d["state"] == "write_error" and d.get("tries", 0) >= 3: d["state"] = "failed"; save(s); return
         if day not in WRITING:
@@ -255,7 +279,7 @@ def step(s, day, d):
     if d["state"] in ("written", "render_error"):
         if d["state"] == "render_error" and d.get("rtries", 0) >= 2: d["state"] = "failed"; save(s); return
         script = json.load(open(f"{sdir()}/{day}.json", encoding="utf-8"))
-        slug = f"gf-toonfilm-{day.replace('-', '')}" + (f"r{d['rtries']}" if d.get("rtries") else "")
+        slug = f"gf-toonfilm-{day.replace('-', '')}-{t.strftime('%H%M')}"  # a fresh kernel for every attempt
         try:
             movie.push(slug, {"script": script, "branch": BRANCH, "scale": str(setting("toonfilm_scale") or "1.5")}, gpu=False, kernel="toonfilm/kernel.py")
             d.update(state="pushed", slug=slug, pushed=t.isoformat(timespec="minutes"))
