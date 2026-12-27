@@ -13,3 +13,7 @@
 - (2026-12-24) Pre-interval block: last 5 min of the first half = hero's biggest win, then the twist flips it into his biggest loss (high -> low), so the audience comes back after the break.
 - (2026-12-24) Emotional anchor: one family/mentor bond (mother, sister, guru) set up early and threatened in act 3; the climax punch line is said for that person.
 - (2026-12-24) Teaser/thumbnail beat: write one 10-second "frame moment" (hero silhouette + one-line dialogue) per film, usable as Short and thumbnail; title idea style: "Raakh (Ashes)", "Toofan Raja (Storm King)".
+- (2026-12-27) Villain arc: give him a personal reason (loss, betrayal) shown in one 2-min flashback in act 2, so the climax feels like a clash of two wounds, not good vs evil.
+- (2026-12-27) Hero entry should solve a small real problem for common people (bus, market, school) before the big fight, so the mass audience cheers him as "apna banda".
+- (2026-12-27) Every song-like montage must move the plot (a clue found, a plan made, a bond formed); cut any montage that could be removed without losing story.
+- (2026-12-27) Last 10 min: hero's mentor/family line from act 1 returns word-for-word as the final punch line; then a 20-sec mid-credit sequel hook with a new face in shadow.
