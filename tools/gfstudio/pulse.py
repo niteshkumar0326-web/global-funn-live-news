@@ -27,8 +27,11 @@ LOCK = threading.RLock(); NONCES = {}; CACHE = {}
 DEFAULT_SLOTS = [
     {"slot": "gf", "name": "GLOBAL FUNN", "niche": "Mobile + AI + online suraksha", "category": "28", "autoplan": True},
     {"slot": "gc", "name": "Global Comedy", "niche": "Comedy", "category": "23", "autoplan": False},
-    {"slot": "jb", "name": "Julie Bhakti Sagar", "niche": "Bhakti", "category": "22", "autoplan": False},
-    {"slot": "jc", "name": "Julie Comedy", "niche": "Comedy", "category": "23", "autoplan": False},
+    {"slot": "jb", "name": "Julie Bhakti Sagar", "niche": "Bhakti 4K", "category": "22", "autoplan": False},
+    {"slot": "jc", "name": "Julie Comedy", "niche": "Desi Relatable 3D Comedy", "category": "23", "autoplan": False},
+    {"slot": "rp", "name": "RagaPulse", "niche": "Bhakti Afro-House & Indian Night-Drive Deep House (4K Music)", "category": "10", "autoplan": False},
+    {"slot": "gn", "name": "GLOBAL FUNN LIVE NEWS", "niche": "Dhanbad & Jharkhand Local Breaking News", "category": "25", "autoplan": False},
+    {"slot": "jk", "name": "Julie Kahani & Shorts", "niche": "3D Hindi Moral Stories, Desi Comedy & Daily Shorts", "category": "24", "autoplan": False},
 ]
 
 

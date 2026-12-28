@@ -262,7 +262,7 @@ def fc_refill(kind):
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
              "ajab": "true, well-documented, surprising real events (science, animals, governments, engineering, history) told as Hindi stickman documentaries; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'",
-             "comedy": "family-friendly Hindi comedy sketches with recurring characters, in many styles: jungle cartoon (Sherkhan, Lomdi Rani, Bholu, Chiku), desi family (Pappu, Mummy, Papa, Dadi), pati-patni (Raju and Pinky), school (Masterji and Golu), village (Chacha Champak and Bhatija Bunty), office (Boss Khanna and Sharmaji); end each topic with ' [cast]' where cast is one of jungle, family, patipatni, school, village, office"}[kind]
+             "comedy": "viral, clean, ultra-relatable Indian middle-class animated sitcom sketches (Make Joke Of / RG Bucket List energy, 100% original): desi family (Pappu, Mummy, Papa, Dadi), pati-patni (Raju and Pinky), school/college (Masterji and Golu), village/train/auto (Chacha Champak and Bhatija Bunty), office/gym (Boss Khanna and Sharmaji); focus on Indian weddings, Wi-Fi, UPI, online delivery, bijli bill, train berth, exam results, neighbours; end each topic with ' [cast]' where cast is one of family, patipatni, school, village, office"}[kind]
     import llm
     d = llm.ask_json("You plan YouTube videos for Indian viewers. Return ONLY JSON.",
                    f"Channel: {about}\nAlready done (do not repeat): {have[-60:]}\nGive 8 NEW video topics in Hinglish (Roman Hindi), each a curiosity-driven title. "
@@ -313,11 +313,11 @@ def fc_slot(hint):
 
 def fc_autopilot(today):
     """every day: take the next FunnCut topics (one per channel kind), write each timeline with Gemini in the background,
-    then queue the render. Settings: fc_per_day (default 2, 0 = off)."""
-    n = int(str(pulse.settings().get("fc_per_day") or "2") or 2)
+    then queue the render. Settings: fc_per_day (default 3, 0 = off)."""
+    n = int(str(pulse.settings().get("fc_per_day") or "3") or 3)
     if n <= 0: return
     done = STATE.setdefault("fc_topics_done", [])
-    turn = STATE.get("fc_turn", 0); kinds = ["ajab", "gf", "bhakti", "comedy", "ajab", "movie"]; picks = []
+    turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "gf", "comedy", "movie"]; picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
     for i in range(len(kinds)):
         if len(picks) >= n: break
@@ -336,7 +336,7 @@ def fc_autopilot(today):
                 try: facts = funncut.wiki_facts(t["wiki"])
                 except Exception as e: log("wiki facts", t["wiki"], e)
                 if len(facts) < 800: log("funncut: too few facts for", t["topic"]); return  # a true story needs a real source
-            proj = (funncut.comedy_plan(t["topic"], t["mins"], ch, cast=(t["style"].split("-", 1)[1] if "-" in t["style"] else "jungle")) if t["ch"] == "comedy" else
+            proj = (funncut.comedy_plan(t["topic"], t["mins"], ch, cast=(t["style"].split("-", 1)[1] if "-" in t["style"] else "family")) if t["ch"] == "comedy" else
                     funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch, facts=facts))
             if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
             proj["id"] = "auto" + t["id"]
@@ -622,7 +622,10 @@ def worker():
                         nm = (c.get("niche", "") + " " + c["name"]).lower()
                         if not pulse.token(c["slot"]): continue
                         pend = [p for p in pulse.posts() if p["slot"] == c["slot"] and p["status"] in ("scheduled", "due")]
-                        show = "katha" if ("julie" in nm and "bhakti" in nm) else "bhakti" if "bhakti" in nm else "toon" if "comedy" in nm else ""
+                        show = ("katha" if ("julie" in nm and "bhakti" in nm)
+                                else "bhakti" if "bhakti" in nm
+                                else "" if ("julie" in nm and "comedy" in nm and os.environ.get("JULIE_LEGACY_TOON") != "1")
+                                else "toon" if "comedy" in nm else "")
                         if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(",") + ["filmi"]: show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             n_show = int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else 2 if show == "toon" else spd

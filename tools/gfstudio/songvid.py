@@ -47,14 +47,15 @@ def frame_of(img, W, H, u, k):
     return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
 
-def render(ep, arts, audio, path, W, H, t0, t1, title_secs=7.0):
+def render(ep, arts, audio, path, W, H, t0, t1, title_secs=7.0, up=None):
     L = t1 - t0; n = int(L * FPS); per = L / len(arts); xf = 1.2
     t_rgb, t_a = text_rgba((W, H), [(ep.TITLE.split("|")[0].strip(), int(H * .085), (255, 255, 255, 255), int(H * .38), False),
                                     ("॥ " + ep.CHANNEL + " ॥", int(H * .045), (255, 210, 80, 255), int(H * .52), False)])
     l_rgb, l_a = text_rgba((W, H), [("॥ " + ep.TITLE.split("|")[0].strip() + "  •  " + ep.CHANNEL, int(H * .034), (255, 255, 255, 255), -int(H * .085), True)])
+    vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.5"] if up else []
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                          "-ss", str(t0), "-t", str(L), "-i", audio, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                          "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],
+                          "-ss", str(t0), "-t", str(L), "-i", audio, *vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if up else "20", "-pix_fmt", "yuv420p",
+                          "-c:a", "aac", "-b:a", "256k" if up else "192k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],
                          stdin=subprocess.PIPE)
     for i in range(n):
         t = i / FPS; k = min(len(arts) - 1, int(t / per)); u = (t - k * per) / per
@@ -76,6 +77,8 @@ def main(ep_path, audio, out):
     ep = importlib.import_module(os.path.basename(ep_path)[:-3]); os.makedirs(out, exist_ok=True)
     D = dur(audio)
     arts = load_art(ep, 1280, 720)
+    is_julie = "julie" in str(getattr(ep, "CHANNEL", "")).lower()
+    up_long = (3840, 2160)  # Always render devotional music videos in 4K UHD for maximum YouTube bitrate
     loop_min = float(getattr(ep, "LOOP_MINUTES", 0) or 0)
     if loop_min > D / 60 + 1:
         # long dhun: the take repeats with 5 s crossfades (its silent intro and tail cut off) into one long track, and one
@@ -89,20 +92,36 @@ def main(ep_path, audio, out):
             fc += f"{last}[{i}:a]acrossfade=d=5:c1=tri:c2=tri[x{i}];"; last = f"[x{i}]"
         long_a = f"{out}/long.m4a"; T = loop_min * 60
         subprocess.run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex", fc + f"{last}afade=t=in:d=3,afade=t=out:st={T - 6:.1f}:d=6[a]",
-                        "-map", "[a]", "-t", f"{T:.1f}", "-c:a", "aac", "-b:a", "192k", long_a], check=True)
+                        "-map", "[a]", "-t", f"{T:.1f}", "-c:a", "aac", "-b:a", "256k", long_a], check=True)
         cyc = min(T, max(len(arts) * 45.0, 240.0))
-        render(ep, arts, long_a, f"{out}/cycle.mp4", 1280, 720, 0, cyc)
+        render(ep, arts, long_a, f"{out}/cycle.mp4", 1280, 720, 0, cyc, up=up_long)
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-stream_loop", "-1", "-i", f"{out}/cycle.mp4", "-i", long_a, "-map", "0:v", "-map", "1:a",
                         "-c:v", "copy", "-c:a", "copy", "-t", f"{T:.1f}", "-movflags", "+faststart", f"{out}/video.mp4"], check=True)
         for f in (body, f"{out}/cycle.mp4"): os.remove(f)
         audio, D = long_a, T
     else:
-        render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D)
+        render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D, up=up_long)
     s0 = min(max(0, D * .28), max(0, D - 55)); vert = [cv2.resize(a[:, max(0, (a.shape[1] - int(a.shape[0] * 9 / 16)) // 2):][:, :int(a.shape[0] * 9 / 16)], (720, 1280)) for a in arts]
-    render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 720, 1280, s0, min(D, s0 + 52), title_secs=4.0)
-    th = frame_of(arts[min(1, len(arts) - 1)], 1280, 720, .5, 0).astype(np.float32)
-    rgb, a = text_rgba((1280, 720), [(getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()), 96, (255, 225, 90, 255), 470, False), (getattr(ep, "THUMB_SUB", "राम धुन • 35 मिनट" if getattr(ep, "LOOP_MINUTES", 0) else "नया भजन"), 48, (255, 255, 255, 255), 60, True)])
-    cv2.imwrite(f"{out}/thumbnail.jpg", np.clip(th * (1 - a) + rgb * a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 720, 1280, s0, min(D, s0 + 52), title_secs=4.0, up=(1080, 1920))
+    th = frame_of(arts[min(1, len(arts) - 1)], 1280, 720, .5, 0)
+    thumb_done = False
+    if is_julie:
+        try:
+            import julie_thumb
+            julie_thumb.compose_julie_thumbnail(
+                th,
+                headline=getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()),
+                subtitle=getattr(ep, "THUMB_SUB", "4K भजन • @JulieBhakti"),
+                channel_badge="@JulieBhakti  •  4K BHAJAN",
+                out_path=f"{out}/thumbnail.jpg",
+            )
+            thumb_done = True
+        except Exception as e:
+            print("songvid julie_thumb fallback:", e)
+    if not thumb_done:
+        th_f = th.astype(np.float32)
+        rgb, a = text_rgba((1280, 720), [(getattr(ep, "THUMB_TEXT", ep.TITLE.split("|")[0].strip()), 96, (255, 225, 90, 255), 470, False), (getattr(ep, "THUMB_SUB", "राम धुन • 35 मिनट" if getattr(ep, "LOOP_MINUTES", 0) else "नया भजन"), 48, (255, 255, 255, 255), 60, True)])
+        cv2.imwrite(f"{out}/thumbnail.jpg", np.clip(th_f * (1 - a) + rgb * a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 94])
     meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "bhajan", "episode": ep.ID, "title": ep.TITLE[:100], "desc": ep.DESC,
             "tags": ep.TAGS, "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts #Bhajan", "short_tags": ep.TAGS,
             "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(D, 1),

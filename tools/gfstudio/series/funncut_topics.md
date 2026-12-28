@@ -28,12 +28,21 @@ movie | 6 | cinematic | Film ka background music kaise banta hai — dhun se dha
 movie | 6 | cinematic | Ek film kaise banti hai — script se cinema hall tak ka safar
 movie | 6 | cinematic | VFX kya hota hai — filmon mein jaadu ke peeche ka sach
 movie | 6 | cinematic | Hindi cinema ke 100 saal — Raja Harishchandra se aaj tak
-comedy | 5 | comedy | Sherkhan ka naya phone — jungle mein selfie ka tufaan
-comedy | 5 | comedy | Bholu bhalu ki diet — shahad chhodne ki kasam
-comedy | 5 | comedy | Lomdi Rani ki dukaan — Sherkhan ne udhaar maanga
-comedy | 5 | comedy | Chiku bandar ka online class — jungle school mein hungama
-comedy | 5 | comedy | Sherkhan ka birthday — sab janwar surprise party mein ulat gaye
-comedy | 5 | comedy | Jungle ka cricket match — Sherkhan captain, Bholu umpire
+comedy | 5 | comedy-family | Indian Mummy vs Online Delivery Boy — COD pe Maha-Yuddh
+comedy | 5 | comedy-family | Shaadi ka Buffet — Uncle ji vs Paneer Counter ka Jungle
+comedy | 5 | comedy-family | Ghar ka Wi-Fi Band — Family mein Emergency Alert
+comedy | 5 | comedy-family | Papa ka Bijli Bill Shock — Ghar mein CID Investigation
+comedy | 5 | comedy-village | Train Lower Berth War — Uncle ji vs College Ladka
+comedy | 5 | comedy-patipatni | Pati ka 'Kuch Bhi Bana Lo' — Rasoi mein World War 3
+comedy | 5 | comedy-school | Backbencher Golu ka Viva — Masterji Behosh
+comedy | 5 | comedy-office | Boss ka Monday Motivation — Sharmaji ke 7 Naye Bahane
+comedy | 5 | comedy-village | Dhanbad-Patna Auto Kiraya Debate — 5 Rupaye ka Mahasangram
+comedy | 5 | comedy-family | Subah 6 Baje Alarm War — Mummy ka Pani Attack
+comedy | 5 | comedy-patipatni | Padosan ki Nayi Saree — Pinky ka Shopping Dhamaka
+comedy | 5 | comedy-village | Kanjoos Chacha aur Free Wi-Fi Password Mission
+comedy | 5 | comedy-school | Exam Result Day — Mummy ki Flying Chappal
+comedy | 5 | comedy-office | Gym Day 1 vs Day 2 — Body Banane ka Desi Plan
+comedy | 5 | comedy-family | Doctor vs Desi Patient — Google Search se Ilaj
 ajab | 9 | stickman | अमेरिका ने सांपों को रोकने के लिए आसमान से चूहे गिराए — Guam के साँपों की पूरी कहानी || wiki:Brown tree snake
 ajab | 9 | stickman | जब एक देश ने emus से जंग लड़ी… और हार गया! || wiki:Emu War
 ajab | 9 | stickman | चीन ने गौरैया मारने का अभियान चलाया, फिर जो हुआ उसने लाखों की जान ले ली || wiki:Four Pests campaign

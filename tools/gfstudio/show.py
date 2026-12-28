@@ -287,12 +287,12 @@ def comedy(out, seed, day, chname):
             ff.stdin.write(img.tobytes())
         ff.stdin.close(); ff.wait()
 
-    render(f"{out}/video.mp4", 1280, 720, 24, tl, 0, total, f"{out}/mix.wav")
-    # Short: intro card (short) + first two jokes
+    render(f"{out}/video.mp4", 1920, 1080, 30, tl, 0, total, f"{out}/mix.wav")
+    # Short: intro card (short) + first two jokes (1080x1920 Full HD)
     j2 = [x for x in tl if x[1] in ("line", "card") and x[2] in (0, 1)]
     s0 = j2[0][0] - .2; s1 = max(x[0] + x[5] for x in j2) + .3
     sf.write(f"{out}/short.wav", mix[int(s0 * SR):int(s1 * SR)], SR)
-    render(f"{out}/short.mp4", 720, 1280, 24, tl, s0, s1, f"{out}/short.wav")
+    render(f"{out}/short.mp4", 1080, 1920, 30, tl, s0, s1, f"{out}/short.wav")
     # thumbnail
     W, H = 1280, 720; im = np.zeros((H, W, 3), np.uint8); yy = np.linspace(0, 1, H)[:, None, None]
     im[:] = (np.array(bgr(pal[1])) * (1 - yy) + np.array(bgr(pal[0])) * yy).astype(np.uint8)
@@ -360,16 +360,45 @@ def bhakti(out, seed, day, chname):
     cnt = (f"drawtext=fontfile={FD}Inter-Bold.otf:fontsize=34:fontcolor=white@0.95:box=1:boxcolor=black@0.35:boxborderw=14:"
            f"x=(w-text_w)/2:y=640:enable='between(t,{T0:.2f},{T0 + reps * P:.2f})':"
            f"text='JAAP  %{{eif\\:min({reps}\\,floor((t-{T0:.3f})/{P:.4f})+1)\\:d}} / {reps}'")
+    is_julie = "julie" in chname.lower()
+    vf_bhakti = (f"{cnt},scale=3840:2160:flags=lanczos,unsharp=5:5:0.5" if is_julie else f"{cnt},scale=1920:1080:flags=lanczos")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-stream_loop", str(int(total // 20) + 1), "-i", loop, "-i", f"{out}/mix.wav", "-map", "0:v", "-map", "1:a",
-                    "-vf", cnt, "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-r", "24", "-c:a", "aac", "-b:a", "160k", "-t", f"{total:.2f}",
+                    "-vf", vf_bhakti, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if is_julie else "20", "-r", "24", "-c:a", "aac", "-b:a", "256k" if is_julie else "192k", "-t", f"{total:.2f}",
                     "-movflags", "+faststart", f"{out}/video.mp4"], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "6", "-i", loop, "-frames:v", "1", f"{out}/_t.png"], check=True)
     th = cv2.imread(f"{out}/_t.png"); th = cv2.resize(th, (1280, 720))
-    th[430:] = (th[430:] * .1).astype(np.uint8); th[:430] = cv2.addWeighted(th[:430], .55, np.zeros_like(th[:430]), .45, 0)
-    blit(th, text_rgba(mdisp, 104 if len(mdisp) < 16 else 78, (255, 220, 120), "RozhaOne-Regular.ttf", maxw=1180, stroke=8, scol=(70, 10, 10)), 640, 200)
-    blit(th, text_rgba(f"{reps} बार जाप", 92, (255, 255, 255), maxw=1100, stroke=8, scol=(140, 20, 20)), 640, 410)
-    blit(th, text_rgba(f"{deity} • {jay}", 52, (255, 230, 170), maxw=1100, stroke=5, scol=(40, 10, 10)), 640, 570)
-    cv2.imwrite(f"{out}/thumbnail.jpg", th, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    thumb_done = False
+    if is_julie:
+        try:
+            import julie_thumb
+            # Fetch deity/temple related AI art for the thumbnail background when available
+            try:
+                import aiart
+                art_p = aiart.fetch(
+                    f"divine {en} Indian temple golden sunrise radiant aura glowing diyas devotional painting realism, ultra detailed, no text, no watermark",
+                    1344, 768, seed=(seed % 9999) + 7,
+                )
+                art_im = cv2.imread(art_p) if art_p else None
+                if art_im is not None:
+                    th = art_im
+            except Exception:
+                pass
+            julie_thumb.compose_julie_thumbnail(
+                th,
+                headline=f"{mdisp}",
+                subtitle=f"{deity} • {reps} बार मंत्र जाप",
+                channel_badge="@JulieBhakti  •  4K BHAKTI",
+                out_path=f"{out}/thumbnail.jpg",
+            )
+            thumb_done = True
+        except Exception as e:
+            print("show bhakti julie_thumb fallback:", e)
+    if not thumb_done:
+        th[430:] = (th[430:] * .1).astype(np.uint8); th[:430] = cv2.addWeighted(th[:430], .55, np.zeros_like(th[:430]), .45, 0)
+        blit(th, text_rgba(mdisp, 104 if len(mdisp) < 16 else 78, (255, 220, 120), "RozhaOne-Regular.ttf", maxw=1180, stroke=8, scol=(70, 10, 10)), 640, 200)
+        blit(th, text_rgba(f"{reps} बार जाप", 92, (255, 255, 255), maxw=1100, stroke=8, scol=(140, 20, 20)), 640, 410)
+        blit(th, text_rgba(f"{deity} • {jay}", 52, (255, 230, 170), maxw=1100, stroke=5, scol=(40, 10, 10)), 640, 570)
+        cv2.imwrite(f"{out}/thumbnail.jpg", th, [cv2.IMWRITE_JPEG_QUALITY, 94])
     # Short via bhakti_short engine
     gen = f"{out}/_gen"; os.makedirs(gen, exist_ok=True); mod = "bs_" + "".join(c for c in os.path.basename(out) if c.isalnum())
     S = [(f"आज का मंत्र। {mvoice}।", "title", {"badge": "आज का मंत्र", "lines": [(deity, 120, "gold", "rozha"), (mdisp, 84 if len(mdisp) < 20 else 66, "saffron", "rozha")], "sub": jay}),

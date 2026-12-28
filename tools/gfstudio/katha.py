@@ -373,22 +373,25 @@ def build(ep, out, stills=False):
             scene_frame(cr, at(tt), tt); surf.flush(); cv2.imwrite(f"{out}/still_{k:02d}.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3])
         return total
 
-    def enc(path, w, h, wav, up=None):
+    def enc(path, w, h, wav, up=None, crf="18", ab="256k"):
         wav = master(wav)
-        vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.45"] if up else []
+        vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.55"] if up else []
         return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav, *vf, "-c:v", "libx264",
-                                 "-preset", "veryfast", "-crf", "20", "-x264-params", "rc-lookahead=10", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
+                                 "-preset", "veryfast", "-crf", str(crf), "-x264-params", "rc-lookahead=10", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", ab, "-ar", "48000", "-shortest", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
     global FPS
     FPS = 30 if total <= 25 * 60 else 24  # smooth 30 fps; very long films stay at 24 so the 5.5 h render limit holds
-    p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav", up=(1920, 1080))  # YouTube gives 1080p its better bitrate
+    is_julie_bhakti = "julie" in str(getattr(ep, "CHANNEL", "")).lower() and "bhakti" in str(getattr(ep, "CHANNEL", "")).lower()
+    want_4k = is_julie_bhakti or os.environ.get("GF_4K", "0") == "1"
+    out_res = (3840, 2160) if want_4k else (1920, 1080)
+    p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav", up=out_res, crf="18" if want_4k else "20", ab="256k" if want_4k else "192k")
     for f in range(int(total * FPS)):
         tt = f / FPS; scene_frame(cr, at(tt), tt); surf.flush(); p.stdin.write(bytes(surf.get_data()))
     p.stdin.close(); p.wait()
-    # Short: first ~55 s, 16:9 picture framed in a vertical devotional layout
+    # Short: first ~55 s, 16:9 picture framed in a vertical devotional layout (Full HD 1080x1920)
     s1 = min(total, getattr(ep, "SHORT_LEN", 55)); sf.write(f"{out}/_s.wav", mix[:int(s1 * SR)], SR)
     vs = cairo.ImageSurface(cairo.FORMAT_RGB24, 720, 1280); vc = cairo.Context(vs)
     head = text_surface(getattr(ep, "SHORT_HEAD", ep.TITLE.split("|")[0]), 54, (255, 220, 120), 6, (90, 20, 10), "RozhaOne-Regular.ttf", maxw=660)
-    p = enc(f"{out}/short.mp4", 720, 1280, f"{out}/_s.wav")
+    p = enc(f"{out}/short.mp4", 720, 1280, f"{out}/_s.wav", up=(1080, 1920) if want_4k else None, crf="19")
     for f in range(int(s1 * FPS)):
         tt = f / FPS; scene_frame(cr, at(tt), tt); surf.flush()
         g = cairo.LinearGradient(0, 0, 0, 1280); g.add_color_stop_rgb(0, .3, .05, .03); g.add_color_stop_rgb(1, .6, .22, .04); vc.set_source(g); vc.paint()
@@ -398,14 +401,31 @@ def build(ep, out, stills=False):
         vc.set_source_surface(cta, 360 - cta.get_width() / 2, 1120); vc.paint()
         vs.flush(); p.stdin.write(bytes(vs.get_data()))
     p.stdin.close(); p.wait()
-    # thumbnail
+    # thumbnail: for @JulieBhakti use high-CTR Julie ji portrait + story-related devotional artwork
     th = ep.THUMB; tart = th.get("art") or next((e["sc"]["art"] for e in tl if e["sc"].get("art") in arts), None)
     scene_frame(cr, dict(t0=0, dur=4, sc=dict(kind="scene", set=th.get("set", "temple"), art=tart, symbol=th.get("symbol"), figures=th.get("figures", []))), 2.0)
-    cr.set_source_rgba(0, 0, 0, .35); cr.paint()
-    ts = text_surface(th["text"], 110, (255, 220, 90), 12, (110, 15, 5), "RozhaOne-Regular.ttf", maxw=1150); cr.set_source_surface(ts, 640 - ts.get_width() / 2, 40); cr.paint()
-    if th.get("sub"):
-        ss = text_surface(th["sub"], 64, (255, 255, 255), 9, (140, 20, 10), maxw=1100); cr.set_source_surface(ss, 640 - ss.get_width() / 2, H - ss.get_height() - 40); cr.paint()
-    surf.flush(); cv2.imwrite(f"{out}/thumbnail.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 90])
+    surf.flush()
+    bg_frame = np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3].copy()
+    used_julie_thumb = False
+    if is_julie_bhakti:
+        try:
+            import julie_thumb
+            julie_thumb.compose_julie_thumbnail(
+                bg_frame,
+                headline=th.get("text") or ep.TITLE.split("|")[0].strip(),
+                subtitle=th.get("sub") or ep.CHANNEL,
+                channel_badge="@JulieBhakti  •  4K BHAKTI",
+                out_path=f"{out}/thumbnail.jpg",
+            )
+            used_julie_thumb = True
+        except Exception as e:
+            print("julie_thumb fallback:", e)
+    if not used_julie_thumb:
+        cr.set_source_rgba(0, 0, 0, .35); cr.paint()
+        ts = text_surface(th["text"], 110, (255, 220, 90), 12, (110, 15, 5), "RozhaOne-Regular.ttf", maxw=1150); cr.set_source_surface(ts, 640 - ts.get_width() / 2, 40); cr.paint()
+        if th.get("sub"):
+            ss = text_surface(th["sub"], 64, (255, 255, 255), 9, (140, 20, 10), maxw=1100); cr.set_source_surface(ss, 640 - ss.get_width() / 2, H - ss.get_height() - 40); cr.paint()
+        surf.flush(); cv2.imwrite(f"{out}/thumbnail.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 92])
     for fn in ("mix.wav", "_s.wav"):
         try: os.remove(f"{out}/{fn}")
         except FileNotFoundError: pass

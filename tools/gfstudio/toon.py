@@ -464,8 +464,10 @@ def build(ep, out, stills=False):
                 frame(tt, surf, cr, vert); surf.flush()
                 a = np.ndarray((h, w, 4), np.uint8, surf.get_data()); cv2.imwrite(f"{out}/still_{'v' if vert else 'h'}{k:02d}.jpg", a[..., :3])
             return
+        out_w, out_h = (1080, 1920) if vert else (1920, 1080)
         p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav,
-                              "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest",
+                              "-vf", f"scale={out_w}:{out_h}:flags=lanczos,unsharp=3:3:0.35",
+                              "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
                               "-movflags", "+faststart", path], stdin=subprocess.PIPE)
         for f in range(int((t1 - t0) * FPS)):
             frame(t0 + f / FPS, surf, cr, vert); surf.flush(); p.stdin.write(bytes(surf.get_data()))

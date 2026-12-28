@@ -15,7 +15,8 @@ STYLES = {
     "news": "photojournalism style, sharp, realistic, natural light, high detail, no text, no watermark",
     "tech": "sleek futuristic product photography, neon cyan and purple rim light, dark studio, ultra detailed, no text, no watermark",
     "bhakti": "divine devotional painting realism, golden light, rich saffron and gold tones, ultra detailed, no text, no watermark",
-    "comedy": "bright colourful 3D cartoon style, expressive characters, Pixar-like lighting, no text, no watermark",
+    "comedy": ("expressive 3D Pixar-style Indian animated sitcom frame, exaggerated hilarious facial expressions, "
+               "vibrant colourful Indian middle-class setting, cinematic rim lighting, crisp studio 3D render, no text, no watermark"),
     "review": ("original cinematic concept art, moody dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
                "no real people's faces, no celebrity likeness, no movie poster, no logos, no text, no watermark"),
     "stickman": ("minimal 2D stick figure explainer illustration, thick black marker lines on clean off-white paper, simple round-head "
@@ -90,20 +91,40 @@ CASTS = {  # recurring ORIGINAL characters per comedy style (voice per character
 }
 
 
-def comedy_plan(topic, minutes=5, channel="Julie Comedy", cast="jungle"):
-    """comedy sketch: dialogue between recurring characters, each with its own voice, 3D-cartoon pictures; several cast styles"""
+def comedy_plan(topic, minutes=5, channel="Julie Comedy", cast="family"):
+    """Viral Indian sitcom comedy sketch (MJO / RG Bucket List pacing): relatable middle-class chaos, recurring characters,
+    distinct voice per character, expressive Pixar-3D scenes, 3-second opening hook, and savage twist ending."""
     import llm
-    kind, chars, scene = CASTS.get(cast, CASTS["jungle"])
-    n = int(min(50, max(10, minutes * 60 / 6)))
-    d = llm.ask_json(f"You write clean, family-friendly Hindi comedy sketches for YouTube ({kind}). ORIGINAL characters only "
-                     f"(no copyrighted characters): {chars}. Punchlines, misunderstandings, a twist ending, a small moral. Return ONLY JSON.",
-                     f"Sketch idea: {topic}. About {n} lines of dialogue (each 8-20 Hindi words, natural, funny). Start with a 'title' scene. "
-                     "Each line: who speaks (voice: male|female|male2|female2 — keep one voice per character), the line (say, no speaker name inside), "
-                     f"and art (English: {scene} showing that character's action/expression, Pixar-like lighting, no text). "
-                     'JSON: {"title": "funny SEO title <90 chars with emoji", "short_title": "...#Shorts", "thumb_text": "2-3 word Hindi joke hook", '
-                     '"desc": "...", "tags": [...], "scenes": [{"kind": "scene|title", "voice": "...", "say": "...", "art": "...", "keyframe": "punch-in|ken-in|ken-out", '
-                     '"title": "(title scene)", "sub": "(title scene)"}]}', max_new=8000, prefer=["gemini", "groq", "openrouter"])
-    d.update(style="comedy", voice="male", channel=channel, speed=1.05)
+    kind, chars, scene = CASTS.get(cast, CASTS["family"])
+    n = int(min(50, max(14, minutes * 60 / 5.5)))
+    sys_msg = (
+        f"You are India's #1 viral animated comedy writer (inspired by Make Joke Of & RG Bucket List pacing — "
+        f"100% ORIGINAL scripts, never copy any creator). Niche: {kind}. Clean, family-friendly, ultra-relatable "
+        f"Indian middle-class humour. ORIGINAL characters ONLY: {chars}. "
+        "Writing rules: (1) NO stale WhatsApp/Santa-Banta jokes, NO robotic textbook Hindi. "
+        "(2) Natural spoken Hinglish/Hindi in Devanagari (like real Indian families talk — sharp sarcasm, timing, funny reactions). "
+        "(3) 3-act escalating chaos: instant 3-second funny hook in Scene 1, absurd middle-class escalation, rapid-fire punchlines, "
+        "and an unexpected savage twist ending that makes viewers replay and comment. Return ONLY valid JSON."
+    )
+    user_msg = (
+        f"Viral Comedy Topic: {topic}. Write about {n} snappy dialogue lines (each 8-16 natural Hindi words, fast comedic rhythm).\n"
+        "Structure:\n"
+        "- Scene 1: Instant hilarious 3-second cold-open hook line (punch-in keyframe) BEFORE the title card!\n"
+        "- Scene 2: Short 'title' scene (2.2s).\n"
+        "- Scenes 3..N-2: Fast back-and-forth relatable Indian chaos with escalating misunderstandings & deadpan comebacks.\n"
+        "- Final 2 scenes: Unexpected twist punchline + quick funny CTA asking viewers to tag/comment.\n"
+        "For every scene provide: voice (male|female|male2|female2 — strictly keep one consistent voice per character), "
+        "say (Devanagari Hindi dialogue, NO speaker prefix inside say), keyframe (use 'punch-in' on punchlines/reactions, 'ken-in'/'ken-out' on setup), "
+        f"and art (vivid English prompt: {scene}, exact character pose, exaggerated funny facial expression, close-up or medium shot, Pixar 3D lighting, no text).\n"
+        'JSON: {"title": "High-CTR funny Hindi/Hinglish title <88 chars with 😂/🤣", "short_title": "Punchy hook <75 chars 😂 #Shorts", '
+        '"thumb_text": "2-4 word viral Devanagari hook (e.g. मम्मी का आतंक!)", '
+        '"desc": "Funny 2-line relatable hook + comment question + 5 hashtags (#JulieComedy #HindiComedy #DesiComedy #FunnyCartoon #IndianFamily)", '
+        '"tags": ["hindi comedy", "desi comedy", "funny cartoon hindi", "indian family comedy", "julie comedy", "relatable comedy", "comedy video"], '
+        '"scenes": [{"kind": "scene|title", "voice": "...", "say": "...", "art": "...", "keyframe": "punch-in|ken-in|ken-out", '
+        '"title": "(title scene)", "sub": "(title scene)"}]}'
+    )
+    d = llm.ask_json(sys_msg, user_msg, max_new=8000, prefer=["gemini", "groq", "openrouter"])
+    d.update(style="comedy", voice="male", channel=channel, speed=1.08)
     return clean_project(d)
 
 
