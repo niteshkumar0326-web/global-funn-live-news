@@ -97,7 +97,7 @@ def est_seconds(beats):
     for b in beats:
         s = str(b.get("s") or "")
         sec += (len(s.split()) / 2.6 + .4) if s else 1.6  # measured: Kokoro Hindi ~2.6 words/s
-    return sec
+    return sec * 0.89  # first real film: estimate 59.3 min, rendered 52.9 min
 
 
 def bible(day, history):
@@ -189,7 +189,7 @@ def write_script(day):
     if len(seqs) < 10: raise RuntimeError(f"only {len(seqs)} sequences written")
     qsec = lambda q: est_seconds([x for sc in q["scenes"] for x in sc.get("beats", []) if isinstance(x, dict)])
     total = sum(qsec(q) for q in seqs) / 60; extra = 0
-    while total < 56 and extra < 12:  # too short for a 1 hour film: add scenes to the shortest sequences
+    while total < 58 and extra < 16:  # too short for a 1 hour film: add scenes to the shortest sequences
         k = min(range(len(seqs)), key=lambda j: qsec(seqs[j])); qi = next(j for j, o in enumerate(b["outline"]) if o.get("title") == seqs[k]["title"])
         extra += 1
         try: add = write_seq(b, qi, "", 3, 24)
