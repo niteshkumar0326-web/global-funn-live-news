@@ -17,3 +17,8 @@
 - (2026-12-27) Hero entry should solve a small real problem for common people (bus, market, school) before the big fight, so the mass audience cheers him as "apna banda".
 - (2026-12-27) Every song-like montage must move the plot (a clue found, a plan made, a bond formed); cut any montage that could be removed without losing story.
 - (2026-12-27) Last 10 min: hero's mentor/family line from act 1 returns word-for-word as the final punch line; then a 20-sec mid-credit sequel hook with a new face in shadow.
+- (2026-12-28) Interval frame-up (deepfake/false case): plant the proof that clears the hero in act 1 (e.g. the sidekick's repair skill or an old phone clip), and pay it off in act 3 through that sidekick, not a random hacker.
+- (2026-12-28) Cop/doubter who switches sides needs one scene where she sees proof with her own eyes (~2h mark); no speech-only change of heart.
+- (2026-12-28) Silent henchman: give him one signature visual habit and one fight with the hero in act 2 that the hero loses, so the climax rematch has stakes.
+- (2026-12-28) Ticking clock: for a deadline story (New Year night, blackout), show an on-screen countdown in act 3 and cut it every 8-10 min to drive pace.
+- (2026-12-28) SEO title must start with the film name: "Current Raja (करंट राजा) | Full Hindi AI Movie 2027 | Blackout Heist Action"; never ship a title without the name.
