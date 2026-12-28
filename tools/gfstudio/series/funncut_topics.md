@@ -2,18 +2,18 @@
 # channel: gf (GLOBAL FUNN: mobile, AI, online suraksha), bhakti (GLOBAL FUNN Bhakti + Julie Bhakti Sagar research documentaries), movie (Global Movie)
 # The engine takes the next unused lines every day, writes the full timeline with Gemini (FunnCut "Topic to Full Timeline"),
 # renders it (GitHub first, so the VPS stays light) and plans the upload. The daily writer adds new lines.
-gf | 4 | tech | Phone ki battery jaldi khatam kyon hoti hai — 7 aadatein jo battery bachati hain
-gf | 4 | tech | UPI fraud ke 6 naye tareeke aur unse bachne ka aasaan tarika
-gf | 4 | tech | AI se photo kaise banti hai — aasaan bhasha mein poori kahani
-gf | 4 | tech | 5G aur 4G mein asli farq kya hai — speed, battery aur network
-gf | 4 | tech | Phone garam kyon hota hai — kaaran aur bachav
-gf | 4 | tech | OTP kisi ko kyon nahi batana chahiye — scam kaise hota hai
-gf | 4 | tech | Phone mein storage full? 8 tareeke bina kuch delete kiye jagah banane ke
-gf | 4 | tech | ChatGPT, Gemini aur Claude jaise AI chatbot kaam kaise karte hain
-gf | 4 | tech | Fake app ko kaise pehchanein — Play Store par download se pehle 6 baatein
-gf | 4 | tech | Strong password kaise banayein aur yaad kaise rakhein
-gf | 4 | tech | Phone camera mein megapixel ka sach — zyada MP matlab achhi photo?
-gf | 4 | tech | Public WiFi par kya nahi karna chahiye — online suraksha guide
+gf | 6 | tech | Nothing Phone 4c 5G India Launch Unboxing & Deep Review — ₹25,000 ke niche Buy or Skip?
+gf | 6 | tech | POCO M8x 5G (7900mAh Beast) Unboxing & Deep Review — 2-Day Battery & Gaming Truth
+gf | 6 | tech | Top 5 Best 5G Smartphones Under ₹20,000 in India (Dec 2026) — Honest Ranking
+gf | 6 | tech | Samsung Galaxy M17 5G vs OPPO K14x 5G Deep Comparison — Camera King vs Gaming Beast
+gf | 6 | tech | Motorola Moto G77 Power 5G Unboxing & Review — Clean Android Under ₹19,000
+gf | 6 | tech | Best Tablets Under ₹25,000 for Students & Trading — Redmi Pad 2 Pro vs Moto Pad 60 Neo vs OnePlus Pad Lite
+gf | 6 | tech | Best Laptops Under ₹50,000 for Coding & College — Acer Aspire 15 Ryzen 7 vs Lenovo IdeaPad Slim 3x
+gf | 5 | tech | 5 Crazy Useful Tech Gadgets Under ₹999 on Amazon — Desk & Mobile Upgrade
+gf | 5 | tech | Top 5 Best 5G Phones Under ₹15,000 in India (2026-27) — Budget King Guide
+gf | 5 | tech | Best TWS Earbuds & Smartwatches Under ₹2,500 — Real Mic & ANC Test
+gf | 5 | tech | Flagship Phone vs ₹25,000 Mid-Range Phone in 2026 — Kya ₹1 Lakh Kharch Karna Zaroori Hai?
+gf | 5 | tech | AI Smartphones Explained — Galaxy AI vs Apple Intelligence vs Free AI Apps Hindi Review
 bhakti | 12 | bhakti | Somnath Mandir ka sampoorn itihas — baar baar toota, har baar khada hua
 bhakti | 12 | bhakti | Kashi Vishwanath — Mahadev ki nagri ka itihas aur anokhi manyataen
 bhakti | 12 | bhakti | Ram Setu ka rahasya — katha, itihas aur vigyan ki nazar se
