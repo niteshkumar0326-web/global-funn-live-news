@@ -593,6 +593,8 @@ def api(method, path, qs, body):
             import movie; return 200, movie.bench()
         if p == "movie_restart":
             import movie; return 200, movie.restart_week()
+        if p == "movie_rescue":
+            import movie; return 200, movie.rescue()
         if p == "movie_test":
             import movie; return 200, movie.test_ai()
         if p == "movie_enable":

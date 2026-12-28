@@ -367,10 +367,52 @@ def poster_thumb(w, dst):
     except Exception as e: log("poster compose fail", e)
 
 
+def unfinished(s):
+    """Latest past film whose shots were rendered but which never became a finished film."""
+    for w in reversed(s.get("history", [])):
+        if w.get("title") and w.get("coverage") and not (w.get("assemble") or {}).get("post") and any(d["state"] == "complete" for d in w.get("days", [])): return w
+
+
+def rescue():
+    """Join an unfinished film again from the shots still kept on Kaggle (CPU only, works while the weekly film is on hold)."""
+    s = st(); w = unfinished(s)
+    if not w: raise RuntimeError("adhoori film nahi mili")
+    if (w.get("assemble") or {}).get("rescue"): raise RuntimeError("yeh film abhi jud rahi hai")
+    slug = f"gf-movie-{w['id']}-join" + now().strftime("%d%H%M")
+    push(slug, {"mode": "assemble", "week": w["id"], "release_hi": w.get("release_hi", "रविवार"), "release_en": w.get("release_en", "Sunday"), "year": w["sunday"][:4]},
+         [d["slug"] for d in w["days"] if d["state"] == "complete"], gpu=False)
+    w["assemble"] = {"slug": slug, "state": "pushed", "rescue": True, "at": now().isoformat(timespec="minutes")}; w.pop("note", None); save(s)
+    return info()
+
+
+def rescue_tick(s):
+    w = next((x for x in s.get("history", []) if (x.get("assemble") or {}).get("rescue")), None)
+    if not w: return
+    a = w["assemble"]; a["state"] = status(a["slug"])
+    if a["state"] == "complete":
+        try: on_assemble_done(w); a.pop("rescue")
+        except Exception as e:
+            a["note"] = f"download fail: {e}"[:300]; a["dtries"] = a.get("dtries", 0) + 1; log("rescue fetch", e)
+            if a["dtries"] >= 4: a.pop("rescue")
+    elif a["state"] in ("error", "cancel"): join_error(w); a.pop("rescue")
+    save(s)
+
+
+def join_error(w):
+    """Keep the end of the joining log, so the page can say why a film was not finished."""
+    a = w["assemble"]; d = f"{outdir(w)}/final_err"
+    try:
+        fetch(a["slug"], d, r"^run_log\.txt$"); f = glob.glob(f"{d}/**/run_log.txt", recursive=True)
+        a["note"] = open(f[0], encoding="utf-8", errors="ignore").read()[-300:] if f else "log nahi mila"
+    except Exception as e: a["note"] = f"log nahi mila: {e}"[:300]
+    log("join failed", a["slug"], a["note"])
+
+
 def tick():
     s = st()
     if not creds(): return
     ensure_cli()
+    rescue_tick(s)
     t = now(); today = t.date().isoformat()
     w = s.get("week")
     # bench (first-time speed test); a bench that renders real shots switches the weekly movie on
@@ -406,6 +448,7 @@ def tick():
         if k == "complete":
             try: on_assemble_done(w); w["done"] = True
             except Exception as e: a["note"] = f"download/plan fail: {e}"[:300]; log("assemble fetch", e)
+        elif k in ("error", "cancel"): join_error(w)
         save(s); return
     good = [d["slug"] for d in w["days"] if d["state"] == "complete"]
     if today < w["sunday"]:
@@ -490,8 +533,9 @@ def bench():
 
 
 def info():
-    s = st(); w = s.get("week") or {}
+    s = st(); w = s.get("week") or {}; u = unfinished(s)
     return {"has_key": bool(creds()), "ai_test": s.get("ai_test"), "enabled": s.get("enabled", False), "slot": slot(), "week": w, "bench": s.get("bench"),
+            "unfinished": u and {"title": u["title"], "joining": bool((u.get("assemble") or {}).get("rescue")), "note": (u.get("assemble") or {}).get("note", "")},
             "history": [{k: h.get(k) for k in ("id", "title", "minutes", "target_min", "coverage", "done")} for h in s.get("history", [])[-6:]]}
 
 
@@ -511,4 +555,7 @@ def worker():
 
 
 def start():
+    s = st()
+    if not s.get("held_20261228"):  # owner, 28 Dec 2026: weekly film on hold so the GPU can make short videos; the page button starts it again
+        s["held_20261228"] = True; s["enabled"] = False; save(s); log("weekly film on hold")
     threading.Thread(target=worker, daemon=True).start()

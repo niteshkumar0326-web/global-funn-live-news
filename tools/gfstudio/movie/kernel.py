@@ -737,7 +737,7 @@ def assemble(plan, shot_files, music):
     font = get_font(); d = "/tmp/asm"; os.makedirs(d, exist_ok=True); NAMES.update(name_map(plan)); log("spoken names", NAMES)
     VF = "crop=iw:iw*9/16,scale=1920:1080:flags=lanczos,eq=contrast=1.05:saturation=1.08,fps=24,format=yuv420p"
     ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]
-    segs, chapters, t_cursor, scene_len = [], [], 0.0, {}
+    segs, chapters, t_cursor, scene_len, jobs = [], [], 0.0, {}, []
     # title card
     tc = f"{d}/title.mp4"
     tp = text_png(f"{d}/title.png", (1920, 1080), [("GLOBAL FUNN AI Films", 54, (255, 210, 63, 255), 340, 0),
@@ -771,10 +771,15 @@ def assemble(plan, shot_files, music):
             o = f"{d}/s{s['id']:04d}.mp4"
             ins = ["-i", src] + (["-i", a] if L else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
             af = "adelay=150|150,apad" if L else "anull"  # lines are already levelled; the final master sets loudness
-            sh(["ffmpeg", "-y", *ins, "-vf", vf, "-af", af, "-map", "0:v", "-map", "1:a", "-t", f"{D:.2f}", *ENC, o])
+            jobs.append(["ffmpeg", "-y", *ins, "-vf", vf, "-af", af, "-map", "0:v", "-map", "1:a", "-t", f"{D:.2f}", *ENC, o])
             segs.append(o); t_cursor += D
         scene_len[sc["scene"]] = (start, t_cursor, sc["mood"])
-        log(f"assembled scene {sc['scene']+1}, movie so far {t_cursor/60:.1f} min")
+        log(f"voiced scene {sc['scene']+1}, movie so far {t_cursor/60:.1f} min")
+    # smooth slow motion uses one core per shot: running one shot per core keeps a 2h45 film inside Kaggle's 12-hour limit
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max(2, os.cpu_count() or 2)) as ex:
+        for n, _ in enumerate(ex.map(sh, jobs)):
+            if n % 50 == 0: log(f"shots cut {n + 1}/{len(jobs)}")
     # credits
     cr = f"{d}/credits.mp4"
     names = "   •   ".join(f"{c['name']}" for c in plan["characters"])
