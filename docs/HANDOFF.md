@@ -11,6 +11,24 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 16:10 IST — Antigravity — Vanraj pilot rendered + full cross-channel audit
+- Done:
+  - Built & rendered original copyright-safe 6-chapter animated pilot for **Global Movie Studio ("वनराज का रक्षक")** in `/home/antigravity/vanraj_movie/` (synced to Google Drive folder `1T1h9-jL_0x69JrJ2GKpR8ngdGdKwgOIq`):
+    - `output/vanraj_ka_rakshak_pilot_1080p.mp4` (`1920x1080`, `h264`/`aac`, `24fps`, `134.00s`, `24,029,977 bytes` / `22.92 MB`) — 6 real stylized 3D keyframes (Pollinations default free tier, NOT Disney), Hindi narration (`edge-tts` `hi-IN-MadhurNeural`), 100% original numpy synthesized ambient bed (zero copyright risk), Ken Burns zoompan.
+    - `assets/character_bible.json` (6 locked characters), `assets/shot_list_60.json` (60-shot storyboard for `ch1_01..ch3_20`), `build_movie.ps1` (tested with pwsh 7.4.6 + ffmpeg), `output/metadata.json` (`madeForKids: true`, brand-safe tag `"hindi jungle kahani 3d"`).
+  - Re-audited all channels & workflows:
+    - `@JulieBhakti` (`52248354963`): 4/13 tracks live, hit YouTube `uploadLimitExceeded` (HTTP 400); `upload_powerhouse_pack.py` catches it and exits 0 (silent green workflow).
+    - `@GLOBALFUNNLiveNews` (`52237501363`): `YT_TOKEN_NEWS_JSON` still unset so scheduled runs dry-run; direct LLM keys (`GROQ/GEMINI/OPENROUTER`) unset so it falls back to `Zero-Key-v6-LocalDesk`.
+    - `@niteshkumar0326` Tech (`52259089524`): healthy (`Nothing Phone 4c 5G` live at https://youtu.be/hsQN0qCRFxg); `PEXELS_API_KEY` empty (uses 3D renders).
+    - CreatorPulse VPS worker (`52275055167`): live & healthy, reached `http://201.18.192.185:8090/api/remote/peek` (`waiting=0`).
+    - `global-funn-ai` (`ai.globalfunn.in`): `/`, `/chat`, `/deploy`, `/studio`, `/api/health` return `200`; `/api/image-gen` returns SVG fallback (Cloudflare keys missing); `/api/nano-banana` uses Pollinations `&model=flux` which returned `402 Payment Required` during rapid tests (default endpoint without `model=flux` works with spacing); mojibake (`â€”`) in `nano-banana/route.ts` and `creatorpulse/generate/route.ts`; `/api/connectors/status` returns `404`.
+- Branch / PR: `global-funn-live-news` `main` (this HANDOFF update only).
+- Next / blocked on user:
+  - Set `YT_TOKEN_NEWS_JSON` (`auth_news_channel.py`) for `@GLOBALFUNNLiveNews` and a dedicated `YT_TOKEN_MOVIES_JSON` for `@GlobalMovieStudio`.
+  - Space `@JulieBhakti` uploads across days (and consider exiting non-zero or annotating summary on `uploadLimitExceeded`).
+  - Fix `/api/image-gen` Cloudflare keys, `/api/nano-banana` `model=flux` 402 fallback, and mojibake in `global-funn-ai`.
+  - Full 30-min Vanraj feature still needs 60 full-motion video clips (`ch1_01..ch3_20`) from Veo/Kling/Runway/Blender using `assets/shot_list_60.json` + keyframes; VPS upload (`201.18.192.185:/opt/gf-studio`) needs user's PC SSH access. Active YouTube strike note expires 4 Jan 2027.
+
 ### 2026-12-28 14:35 IST — Antigravity — Workspace health check & cross-repo sync
 - Done:
   - Audited all three connected repos (`global-funn-live-news`, `global-funn-ai`, `global-funn-cloud-autopilot`); all working trees clean on `main` and up to date with `origin/main`.
