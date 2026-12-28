@@ -11,6 +11,16 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 18:10 IST — Antigravity — image-gen free fallback + unified OAuth setup for News & Julie G
+- Done:
+  - `global-funn-ai` (`bc35062` pushed to `main`): added free Pollinations default-tier image fetch fallback to `src/app/api/image-gen/route.ts` before falling back to static SVG when Cloudflare keys are unset.
+  - `global-funn-cloud-autopilot` (`6e8bd6b` pushed to `main`): added `auth_channel.py` (presets: `news`, `julie_cooking`, `julie_health`, `julie_travel`, `movies`) and one-click `Setup_All_Channels.ps1` to authorize each channel and push tokens directly via `gh secret set`.
+  - User confirmed Julie G's new YouTube channel(s) are now created.
+- Branch / PR: `global-funn-ai` `main` (`bc35062`), `global-funn-cloud-autopilot` `main` (`6e8bd6b`), `global-funn-live-news` `main` (this HANDOFF update).
+- Remaining user-only items:
+  - Run `.\Setup_All_Channels.ps1` on PC (interactive Google OAuth login is required to generate `YT_TOKEN_NEWS_JSON`, `YT_TOKEN_JULIE_COOKING_JSON`, `YT_TOKEN_JULIE_HEALTH_JSON`, `YT_TOKEN_JULIE_TRAVEL_JSON`).
+  - Optional: add Cloudflare keys on Vercel and run `scp`/`ssh` to `root@201.18.192.185:/opt/gf-studio` from PC for Vanraj VPS upload. Active YouTube strike note expires 4 Jan 2027.
+
 ### 2026-12-28 16:45 IST — Antigravity — Pushed AI/Bhakti fixes + Julie G 3-channel launch kit
 - Done:
   - `global-funn-ai` (`3c96535` pushed to `main`): fixed UTF-8 mojibake (`â€”` → `—`) in `src/app/api/nano-banana/route.ts` and `src/app/api/creatorpulse/generate/route.ts`; removed `&model=flux` from Pollinations fallback URL (was returning `402 Payment Required` under rapid calls).
