@@ -11,6 +11,17 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 16:45 IST — Antigravity — Pushed AI/Bhakti fixes + Julie G 3-channel launch kit
+- Done:
+  - `global-funn-ai` (`3c96535` pushed to `main`): fixed UTF-8 mojibake (`â€”` → `—`) in `src/app/api/nano-banana/route.ts` and `src/app/api/creatorpulse/generate/route.ts`; removed `&model=flux` from Pollinations fallback URL (was returning `402 Payment Required` under rapid calls).
+  - `global-funn-cloud-autopilot` (`605adb3` pushed to `main`): updated `upload_powerhouse_pack.py` to emit a visible GitHub Actions `::warning::` annotation and log exact `remaining` track count in `GITHUB_STEP_SUMMARY` when YouTube hits `uploadLimitExceeded` / `quotaExceeded`. Verified with `py_compile` (`PY_CHECK_OK`).
+  - Built **Julie G 3-channel launch kit** (`Julie G Cooking`, `Julie G Lifestyle & Health`, `Julie G Travel`) in `/home/antigravity/julie_g_channels/` (`SETUP_GUIDE.md`, `channels_config.json`, 9 exact-size YouTube PNGs: `2560x1440` banners, `800x800` logos, `150x150` watermarks); uploading to Google Drive.
+- Branch / PR: `global-funn-ai` `main` (`3c96535`), `global-funn-cloud-autopilot` `main` (`605adb3`), `global-funn-live-news` `main` (this HANDOFF update).
+- Remaining user-only items:
+  - Create the 3 Julie G Brand Channels at `https://www.youtube.com/account` (YouTube API cannot create channels) and add OAuth secrets (`YT_TOKEN_JULIE_COOKING_JSON`, `YT_TOKEN_JULIE_HEALTH_JSON`, `YT_TOKEN_JULIE_TRAVEL_JSON`).
+  - Add `YT_TOKEN_NEWS_JSON` (`auth_news_channel.py`) for `@GLOBALFUNNLiveNews` and optional Cloudflare/Pexels keys in Vercel/GitHub Secrets.
+  - Active YouTube strike note expires 4 Jan 2027.
+
 ### 2026-12-28 16:10 IST — Antigravity — Vanraj pilot rendered + full cross-channel audit
 - Done:
   - Built & rendered original copyright-safe 6-chapter animated pilot for **Global Movie Studio ("वनराज का रक्षक")** in `/home/antigravity/vanraj_movie/` (synced to Google Drive folder `1T1h9-jL_0x69JrJ2GKpR8ngdGdKwgOIq`):
