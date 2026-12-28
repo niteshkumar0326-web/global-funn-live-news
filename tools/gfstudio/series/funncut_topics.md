@@ -49,3 +49,50 @@ ajab | 9 | stickman | चीन ने गौरैया मारने का
 ajab | 9 | stickman | अंग्रेज़ों ने सांप मारने पर इनाम रखा, लोग सांप पालने लगे — Cobra Effect || wiki:Perverse incentive
 ajab | 9 | stickman | एक लड़के ने 264 घंटे (11 दिन) तक नींद नहीं ली — Randy Gardner का सच || wiki:Randy Gardner sleep deprivation experiment
 ajab | 9 | stickman | एक आदमी 18 महीने तक बिना खाए जिंदा रहा — विज्ञान क्या कहता है || wiki:Angus Barbieri's fast
+# newer channels (28 Dec): techai, gaming, kitchen, health, lifestyle, travel - rules for each are NEW_KINDS in runner.py
+techai | 5 | tech | Generative AI kya hai — ChatGPT jaisi AI andar se kaise sochti hai? || wiki:Generative artificial intelligence
+techai | 5 | tech | Deepfake kaise banta hai — asli aur nakli video ka vigyan || wiki:Deepfake
+techai | 5 | tech | Humanoid Robot — kya robot sach mein insaan jaise kaam kar payenge? || wiki:Humanoid robot
+techai | 5 | tech | Bina driver ki car kaise chalti hai — Self-Driving Car ka raaz || wiki:Self-driving car
+techai | 5 | tech | Dimaag se computer chalana — Brain Computer Interface kya hai? || wiki:Brain–computer interface
+techai | 5 | tech | Quantum Computer — aaj ke computer se itna alag kyon? || wiki:Quantum computing
+techai | 5 | tech | Passkey kya hai — kya password ka zamana khatam? || wiki:Passkey (credential)
+techai | 5 | tech | Smart Glasses — kya chashma phone ki jagah le lega? || wiki:Smartglasses
+gaming | 5 | cinematic | Minecraft ki kahani — ek aadmi ka chhota game duniya ka sabse bada kaise bana? || wiki:Minecraft
+gaming | 5 | cinematic | Free Fire itna popular kaise hua — poori kahani || wiki:Free Fire (video game)
+gaming | 5 | cinematic | Tetris ka sach — ek game jiske liye deshon mein jhagda hua || wiki:Tetris
+gaming | 5 | cinematic | GTA 5 kaise bana — itihas ka sabse bada game project || wiki:Grand Theft Auto V
+gaming | 5 | cinematic | PUBG ki shuruaat — ek modder ne battle royale duniya kaise badli || wiki:PUBG: Battlegrounds
+gaming | 5 | cinematic | 1983 mein gaming industry kyon doob gayi thi? || wiki:Video game crash of 1983
+gaming | 5 | cinematic | Pac-Man ka raaz — ek pizza se bana game? || wiki:Pac-Man
+gaming | 5 | cinematic | Esports kya hai — game khelna career kaise bana? || wiki:Esports
+kitchen | 4 | cinematic | Dhaba style Dal Tadka ghar par — asli tadke ka tareeka
+kitchen | 4 | cinematic | Phooli phooli naram Roti — 5 galtiyan jo roti kadi karti hain
+kitchen | 4 | cinematic | Restaurant jaisa Paneer Butter Masala ghar par
+kitchen | 4 | cinematic | Khile khile Jeera Rice — paani ka sahi hisaab
+kitchen | 4 | cinematic | Crispy Aloo Paratha jo phate nahi — bharne ka sahi tareeka
+kitchen | 4 | cinematic | Bihar Jharkhand ka Litti Chokha — ghar par aasan tareeka
+kitchen | 4 | cinematic | Halwai jaisi Kadhai Chole — bhigone se tadke tak
+kitchen | 4 | cinematic | Bachi hui roti se 3 mazedaar nashte
+health | 4 | cinematic | Achhi neend ke liye raat ki 6 aadatein — Sleep Hygiene || wiki:Sleep hygiene
+health | 4 | cinematic | Roz paidal chalna — sharir mein kya badalta hai? || wiki:Walking
+health | 4 | cinematic | Fibre wala khana kya hota hai — ghar ki thali mein kahan milega? || wiki:Dietary fiber
+health | 4 | cinematic | Haath dhone ka sahi tareeka — 20 second ka vigyan || wiki:Hand washing
+health | 4 | cinematic | Millets — bajra, jowar, ragi ko thali mein kaise laayein? || wiki:Millet
+health | 4 | cinematic | Yoga ki shuruaat — beginners ke liye aasan samajh || wiki:Yoga as exercise
+lifestyle | 4 | cinematic | Chhoti almari mein zyada kapde — 7 aasan organize tricks
+lifestyle | 4 | cinematic | Chhota ghar bada dikhe — ₹500 ke andar decor ideas
+lifestyle | 4 | cinematic | Subah ke 30 minute — poora din aasan banane wali routine
+lifestyle | 4 | cinematic | Purani saree ke 6 naye istemal — ghar sajao, style banao
+lifestyle | 4 | cinematic | Kitchen organize kaise karein — dabbe, masale aur jagah
+lifestyle | 4 | cinematic | Saree pehnne ke 5 aasan style — office se shaadi tak
+lifestyle | 4 | cinematic | Purane jeans se 5 kaam ki cheezein — DIY
+lifestyle | 4 | cinematic | Ghar ki safai ka hafte bhar ka plan — roz sirf 20 minute
+travel | 5 | cinematic | Meghalaya — baadalon ka ghar, kya kya dekhein? || wiki:Meghalaya
+travel | 5 | cinematic | Hampi — patthar mein likha ek khoya hua shehar || wiki:Hampi
+travel | 5 | cinematic | Munnar — chai ke pahadon ki sair || wiki:Munnar
+travel | 5 | cinematic | Jaisalmer — ret ke beech sone ka kila || wiki:Jaisalmer
+travel | 5 | cinematic | Leh Ladakh — pehli baar jaane walon ki guide || wiki:Leh
+travel | 5 | cinematic | Rann of Kutch — safed registan ka raaz || wiki:Rann of Kutch
+travel | 5 | cinematic | Andaman — neele paani ke dweep || wiki:Andaman Islands
+travel | 5 | cinematic | Bali — kam budget mein videsh yatra ki shuruaat || wiki:Bali

@@ -245,6 +245,31 @@ def resolve(job):
 FC_EXTRA = DATA + "/pulse/funncut_topics_extra.md"  # topics the engine writes itself when the list runs low
 
 
+# The newer channels (owner 28 Dec): one FunnCut long video + its Short a day each. Matched by CreatorPulse channel name.
+# wiki = the topic needs a Wikipedia source, so facts are researched and never invented.
+NEW_KINDS = {
+    "techai": {"name": "global funn tech ai", "voice": "male", "mins": 5, "style": "tech", "wiki": True,
+               "about": "GLOBAL FUNN Tech AI: how AI, robots and future technology work, explained simply for Indians (evergreen explainers, no phone reviews or scam videos: those are on the GLOBAL FUNN channel)",
+               "rules": "Explain with everyday Indian examples. No invented launches, prices, dates or benchmarks. No real people's faces, brand logos or product lookalikes in the art."},
+    "gaming": {"name": "global gaming", "voice": "male", "mins": 5, "style": "cinematic", "wiki": True,
+               "about": "Global Gaming: true stories, history, records and design secrets of famous video games and esports (Minecraft, Free Fire, GTA, PUBG/BGMI and classics)",
+               "rules": "This is a story/explainer, not gameplay: never claim to show gameplay, leaks, hacks, free diamonds or unreleased features, and do not encourage betting or real-money gaming. Art must be ORIGINAL generic gaming scenes (gamer's room, controllers, arcade, generic blocky or battle landscapes): no game characters, logos or screenshots, and do not name a game in the art prompt."},
+    "kitchen": {"name": "julie kitchen", "voice": "female", "mins": 4, "style": "cinematic", "wiki": False,
+                "about": "julie kitchen: well-known Indian home recipes and kitchen tips (vegetarian), one dish or one tip set per video",
+                "rules": "Write a correct, standard home recipe: the 'card' scene lists the ingredients with quantities for 4 people, then steps in order with flame level and time, then 2-3 common mistakes. Food-safe steps only (cook fully, careful with hot oil and pressure cookers). No health or cure claims. Do not claim that Julie cooked or tasted it on camera. Art: photoreal close-up food photography, Indian kitchen, hands only, no faces."},
+    "health": {"name": "julie health", "voice": "female", "mins": 4, "style": "cinematic", "wiki": True,
+               "about": "julie health: everyday wellness habits only (sleep, walking, water, fibre, hygiene, stretching, stress, millets). NEVER diseases, medicines, supplements, weight-loss, fasting, pregnancy, children's illness or home cures; the wiki article must be about the habit itself",
+               "rules": "General wellness education only. Never diagnose, never promise a cure or prevention, never name medicines, supplements, doses, calorie targets or weight-loss results, never tell anyone to stop a treatment. No fear hooks. One scene must say in Hindi that this is general information and that anyone who is ill, pregnant or on medicine should ask a doctor first. Art: photoreal calm lifestyle scenes, no medical procedures.",
+               "note": "यह वीडियो सामान्य जानकारी के लिए है, डॉक्टर की सलाह का विकल्प नहीं। कोई बीमारी, दवा या गर्भावस्था हो तो पहले डॉक्टर से पूछें।"},
+    "lifestyle": {"name": "julie lifestyle", "voice": "female", "mins": 4, "style": "cinematic", "wiki": False,
+                  "about": "julie lifestyle: home organisation, wardrobe and saree styling ideas, budget home decor, morning routines and time-saving hacks for Indian homes",
+                  "rules": "Practical, budget-friendly tips that are safe at home (never mix cleaning chemicals). Not a personal vlog: do not invent events from Julie's life. No body-shaming, fairness or weight talk, no brand names. Art: photoreal bright Indian home interiors and fabrics, no recognisable faces."},
+    "travel": {"name": "julie travel", "voice": "female", "mins": 5, "style": "cinematic", "wiki": True,
+               "about": "julie travel: Indian destinations (sometimes a budget foreign one): what to see, history, culture, best season (not temples or tirth: those are on the bhakti channels)",
+               "rules": "A travel guide, not a vlog: never claim that Julie visited. No invented prices, timings, hotels or distances; say that timings and prices change and should be checked before going. Art: photoreal landscape and landmark scenes, no recognisable faces."},
+}
+
+
 def fc_line(kind, mins, style, t):
     """one topic-list line; a comedy topic's trailing [cast] becomes its style (comedy-school, comedy-family...)"""
     m = re.search(r"\[(\w+)\]\s*$", t)
@@ -258,7 +283,8 @@ def fc_refill(kind):
     key = (pulse.settings().get("gemini_key") or "").strip()
     if not key: return
     have = [t["topic"] for t in fc_topics()]
-    about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
+    if kind in NEW_KINDS: about = {kind: NEW_KINDS[kind]["about"] + ("; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'" if NEW_KINDS[kind]["wiki"] else "")}[kind]
+    else: about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
              "ajab": "true, well-documented, surprising real events (science, animals, governments, engineering, history) told as Hindi stickman documentaries; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'",
@@ -272,8 +298,9 @@ def fc_refill(kind):
         if "wiki:" in x: x, w = x.split("wiki:", 1); x = x.rstrip(" |"); w = " || wiki:" + w.strip().replace("|", "")[:90]
         return x.replace("|", "-").strip()[:140] + w
     new = [clean(x) for x in (d.get("topics") if isinstance(d, dict) else d) or [] if str(x).strip()]
-    if kind == "ajab": new = [t for t in new if "|| wiki:" in t]  # a true story needs its source
-    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy"), "ajab": (9, "stickman")}[kind]
+    if kind == "ajab" or NEW_KINDS.get(kind, {}).get("wiki"): new = [t for t in new if "|| wiki:" in t]  # a true story needs its source
+    mins, style = {"gf": (4, "tech"), "bhakti": (12, "bhakti"), "movie": (6, "cinematic"), "comedy": (5, "comedy"), "ajab": (9, "stickman"),
+                   **{k: (v["mins"], v["style"]) for k, v in NEW_KINDS.items()}}[kind]
     with open(FC_EXTRA, "a", encoding="utf-8") as fh:
         for t in new: fh.write(fc_line(kind, mins, style, t))
     log("funncut topics refilled", kind, len(new))
@@ -295,6 +322,7 @@ def fc_topics():
 def fc_slot(hint):
     """channel hint from the topic list -> real CreatorPulse slot(s)"""
     sl = pulse.slots(); nm = lambda c: (c.get("name", "") + " " + c.get("niche", "")).lower()
+    if hint in NEW_KINDS: return [c["slot"] for c in sl if c.get("name", "").strip().lower() == NEW_KINDS[hint]["name"] and pulse.token(c["slot"])][:1]
     if hint == "gf": return [c["slot"] for c in sl if c["slot"] == "gf"][:1] or ["gf"]
     if hint == "bhakti":
         b = [c for c in sl if "bhakti" in nm(c) and "julie" not in nm(c)] or [c for c in sl if "bhakti" in nm(c)]
@@ -325,6 +353,13 @@ def fc_autopilot(today):
         t = next((t for t in allt if t["ch"] == k and t not in picks), None)
         if t and fc_slot(k): picks.append(t)
     STATE["fc_turn"] = (turn + 1) % len(kinds)
+    fresh = []  # newer channels: each gets its own video every day (setting fc_new_channels = off stops them)
+    if str(pulse.settings().get("fc_new_channels") or "on").lower() not in ("0", "off", "no"):
+        for k in NEW_KINDS:
+            t = next((t for t in allt if t["ch"] == k), None)
+            if t and fc_slot(k): fresh.append(t)
+            elif t: log("funncut: channel not connected, skipped", k)
+    for t in fresh: done.append(t["id"])
     for t in picks: done.append(t["id"])
     save_state(STATE)
     def work(t):
@@ -336,9 +371,14 @@ def fc_autopilot(today):
                 try: facts = funncut.wiki_facts(t["wiki"])
                 except Exception as e: log("wiki facts", t["wiki"], e)
                 if len(facts) < 800: log("funncut: too few facts for", t["topic"]); return  # a true story needs a real source
+            nk = NEW_KINDS.get(t["ch"], {})
             proj = (funncut.comedy_plan(t["topic"], t["mins"], ch, cast=(t["style"].split("-", 1)[1] if "-" in t["style"] else "family")) if t["ch"] == "comedy" else
-                    funncut.plan(t["topic"], t["mins"], t["style"], "female" if t["ch"] == "bhakti" else "male", ch, facts=facts))
-            if proj.get("note"): log("funncut autopilot: AI could not write", t["topic"], proj["note"]); done.remove(t["id"]); save_state(STATE); return
+                    funncut.plan(t["topic"], t["mins"], t["style"], nk.get("voice") or ("female" if t["ch"] == "bhakti" else "male"), ch, facts=facts, rules=nk.get("rules", "")))
+            if nk.get("note"): proj["desc"] = proj["desc"][:4200] + "\n\n" + nk["note"]
+            if proj.get("note"): 
+                log("funncut autopilot: AI could not write", t["topic"], proj["note"])
+                if t["id"] in done: done.remove(t["id"])
+                save_state(STATE); return
             proj["id"] = "auto" + t["id"]
             os.makedirs(FC_DIR, exist_ok=True)
             json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
@@ -347,10 +387,20 @@ def fc_autopilot(today):
                 if job not in STATE["queue"]: STATE["queue"].append(job)
                 STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": sl, "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}
                 save_state(STATE)
+            if t["id"] not in done: done.append(t["id"]); save_state(STATE)  # written on the retry: never use it twice
             log("funncut autopilot queued", proj["id"], proj["title"][:60], "->", sl)
         except Exception as e:
             log("funncut autopilot fail", t["topic"], e)
     for t in picks: threading.Thread(target=work, args=(t,), daemon=True).start()
+    def one_by_one():  # one AI script at a time, so the free AI quota is not hit by nine at once; one retry
+        time.sleep(240)
+        for t in fresh:
+            for i in range(2):
+                work(t)
+                if "auto" + t["id"] in STATE.get("fc", {}): break
+                if i == 0: time.sleep(120)
+            time.sleep(20)
+    if fresh: threading.Thread(target=one_by_one, daemon=True).start()
     if str(pulse.settings().get("fc_news") or "off").lower() in ("1", "on", "yes") and STATE.get("fc_news_day") != today:  # off: news lives on the 24x7 live stream
         STATE["fc_news_day"] = today; save_state(STATE)
         def news():  # daily Tech News bulletin for GLOBAL FUNN from today's headlines
@@ -368,7 +418,7 @@ def fc_autopilot(today):
             except Exception as e: log("funncut news fail", e)
         threading.Thread(target=news, daemon=True).start()
     def refill():
-        for k in kinds:
+        for k in list(dict.fromkeys(kinds + list(NEW_KINDS))):
             if sum(1 for t in fc_topics() if t["ch"] == k and t["id"] not in done) < 3 and fc_slot(k):
                 try: fc_refill(k)
                 except Exception as e: log("funncut refill", k, e)
@@ -637,6 +687,7 @@ def worker():
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
                         n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
                         if c["slot"] == os.environ.get("TOPIC_SLOT", "gf"): pre = ""  # owner 24 Dec: GLOBAL FUNN = tech videos/reels only (no BGM, no news)
+                        if c["name"].strip().lower() in {v["name"] for v in NEW_KINDS.values()}: pre = ""  # newer channels: talk videos in their own niche, no music
                         if "julie" in nm and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
                             pre = ""  # owner 24 Dec night: no BGM/raag music on Julie's channels — Bhakti and Comedy get real videos and reels only
                         if pre:

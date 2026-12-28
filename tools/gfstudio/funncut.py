@@ -128,7 +128,7 @@ def comedy_plan(topic, minutes=5, channel="Julie Comedy", cast="family"):
     return clean_project(d)
 
 
-def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi", facts=""):
+def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FUNN", lang="Hindi", facts="", rules=""):
     """Topic -> full timeline with Gemini (script, scenes, art prompts, SEO). Falls back to a simple outline."""
     import pulse, movie
     n = int(min(60, max(4, minutes * 60 / 9)))
@@ -143,6 +143,8 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
+    if rules:  # channel rules (safety, honesty, picture style): in the system message, so the follow-up parts obey them too
+        sys_msg += " CHANNEL RULES (always follow): " + rules
     if facts:  # a true story: every claim must come from the researched source
         user += ("\n\nSOURCE FACTS (from the Wikipedia article; use ONLY these facts — never invent numbers, dates, names, quotes or "
                  "outcomes that are not here; say 'रिपोर्ट्स के मुताबिक' for claims):\n" + facts)
