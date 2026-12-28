@@ -11,6 +11,15 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 22:45 IST — Claude — Weekly film on hold; unfinished film can be joined again
+- Done:
+  - Owner asked to hold the weekly film so the GPU can make short videos: movie.start() switches it off once; "Weekly movie chalu" on the Settings page starts it again.
+  - Digital Chakravyuh (2026w52b): all shots and teasers were made, but no full film reached the server or the channel. The joining step is the likely failure; its log was never saved.
+  - Joining now cuts one shot per CPU core, a failed join saves its log, and Settings has a button that joins the film again (CPU only) and plans its upload.
+- Branch / PR: live-news-v2.
+- Next: owner presses the button; watch the join time and log.
+- Blocked / needs user: nothing.
+
 ### 2026-12-28 22:30 IST — Claude — "Topic do, video lo": one command makes one 1-3 min video
 - Done:
   - New cmdfilm.py: topic from the CreatorPulse Home card -> script by our free AIs -> one Kaggle GPU kernel (movie/kernel.py mode "quick") -> video with voice, captions, music. Uploads only when a channel was picked for that film.
