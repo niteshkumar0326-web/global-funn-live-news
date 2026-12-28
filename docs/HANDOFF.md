@@ -11,6 +11,15 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 22:30 IST — Claude — "Topic do, video lo": one command makes one 1-3 min video
+- Done:
+  - New cmdfilm.py: topic from the CreatorPulse Home card -> script by our free AIs -> one Kaggle GPU kernel (movie/kernel.py mode "quick") -> video with voice, captions, music. Uploads only when a channel was picked for that film.
+  - kernel.py: Hindi font now comes from this repo first; quick films stop instead of showing empty boxes when it is missing.
+  - Tests: tools/gfstudio/tests/test_cmdfilm.py; joining was run locally on stand-in clips. The GPU part has NOT run on Kaggle yet.
+- Branch / PR: live-news-v2.
+- Next: restart gfstudio when no render is running, make one 30 s test film without upload, check speed and quality. Then try LTX-2.5 as the shot model (gated weights: needs a Hugging Face token).
+- Blocked / needs user: VPS restart (Hostinger sign-in). The weekly film plans about 27.5 GPU hours a week, so few hours are left for these films.
+
 ### 2026-12-27 23:10 IST — Claude — Global Movie Studio: owner-approved Jan 3 film "Current Raja" fed to the movie engine
 - Done:
   - movie.py reads movie/seeds/<week id>.json (this week: 2026w53 = Sunday 3 Jan 2027) and passes its title, cast, story outline and SEO to the screenplay writer; kernel.py skips the casting room when a seed cast is given and keeps the seed's title/SEO lines.
