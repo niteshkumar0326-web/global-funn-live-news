@@ -11,6 +11,18 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 21:25 IST — Antigravity — Remotion 9:16 Reels autopilot built & first Short live on YouTube
+- Done:
+  - Built & pushed `global-funn-cloud-autopilot` (`e5de6f1`, `9e26c89`): **Global Funn AI + Remotion 9:16 Reels Autopilot** (`remotion_reels/` + `.github/workflows/remotion_reels_autopilot.yml`), supporting 7 channel themes (`tech`, `news`, `bhakti`, `julie_cooking`, `julie_health`, `julie_travel`, `movies`).
+  - Integrated directly with `https://ai.globalfunn.in/api/chat` (Groq/11-provider router), `edge-tts` (`gTTS` fallback), Remotion `1080x1920 @ 30fps` Aurora Glass motion graphics, thumbnail extraction, and isolated per-channel YouTube upload.
+  - First live run **`52329598680`** (`channel=tech`, `5m 14s`) **succeeded**:
+    - AI script via `groq` (`openai/gpt-oss-120b`) + Hindi TTS `hi-IN-MadhurNeural` (`266 KB`)
+    - Rendered `gf_remotion_tech_20261228_1548.mp4` (`46.44s`, `6.53 MB`)
+    - Uploaded **LIVE** to `GLOBAL FUNN`: **https://youtu.be/1_-tCe-SQ5A** (`[THUMB OK]`).
+- Branch / PR: `global-funn-cloud-autopilot` `main` (`9e26c89`), `global-funn-live-news` `main` (this HANDOFF update).
+- Next / user-only:
+  - Run `.\Setup_All_Channels.ps1` on PC to generate OAuth secrets for `@GLOBALFUNNLiveNews` and Julie G's 3 channels (`julie_cooking`, `julie_health`, `julie_travel`), then dispatch `remotion_reels_autopilot.yml` for any channel. Active YouTube strike note expires 4 Jan 2027.
+
 ### 2026-12-28 18:10 IST — Antigravity — image-gen free fallback + unified OAuth setup for News & Julie G
 - Done:
   - `global-funn-ai` (`bc35062` pushed to `main`): added free Pollinations default-tier image fetch fallback to `src/app/api/image-gen/route.ts` before falling back to static SVG when Cloudflare keys are unset.
