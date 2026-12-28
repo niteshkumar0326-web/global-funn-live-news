@@ -11,6 +11,19 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 23:02 IST — Antigravity — WhatsApp AI Agent webhook + Video Styles/Skills API in global-funn-ai
+- Done:
+  - Researched both requested YouTube videos:
+    - `j6XAxUoAGGM`: *Build Your AI Agent in 12 Minutes & Connect with WhatsApp (No Coding)* (*Learning and Earning with Anjum Iqbal*) — WhatsApp AI agent + security warning against storing secrets/passwords on the agent host.
+    - `Ei2Lf3fP_6I`: *How to Recreate ANY Viral Short Film with AI (100% Free)* (*LABS `@canal-labs`*) — save reusable workflows as GitHub-hosted skills/plugins to save local storage; free/open-source vs closed cloud video models.
+  - Implemented & pushed to `global-funn-ai` `main` (`0db2a98`, cleanly rebased on top of `e4092d1 feat(video): free text/image to video with sound via LTX-2.5`):
+    - `src/app/api/whatsapp/route.ts` — Meta WhatsApp Cloud API webhook (`GET` verification + safe status, `POST` incoming message routed through `/api/chat` engine mode) with automatic secret-probe blocking safeguard.
+    - `src/app/api/video-styles/route.ts` — Reusable GitHub-hosted video styles & skills registry (`GET` lists 6 presets; `POST` generates JSON production specs via `/api/chat` with `remotion_reels_autopilot.yml` dispatch hints).
+- Branch / PR: `global-funn-ai` `main` (`0db2a98`), `global-funn-live-news` `main` (this HANDOFF update).
+- Next / user-only:
+  - To activate live WhatsApp replies on `ai.globalfunn.in/api/whatsapp`, add Meta Cloud API env vars on Vercel (`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`).
+  - Run `.\Setup_All_Channels.ps1` on PC for `@GLOBALFUNNLiveNews` and Julie G's 3 channels. Active YouTube strike note expires 4 Jan 2027.
+
 ### 2026-12-28 21:25 IST — Antigravity — Remotion 9:16 Reels autopilot built & first Short live on YouTube
 - Done:
   - Built & pushed `global-funn-cloud-autopilot` (`e5de6f1`, `9e26c89`): **Global Funn AI + Remotion 9:16 Reels Autopilot** (`remotion_reels/` + `.github/workflows/remotion_reels_autopilot.yml`), supporting 7 channel themes (`tech`, `news`, `bhakti`, `julie_cooking`, `julie_health`, `julie_travel`, `movies`).
