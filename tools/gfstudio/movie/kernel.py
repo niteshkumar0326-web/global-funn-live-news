@@ -3,6 +3,7 @@
 #   render   : (day 1 also writes the screenplay + music) renders shots on the GPU until the time budget,
 #              then cuts a 9:16 teaser of what exists so far.
 #   assemble : (Sunday, CPU) voices every line, joins all shots into the full 16:9 movie, thumbnail, metadata.
+#   quick    : one short film from a ready shot list (cmdfilm.py): renders, voices, captions and joins it in one run.
 #   bench    : renders 2 test shots and reports speed (first-time check).
 CFG = {}  # <-- filled by movie.py
 
@@ -245,7 +246,7 @@ Mix wide establishing shots, close-ups, slow-motion hero shots, drone shots and 
     return plan
 
 # ---------------- music (MusicGen small, free) ----------------
-def make_music(dst):
+def make_music(dst, only=None):
     os.makedirs(dst, exist_ok=True)
     styles = {"tense": "dark tense orchestral thriller underscore, low strings, ticking percussion",
               "calm": "calm indian flute and soft strings, peaceful ambient film score",
@@ -255,6 +256,7 @@ def make_music(dst):
               "mystery": "mysterious suspense score, pulsing synth, eerie strings",
               "romantic": "romantic bollywood strings and soft guitar, warm melodic film score",
               "epic": "epic cinematic trailer score, huge drums, choir, hollywood style"}
+    if only: styles = {k: v for k, v in styles.items() if k == only} or styles
     try:
         import torch, scipy.io.wavfile as wf
         from transformers import AutoProcessor, MusicgenForConditionalGeneration
@@ -337,7 +339,7 @@ def gpu_worker(dev_i, jobs, emb_dir, outdir, deadline, dtype_name, q):
                 ne, nm = torch.load(f"{emb_dir}/neg.pt"); kw.update(negative_prompt_embeds=ne.to(dev, pipe.transformer.dtype), negative_prompt_attention_mask=nm.to(dev))
             try: frames = pipe(**kw).frames[0]
             except torch.cuda.OutOfMemoryError:
-                torch.cuda.empty_cache(); kw.update(width=768, height=512); q.put(("note", dev, "OOM -> 768x512"))
+                torch.cuda.empty_cache(); kw.update(width=512, height=768) if HEIGHT > WIDTH else kw.update(width=768, height=512); q.put(("note", dev, "OOM -> smaller frame"))
                 frames = pipe(**kw).frames[0]
             arr = np.asarray(frames[len(frames) // 2], dtype=np.float32)
             bad = (not np.isfinite(arr).all()) or arr.mean() < 2 or arr.std() < 1.5
@@ -643,7 +645,10 @@ def voice_for(plan, speaker):
 FONT = "/tmp/Mukta-ExtraBold.ttf"
 def get_font():
     if not os.path.exists(FONT):
-        sh(f"curl -sL -o {FONT} https://github.com/google/fonts/raw/main/ofl/mukta/Mukta-ExtraBold.ttf", check=False)
+        for u in ("https://raw.githubusercontent.com/niteshkumar0326-web/global-funn-live-news/live-news-v2/tools/gfstudio/fonts/Mukta-ExtraBold.ttf",
+                  "https://github.com/google/fonts/raw/main/ofl/mukta/Mukta-ExtraBold.ttf"):  # our own copy first
+            sh(f"curl -sfL --max-time 60 -o {FONT} {u}", check=False)
+            if os.path.exists(FONT) and os.path.getsize(FONT) > 10000: break
     return FONT if os.path.exists(FONT) and os.path.getsize(FONT) > 10000 else "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 def esc(t): return t.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\u2019").replace("%", "\\%")
 
@@ -829,6 +834,51 @@ def assemble(plan, shot_files, music):
                "minutes": round(t_cursor / 60, 1)}, open(f"{W}/movie_meta.json", "w"), ensure_ascii=False)
     log("MOVIE READY", round(t_cursor / 60, 1), "min")
 
+# ---------------- quick film (one topic -> one finished 1-3 min video) ----------------
+def wrap(txt, n):
+    rows = [""]
+    for w in txt.split():
+        if rows[-1] and len(rows[-1]) + len(w) + 1 > n: rows.append(w)
+        else: rows[-1] = (rows[-1] + " " + w).strip()
+    return rows
+
+def quick_film(plan, shot_files, music):
+    """Join the shots in order: each lasts as long as its narration, with captions, ducked music and a -14 LUFS master."""
+    tall = CFG.get("aspect", "9:16") == "9:16"; vw, vh = (1080, 1920) if tall else (1920, 1080)
+    d = "/tmp/quick"; os.makedirs(d, exist_ok=True)
+    if get_font() != FONT: raise RuntimeError("Hindi font not downloaded")  # never publish captions as empty boxes
+    shots = plan["scenes"][0]["shots"]; have = sorted(shot_files); clip_d = FRAMES / FPS; segs = []; total = 0.0
+    if len(have) < max(3, len(shots) * 0.7): raise RuntimeError(f"only {len(have)}/{len(shots)} shots rendered")
+    fem = plan.get("voice") == "female"
+    edge, kv = ("hi-IN-SwaraNeural", KV["female"][0]) if fem else ("hi-IN-MadhurNeural", NARRATOR)
+    fs, y = (62, 1330) if tall else (54, 860)
+    for s in shots:
+        src = shot_files.get(s["id"]) or shot_files[min(have, key=lambda i: abs(i - s["id"]))]
+        a = f"{d}/a{s['id']}.mp3"
+        if not tts(s["line_hi"], a, edge, "+0Hz", "-4%", kv): raise RuntimeError(f"no voice for shot {s['id']}")
+        D = max(3.0, dur(a) + 0.45); slow = min(1.8, max(1.0, D / clip_d))
+        cap = text_png(f"{d}/c{s['id']}.png", (vw, vh), [(r, fs, (255, 255, 255, 255), y + i * int(fs * 1.35), 5) for i, r in enumerate(wrap(s["line_hi"], 24 if tall else 48)[:4])])
+        mi = f"minterpolate=fps={int(round(FPS * slow))}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1," if slow > 1.15 else ""
+        o = f"{d}/s{s['id']:03d}.mp4"
+        sh(["ffmpeg", "-y", "-i", src, "-loop", "1", "-i", cap, "-i", a, "-filter_complex",
+            f"[0:v]{mi}setpts={slow:.3f}*PTS,fps={FPS},tpad=stop_mode=clone:stop_duration={max(0, D - clip_d * slow) + 0.1:.2f},"
+            f"scale={vw}:{vh}:force_original_aspect_ratio=increase:flags=lanczos,crop={vw}:{vh},setsar=1,eq=contrast=1.05:saturation=1.08[b];"
+            f"[b][1:v]overlay=0:0,format=yuv420p[v];[2:a]adelay=120|120,aresample=48000,apad[a]", "-map", "[v]", "-map", "[a]", "-t", f"{D:.2f}",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", o])
+        segs.append(o); total += D; log(f"joined shot {s['id'] + 1}/{len(shots)}")
+    open(f"{d}/l.txt", "w").write("".join(f"file '{p}'\n" for p in segs))
+    sh(f"ffmpeg -y -f concat -safe 0 -i {d}/l.txt -c copy {d}/body.mp4")
+    total = dur(f"{d}/body.mp4"); mus = music.get(plan.get("mood")) or next(iter(music.values()))
+    sh(["ffmpeg", "-y", "-i", f"{d}/body.mp4", "-stream_loop", "-1", "-i", mus, "-filter_complex",
+        f"[0:a]asplit=2[v][k];[1:a]aresample=48000,volume=0.32,afade=t=in:d=1,afade=t=out:st={max(0, total - 2):.2f}:d=2[m0];"
+        "[m0][k]sidechaincompress=threshold=0.015:ratio=6:attack=25:release=450[m];[v][m]amix=inputs=2:normalize=0:duration=first,"
+        "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]", "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        "-t", f"{total:.2f}", "-movflags", "+faststart", f"{W}/video.mp4"])
+    th = text_png(f"{d}/t.png", (vw, vh), [(plan.get("thumb") or plan["title"], 150, (255, 221, 64, 255), int(vh * 0.68), 9)])
+    sh(["ffmpeg", "-y", "-ss", "1.5", "-i", shot_files[have[0]], "-i", th, "-frames:v", "1", "-filter_complex",
+        f"[0:v]scale={vw}:{vh}:force_original_aspect_ratio=increase,crop={vw}:{vh}[b];[b][1:v]overlay=0:0", "-q:v", "3", f"{W}/thumbnail.jpg"])
+    return round(total, 1)
+
 # ---------------- main ----------------
 def main():
     log("mode", MODE, "budget", BUDGET, "cfg", json.dumps({k: v for k, v in CFG.items() if k != "seed"}))
@@ -840,6 +890,14 @@ def main():
             {"id": 1, "scene": 0, "prompt": "Drone shot over a golden palace in Rajasthan at dawn, birds flying, epic cinematic lighting, Indian feature film, highly detailed"}]}]}
         made = render_shots(plan, set(), BUDGET - 3)
         json.dump({"made": made, **PROGRESS, "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))
+        return
+    if MODE == "quick":
+        plan = CFG["plan"]
+        made = render_shots(plan, set(), BUDGET - 15)
+        files = {i: f"{W}/shots/shot_{i:04d}.mp4" for i in made}
+        make_music(f"{W}/music", plan.get("mood")); music = {os.path.basename(f)[:-4]: f for f in glob.glob(f"{W}/music/*.wav")}
+        secs = quick_film(plan, files, music)
+        json.dump({"made": len(made), "n_shots": plan["n_shots"], "seconds": secs, **PROGRESS, "minutes": round(mins(), 1)}, open(f"{W}/progress.json", "w"))
         return
     if MODE == "render":
         if plan_f: plan = json.load(open(plan_f))

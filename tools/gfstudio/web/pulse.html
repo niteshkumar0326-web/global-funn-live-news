@@ -91,7 +91,7 @@ function modeNote(){
 function home(){
   const ps = S.posts, due = ps.filter(p=>p.status==="due"), sch = ps.filter(p=>p.status==="scheduled"), fail = ps.filter(p=>p.status==="failed");
   const con = S.channels.filter(c=>c.connected).length;
-  M(`${modeNote()}<p></p><div class="grid">
+  M(`${filmCard()}${modeNote()}<p></p><div class="grid">
     <div class="stat"><span class="mut">Channels connected</span><b>${con} / ${S.channels.length}</b></div>
     <div class="stat"><span class="mut">Scheduled</span><b>${sch.length}</b></div>
     <div class="stat"><span class="mut">Due (upload karna hai)</span><b style="color:var(--warn)">${due.length}</b></div>
@@ -100,6 +100,25 @@ function home(){
     ${fail.length ? `<div class="card"><h2>❌ Fail hue</h2>${fail.map(postRow).join("")}</div>` : ""}
     <div class="card"><h2>📅 Aage kya jayega</h2>${sch.slice(0,6).map(postRow).join("") || '<p class="mut">Kuch scheduled nahi. Videos tab se plan kijiye.</p>'}</div>
     ${con ? "" : `<div class="card"><h2>👉 Shuru kaise karein</h2><ol class="mut"><li>Settings mein Google Client ID/Secret daaliye</li><li>Channels tab mein har channel par "Connect" dabaiye</li><li>Videos tab se video plan kijiye</li></ol></div>`}`);
+}
+const FILM_ST = {queued:"✍️ Script likhi ja rahi hai",written:"⏳ GPU ka intezaar",pushed:"🎬 Video ban raha hai",running:"🎬 Video ban raha hai",ready:"✅ Taiyar",planned:"📅 Taiyar, upload plan ho gaya",failed:"❌ Nahi bana"};
+function filmCard(){
+  const fs = (S.cmdfilm||{}).films || [];
+  return `<div class="card"><h2>🎬 Topic do, video lo</h2><p class="mut">Topic likhiye. Script, chalte scene, Hindi awaaz, caption aur music apne aap banenge.</p>
+   <label for="f_topic">Topic</label><textarea id="f_topic" maxlength="300" style="min-height:70px" placeholder="Jaise: Kedarnath mandir ki kahani, subah ka drishya"></textarea>
+   <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div><label for="f_min">Length</label><select id="f_min"><option value="0.5">30 second</option><option value="1" selected>1 minute</option><option value="2">2 minute</option><option value="3">3 minute</option></select></div>
+    <div><label for="f_asp">Size</label><select id="f_asp"><option value="9:16">Short / Reel (khada)</option><option value="16:9">Long video (chauda)</option></select></div>
+    <div><label for="f_voice">Awaaz</label><select id="f_voice"><option value="male">Purush</option><option value="female">Mahila</option></select></div>
+    <div><label for="f_slot">Banne ke baad</label><select id="f_slot"><option value="">Sirf bana do, upload nahi</option>${S.channels.map(c=>`<option value="${esc(c.slot)}">Upload: ${esc(c.name)}</option>`).join("")}</select></div></div>
+   <p></p><button class="btn" id="f_go" onclick="filmMake()">Video banao</button>
+   ${fs.map(f=>`<div class="post" style="margin-top:8px"><b>${esc(f.title||f.topic)}</b><div class="mut">${FILM_ST[f.state]||esc(f.state)}${f.seconds?` · ${Math.round(f.seconds)} sec`:""}${f.publish_at?` · ${fmt(f.publish_at)}`:""}</div>
+     ${f.error?`<div class="mut" style="color:#fca5a5">${esc(f.error)}</div>`:""}${f.video?`<div class="row" style="margin-top:6px"><a class="btn s" href="${V}/out/${esc(f.video)}" target="_blank" rel="noopener">▶ Dekhein</a></div>`:""}</div>`).join("")}</div>`;
+}
+async function filmMake(){
+  const g = id => document.getElementById(id), b = g("f_go"); b.disabled = true;
+  try { await api("/api/pulse/cmdfilm_make",{topic:g("f_topic").value,minutes:+g("f_min").value,aspect:g("f_asp").value,voice:g("f_voice").value,slot:g("f_slot").value}); toast("Shuru ho gaya"); boot(); }
+  catch(e){ toast(e.message); b.disabled = false; }
 }
 function postRow(p){
   const src = p.src ? `${V}/out/${p.src}` : "";
