@@ -11,6 +11,19 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-28 14:35 IST — Antigravity — Workspace health check & cross-repo sync
+- Done:
+  - Audited all three connected repos (`global-funn-live-news`, `global-funn-ai`, `global-funn-cloud-autopilot`); all working trees clean on `main` and up to date with `origin/main`.
+  - Verified `global-funn-cloud-autopilot` latest Tech Unboxing workflow (`daily_tech_unboxing_cloud.yml`, run `52259089524`, commit `c043217`) succeeded in 6m 43s: rendered 3D Cinematic [LONG] Nothing Phone (4c) 5G (`104.7s`, `44.3 MB`) via `global-funn-ai` (Gemini `gemini-flash-lite-latest`), recovered cleanly from two transient Edge TTS `1006` disconnects via retry, and uploaded https://youtu.be/hsQN0qCRFxg to `@niteshkumar0326`. Python syntax check (`py_compile`) passed on all root scripts.
+  - Verified `global-funn-live-news` CreatorPulse render worker (`52210487255`) succeeded earlier today (23m 44s) after moving cron off `:00` (`baf6b54`).
+  - Verified `ai.globalfunn.in` (`global-funn-ai`, commit `f68284e` Aurora Glass theme): `/`, `/chat`, `/deploy` return HTTP `200`; `/api/chat` returns `405` (POST-only); `/api/health` returns `ok: true` (version `12.4.0`, all 12 provider flags `true`, cached timestamp `2026-12-27T09:48:11.713Z`). Note: `/api/connectors/status` returns `404` because that route is not present in the current `src/app/api/` layout.
+- Branch / PR: `global-funn-live-news` `main` (this HANDOFF update only).
+- Next:
+  - Configure `YT_TOKEN_NEWS_JSON` in `global-funn-cloud-autopilot` GitHub Secrets (by running `auth_news_channel.py` locally with a browser) so scheduled `daily_3plus3_cloud.yml` runs upload to `@GLOBALFUNNLiveNews` (`UCmcZKg3Ab7N2yGsshxrqtgQ`) instead of falling back to dry-run.
+  - Optional: add `PEXELS_API_KEY` / `PIXABAY_API_KEY` / direct LLM fallback secrets in `global-funn-cloud-autopilot` if desired.
+  - Keep human editorial review gate active for news bulletins (1 active strike note expires 4 Jan 2027 — avoid mass/duplicate AI content).
+- Blocked / needs user: Google OAuth token generation (`YT_TOKEN_NEWS_JSON`) requires interactive browser login on the user's machine.
+
 ### 2026-11-29 19:10 IST — Claude — Live News bulletin produced + GLOBAL FUNN AI connector fixes deployed
 - Done:
   - GLOBAL FUNN AI (separate app, /home/claude/global-funn-ai, Vercel project prj_YxBgxFsirdslm7p3kzFg0WRjFv8s): fixed dead NVIDIA/DeepSeek model IDs and added a Groq rate-limit fallback in lib/llm.ts; replaced the hardcoded "connected" Connectors page with a live `/api/connectors/status` check. Deployed to production, confirmed READY at ai.globalfunn.in (deployment dpl_2upDD1BMydMbCyVDSSQHwzCzmG9q).
