@@ -163,17 +163,30 @@ def info():
 
 
 # ---------------- posting ----------------
-def meta_file(src):
-    """a 1080x1920 copy for Meta (4K uploads are bigger than Reels need and can be refused)"""
-    d = os.path.dirname(src); c = os.path.join(d, "short_1080.mp4")
-    if os.path.exists(c): return c
+def media_ok(path):
+    """does this file meet the Reels spec as it is? (H.264 4:2:0, 1080x1920 at most, AAC up to 48 kHz)"""
     try:
-        h = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=p=0", src], text=True).strip())
-    except Exception: h = 0
-    if h and h <= 1920: return src
-    subprocess.run(["nice", "-n", "15", "ffmpeg", "-y", "-v", "error", "-i", src, "-vf", "scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "21", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", c], check=True)
-    return c
+        d = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height,sample_rate", "-of", "json", path], text=True))
+        v = next(x for x in d["streams"] if x["codec_type"] == "video"); a = next((x for x in d["streams"] if x["codec_type"] == "audio"), None)
+        return (v["codec_name"] == "h264" and v["pix_fmt"] == "yuv420p" and v["height"] <= 1920 and v["width"] <= 1080
+                and (a is None or (a["codec_name"] == "aac" and int(a["sample_rate"]) <= 48000)))
+    except Exception: return False
+
+
+def meta_file(src):
+    """the copy sent to Meta: the original when it meets the Reels spec, else a clean 1080x1920 version. Instagram refuses
+    4:4:4 colour and 96 kHz sound ("ProcessingFailedError"), which the cinematic pass used to write"""
+    d = os.path.dirname(src)
+    for f in (os.path.join(d, "short_1080.mp4"), src):
+        if os.path.exists(f) and media_ok(f): return f
+    c = os.path.join(d, "short_meta.mp4")
+    if os.path.exists(c) and os.path.getmtime(c) >= os.path.getmtime(src) and media_ok(c): return c
+    tmp = c + ".tmp.mp4"
+    subprocess.run(["nice", "-n", "15", "ffmpeg", "-y", "-v", "error", "-i", src, "-vf",
+                    "scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:-1:-1,setsar=1,format=yuv420p",
+                    "-r", "30", "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "21", "-maxrate", "12M", "-bufsize", "24M", "-g", "60",
+                    "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", tmp], check=True, timeout=1800)
+    os.replace(tmp, c); return c
 
 
 def caption(p):
@@ -191,16 +204,30 @@ def fb_reel(page, path, text):
 
 
 def ig_reel(page, path, text):
-    c = graph(f"{page['ig_id']}/media", "POST", {"media_type": "REELS", "upload_type": "resumable", "caption": text,
-                                                   "share_to_feed": "true", "access_token": page["token"]})
-    rupload(c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{GV}/{c['id']}", page["token"], path)
+    """publish a Reel. Instagram sometimes fails to process a good file, so a failed attempt starts again with a new
+    container; the last attempt lets Instagram fetch the file from our public link instead. Nothing is public until
+    media_publish, so attempts that fail before it can never post twice"""
+    for i, wait in enumerate((60, 180, 0)):
+        try: cid = ig_container(page, path, text, by_link=(i == 2)); break
+        except Exception as e:
+            if i == 2: raise
+            log("IG attempt", i + 1, "failed, trying again:", str(e)[:200]); time.sleep(wait)
+    return graph(f"{page['ig_id']}/media_publish", "POST", {"creation_id": cid, "access_token": page["token"]})["id"]
+
+
+def ig_container(page, path, text, by_link=False):
+    q = {"media_type": "REELS", "caption": text, "share_to_feed": "true", "access_token": page["token"]}
+    if by_link: q["video_url"] = pulse.PUBLIC_BASE + "/out/" + urllib.parse.quote(os.path.relpath(path, pulse.OUT))
+    else: q["upload_type"] = "resumable"
+    c = graph(f"{page['ig_id']}/media", "POST", q)
+    if not by_link: rupload(c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{GV}/{c['id']}", page["token"], path)
     for _ in range(60):  # Instagram processes the video before it can be published
         s = graph(c["id"], params={"fields": "status_code,status", "access_token": page["token"]})
         if s.get("status_code") == "FINISHED": break
         if s.get("status_code") == "ERROR": raise RuntimeError("Instagram processing error: " + str(s.get("status", ""))[:200])
         time.sleep(10)
     else: raise RuntimeError("Instagram processing took too long")
-    return graph(f"{page['ig_id']}/media_publish", "POST", {"creation_id": c["id"], "access_token": page["token"]})["id"]
+    return c["id"]
 
 
 def fb_link(page, yt_id, text):
@@ -233,19 +260,20 @@ def telegram(post):
 
 def share(post):
     """post one uploaded video to the channel's Facebook Page / Instagram / Telegram; returns fields to store on the post"""
-    out = telegram(post)
+    out = {} if post.get("tg") else telegram(post)  # a retry sends only what is still missing, never a second copy
     c = next((x for x in pulse.slots() if x["slot"] == post["slot"]), {})
     page = next((p for p in acct().get("pages", []) if p["id"] == c.get("fb_page")), None)
     if not (c.get("meta_on") and page): return out
     if post.get("kind") not in ("short", "bgm_short"):  # long video: link post on the Page (only once the video is public)
-        if pulse.settings().get("audited") and post.get("yt_id"):
+        if pulse.settings().get("audited") and post.get("yt_id") and not post.get("fb_id"):
             try: out["fb_id"] = fb_link(page, post["yt_id"], caption(post)); log("FB link post", post["id"], out["fb_id"])
             except Exception as e: out["fb_error"] = str(e)[:300]; log("FB link fail", post["id"], e)
         return out
     path = meta_file(f"{pulse.OUT}/{post['src']}"); text = caption(post)
-    try: out["fb_id"] = fb_reel(page, path, text); log("FB reel", post["id"], out["fb_id"])
-    except Exception as e: out["fb_error"] = str(e)[:300]; log("FB fail", post["id"], e)
-    if page.get("ig_id") and c.get("meta_ig", True):
+    if not post.get("fb_id"):
+        try: out["fb_id"] = fb_reel(page, path, text); log("FB reel", post["id"], out["fb_id"])
+        except Exception as e: out["fb_error"] = str(e)[:300]; log("FB fail", post["id"], e)
+    if page.get("ig_id") and not post.get("ig_id") and c.get("meta_ig", True):
         try: out["ig_id"] = ig_reel(page, path, text); log("IG reel", post["id"], out["ig_id"])
         except Exception as e: out["ig_error"] = str(e)[:300]; log("IG fail", post["id"], e)
     return out
@@ -265,7 +293,10 @@ def worker():
                 with pulse.LOCK:
                     ps = pulse.posts()
                     for p in ps:
-                        if p["id"] == post["id"]: p.update(res)
+                        if p["id"] == post["id"]:
+                            p.update(res)
+                            for a, b in (("fb_id", "fb_error"), ("ig_id", "ig_error"), ("tg", "tg_error")):
+                                if res.get(a): p.pop(b, None)  # a successful retry clears the old error
                     pulse._save("posts.json", ps)
         except Exception: traceback.print_exc()
 

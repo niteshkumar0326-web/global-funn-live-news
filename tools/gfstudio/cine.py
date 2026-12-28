@@ -124,7 +124,7 @@ def vfilter(W, H, cut_t, P, dynamic=True):
     if P.get("bars") and W > H:
         b = int(H * P["bars"]) // 2 * 2
         fx += f",drawbox=x=0:y=0:w=iw:h={b}:color=black:t=fill,drawbox=x=0:y=ih-{b}:w=iw:h={b}:color=black:t=fill"
-    return cam + "," + look + fx
+    return cam + "," + look + fx + ",format=yuv420p"  # rgbashift turns the picture into RGB: go back to 4:2:0, 4:4:4 is refused by Instagram
 
 
 def leak_clip(path, W, H, secs=1.4, fps=24):
@@ -174,7 +174,7 @@ def finish(src, dst=None, profile="energetic"):
             cmd = ["ffmpeg", "-y", "-loglevel", "error", *ins, "-filter_complex",
                    f"{vchain};{af}", "-map", "[vo]", "-map", "[a]",
                    "-c:v", "libx264", "-preset", os.environ.get("CINE_PRESET", "veryfast"), "-crf", os.environ.get("CINE_CRF", "23"),
-                   "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out]
+                   "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", out]  # loudnorm would leave 96 kHz
             p = sh(["nice", "-n", "10"] + cmd)
             if p.returncode == 0 and os.path.getsize(out) > 10000: ok = True; break
             print("cine: retry", (p.stderr or "")[-300:], flush=True)
