@@ -339,20 +339,33 @@ def fc_slot(hint):
     return [hint] if any(c["slot"] == hint for c in sl) else []
 
 
-def fc_autopilot(today):
+MORE_HOUR = int(os.environ.get("MORE_HOUR", "9"))  # owner 29 Dec: the newer channels need more content, so a second video a day is made from this hour
+
+
+def more_for_new_channels(today, t=None):
+    """second daily batch for the newer channels only (one more long video + its Short each); the evening batch is the first.
+    Setting fc_new_second = off stops it."""
+    t = t or now()
+    if not MORE_HOUR <= t.hour < 23 or STATE.get("fc_more_day") == today: return
+    if str(pulse.settings().get("fc_new_second") or "on").lower() in ("0", "off", "no"): return
+    STATE["fc_more_day"] = today; save_state(STATE)
+    fc_autopilot(today, only_new=True); log("second batch for the newer channels started")
+
+
+def fc_autopilot(today, only_new=False):
     """every day: take the next FunnCut topics (one per channel kind), write each timeline with Gemini in the background,
     then queue the render. Settings: fc_per_day (default 3, 0 = off)."""
     n = int(str(pulse.settings().get("fc_per_day") or "3") or 3)
-    if n <= 0: return
+    if n <= 0 and not only_new: return
     done = STATE.setdefault("fc_topics_done", [])
     turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "gf", "comedy", "movie"]; picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
-    for i in range(len(kinds)):
+    for i in range(0 if only_new else len(kinds)):
         if len(picks) >= n: break
         k = kinds[(turn + i) % len(kinds)]
         t = next((t for t in allt if t["ch"] == k and t not in picks), None)
         if t and fc_slot(k): picks.append(t)
-    STATE["fc_turn"] = (turn + 1) % len(kinds)
+    if not only_new: STATE["fc_turn"] = (turn + 1) % len(kinds)
     fresh = []  # newer channels: each gets its own video every day (setting fc_new_channels = off stops them)
     if str(pulse.settings().get("fc_new_channels") or "on").lower() not in ("0", "off", "no"):
         for k in NEW_KINDS:
@@ -401,7 +414,7 @@ def fc_autopilot(today):
                 if i == 0: time.sleep(120)
             time.sleep(20)
     if fresh: threading.Thread(target=one_by_one, daemon=True).start()
-    if str(pulse.settings().get("fc_news") or "off").lower() in ("1", "on", "yes") and STATE.get("fc_news_day") != today:  # off: news lives on the 24x7 live stream
+    if not only_new and str(pulse.settings().get("fc_news") or "off").lower() in ("1", "on", "yes") and STATE.get("fc_news_day") != today:  # off: news lives on the 24x7 live stream
         STATE["fc_news_day"] = today; save_state(STATE)
         def news():  # daily Tech News bulletin for GLOBAL FUNN from today's headlines
             import funncut
@@ -710,6 +723,8 @@ def worker():
                     STATE["thumb_chk"] = time.time()
                     try: pulse.thumb_retry()
                     except Exception as e: log("thumb retry", e)
+                try: more_for_new_channels(today)
+                except Exception as e: log("second batch", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = max(int(os.environ.get("PER_DAY", "2")), 4)  # GLOBAL FUNN: several topics a day (advanced features on)

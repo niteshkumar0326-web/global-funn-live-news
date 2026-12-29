@@ -96,3 +96,49 @@ travel | 5 | cinematic | Leh Ladakh — pehli baar jaane walon ki guide || wiki:
 travel | 5 | cinematic | Rann of Kutch — safed registan ka raaz || wiki:Rann of Kutch
 travel | 5 | cinematic | Andaman — neele paani ke dweep || wiki:Andaman Islands
 travel | 5 | cinematic | Bali — kam budget mein videsh yatra ki shuruaat || wiki:Bali
+# second batch for the newer channels (29 Dec)
+techai | 5 | tech | AI photo kaise banata hai — shabdon se tasveer tak ka safar || wiki:Text-to-image model
+techai | 5 | tech | Face Unlock chehra kaise pehchanta hai? || wiki:Facial recognition system
+techai | 5 | tech | 5G ke baad 6G — kya badlega? || wiki:6G
+techai | 5 | tech | Drone kaise udta hai — chaar pankhon ka vigyan || wiki:Unmanned aerial vehicle
+techai | 5 | tech | GPS ko kaise pata aap kahan ho? || wiki:Global Positioning System
+techai | 5 | tech | AI chip kya hai — GPU itna zaroori kyon ho gaya? || wiki:Graphics processing unit
+techai | 5 | tech | 3D Printer se ghar kaise banta hai? || wiki:Construction 3D printing
+techai | 5 | tech | Machine Learning kya hai — computer khud kaise seekhta hai? || wiki:Machine learning
+gaming | 5 | cinematic | Mario ki kahani — ek plumber duniya ka hero kaise bana? || wiki:Super Mario
+gaming | 5 | cinematic | Space Invaders — woh game jisne arcade ka daur shuru kiya || wiki:Space Invaders
+gaming | 5 | cinematic | Chess mein computer ne champion ko kaise haraya? || wiki:Deep Blue versus Garry Kasparov
+gaming | 5 | cinematic | PlayStation ki shuruaat kaise hui? || wiki:PlayStation (console)
+gaming | 5 | cinematic | Nintendo — taash ke patton se gaming ki badshahat tak || wiki:Nintendo
+gaming | 5 | cinematic | Pong — duniya ke pehle mashhoor video game ki kahani || wiki:Pong
+gaming | 5 | cinematic | Pokemon GO ne logon ko ghar se bahar kaise nikala? || wiki:Pokémon Go
+gaming | 5 | cinematic | Snake game — purane phone ka sabse yaadgaar khel || wiki:Snake (video game genre)
+kitchen | 4 | cinematic | Rajma Chawal — gaadhi gravy ka sahi tareeka
+kitchen | 4 | cinematic | Naram Idli ghar par — batter ka sahi hisaab
+kitchen | 4 | cinematic | Veg Pulao ek hi bartan mein — khile chawal
+kitchen | 4 | cinematic | Aloo Gobi ki sookhi sabzi — jo geeli na ho
+kitchen | 4 | cinematic | Poha jo chipke nahi — 10 minute ka nashta
+kitchen | 4 | cinematic | Besan ka Cheela — kurkura aur naram dono
+kitchen | 4 | cinematic | Gajar ka Halwa — ghar par halwai jaisa swad
+kitchen | 4 | cinematic | Kadhi Pakora — kadhi phate nahi, pakode naram rahein
+health | 4 | cinematic | Paani kab aur kaise piyein — aam samajh || wiki:Drinking water
+health | 4 | cinematic | Lambe samay baithe rehna — beech beech mein uthna kyon zaroori? || wiki:Sedentary lifestyle
+health | 4 | cinematic | Subah ki stretching — aasan shuruaat || wiki:Stretching
+health | 4 | cinematic | Daant saaf karne ka sahi tareeka || wiki:Tooth brushing
+health | 4 | cinematic | Screen time aur aankhon ka aaram — roz ki aadatein || wiki:Screen time
+lifestyle | 4 | cinematic | Fridge organize karne ke 6 aasan tareeke
+lifestyle | 4 | cinematic | Balcony ko chhota garden banao — kam kharch mein
+lifestyle | 4 | cinematic | Kapde lambe samay naye jaise rakhne ki 7 aadatein
+lifestyle | 4 | cinematic | Mehmaan aane se pehle 20 minute mein ghar taiyaar
+lifestyle | 4 | cinematic | Bachchon ke khilone samet kar rakhne ke 5 idea
+lifestyle | 4 | cinematic | Purane dabbe aur jar se sundar storage banao
+lifestyle | 4 | cinematic | Diwar sajane ke 6 saste tareeke — bina keel ke
+lifestyle | 4 | cinematic | Safar ke liye bag pack karne ki smart tricks
+travel | 5 | cinematic | Coorg — coffee ke baagon ki sair || wiki:Kodagu district
+travel | 5 | cinematic | Udaipur — jheelon ka shehar || wiki:Udaipur
+travel | 5 | cinematic | Spiti Valley — thande registan ka safar || wiki:Spiti
+travel | 5 | cinematic | Netarhat — Jharkhand ki pahadi rani || wiki:Netarhat
+travel | 5 | cinematic | Kaziranga — ek seeng wale gende ka ghar || wiki:Kaziranga National Park
+travel | 5 | cinematic | Ajanta ki gufayein — patthar mein bani kala || wiki:Ajanta Caves
+travel | 5 | cinematic | Darjeeling — chai, pahad aur toy train || wiki:Darjeeling
+travel | 5 | cinematic | Khajjiar — Himachal ka hara maidan || wiki:Khajjiar

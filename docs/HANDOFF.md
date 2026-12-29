@@ -2,6 +2,12 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-29 18:05 IST — Claude — Newer channels: two videos a day instead of one
+- Owner: all newer channels need content. runner.more_for_new_channels(): from MORE_HOUR (9:00 IST) one more FunnCut video + Short per newer channel a day, next to the 20:00 batch. CreatorPulse setting fc_new_second = off stops it. On the day of deploy it runs at once.
+- 45 new topics (techai, gaming, kitchen, health, lifestyle, travel); every wiki source was checked to exist.
+- GitHub repo global-funn-cloud-autopilot: workflow daily_3plus3_cloud.yml disabled with the owner's go-ahead (it only made test news videos, never uploaded).
+- Kept at two a day on purpose: one YouTube strike is active until 4 Jan 2027.
+
 ### Template
 ```
 ### YYYY-MM-DD HH:MM IST — <tool> — <title>
