@@ -54,3 +54,12 @@ def test_one_bulletin_per_upload_until_the_stream_runs(monkeypatch):
     assert livetv._every_min() == 120
     cfg["news_upload_hours"] = "4"; assert livetv._every_min() == 240
     cfg["yt_stream_key"] = "k"; assert livetv._every_min() == 30
+
+
+def test_old_or_already_uploaded_bulletin_stays_home(tmp_path, monkeypatch):
+    import json, time, livetv
+    monkeypatch.setattr(livetv.pulse, "settings", lambda: {})
+    f = tmp_path / "u.json"; f.write_text(json.dumps(["a", "b"])); now = time.time()
+    assert livetv._old_news({"ids": ["a", "b"], "t": now}, str(f))
+    assert livetv._old_news({"ids": ["c"], "t": now - 9 * 3600}, str(f))
+    assert not livetv._old_news({"ids": ["b", "c"], "t": now}, str(f))

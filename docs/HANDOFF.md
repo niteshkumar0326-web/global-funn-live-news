@@ -11,6 +11,11 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 14:00 IST — Claude — GLOBAL FUNN Live News connected; no stale or repeated bulletins
+- Owner approved and the channel is connected in slot gn (13:43 IST). First upload oSJ18f0d91A was the 05:30 bulletin again, because the "last uploaded" memory did not survive a restart.
+- livetv.py: a bulletin already uploaded (uploaded_ids.json) or older than the upload pace + 1 h is not uploaded. New bulletins go out as soon as they are built.
+- Live News also answers 403 for thumbnails: phone verification needed there too (9 channels in all).
+
 ### 2026-12-29 13:45 IST — Claude — Make.com news uploader is off; news maker builds one bulletin per upload
 - Make.com scenario 9228717 "GLOBAL FUNN Live News 24x7 Auto-Publisher" (Drive to YouTube, every 30 min) switched to Inactive with the owner's approval. It was the last news route to GLOBAL FUNN.
 - livetv.py: without a stream key the maker runs once per upload (news_upload_hours, default 2 h) instead of every 30 min.

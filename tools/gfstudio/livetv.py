@@ -97,6 +97,14 @@ def _uploads_on():
     return not key() and str(s.get("news_upload") or "on").lower() not in ("0", "off", "no") and bool(news_slot())
 
 
+def _old_news(fr, idf):
+    """already uploaded (also before a restart), or too old to be called today's news"""
+    try: done = set(json.load(open(idf)))
+    except Exception: done = set()
+    ids = fr.get("ids") or []
+    return bool(ids and all(i in done for i in ids)) or time.time() - fr.get("t", 0) > (_upload_hours() + 1) * 3600
+
+
 def upload_bulletin():
     import datetime, shutil
     slot = news_slot()
@@ -108,7 +116,7 @@ def upload_bulletin():
         return
     src = os.path.join(LIVE, "fresh.mp4")
     if not os.path.exists(src) or (fr.get("minutes") or 0) < 4 or fr.get("count", 0) < 4: return
-    if fr.get("made") == STATE.get("last"): return
+    if fr.get("made") == STATE.get("last") or _old_news(fr, idf): return
     now = pulse.now(); vid = "news-" + now.strftime("%Y%m%d-%H%M"); d = os.path.join(pulse.OUT, vid); os.makedirs(d, exist_ok=True)
     shutil.copy(src, os.path.join(d, "video.mp4"))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "6", "-i", os.path.join(d, "video.mp4"), "-frames:v", "1", "-vf", "scale=1280:720",
@@ -172,7 +180,7 @@ def uploader():
             divert_news(); on = _uploads_on(); flag = os.path.join(LIVE, "uploads_off")
             if on and os.path.exists(flag): os.remove(flag)
             if not on and not os.path.exists(flag): open(flag, "w").close()
-            if on and time.time() - STATE["at"] >= every * 3600: upload_bulletin()
+            if on and time.time() - STATE["at"] >= every * 1800: upload_bulletin()  # the maker sets the pace; half of it as a floor, so a new bulletin goes out while it is news
         except Exception as e: log("news upload", e)
         time.sleep(300)
 
