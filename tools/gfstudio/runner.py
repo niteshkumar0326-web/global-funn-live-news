@@ -349,7 +349,7 @@ def fc_slot(hint):
     return [hint] if any(c["slot"] == hint for c in sl) else []
 
 
-MORE_HOURS = sorted(int(h) for h in os.environ.get("MORE_HOURS", "9,14").split(",") if h.strip())  # owner 29 Dec: 3 long + 3 Shorts a day on the newer channels
+MORE_HOURS = sorted(int(h) for h in os.environ.get("MORE_HOURS", "0,4").split(",") if h.strip())  # owner 29 Dec: 3 long + 3 Shorts a day on the newer channels; at night, because GitHub really wakes the render worker about 1-4 and 6-9 IST
 
 
 def more_for_new_channels(today, t=None):

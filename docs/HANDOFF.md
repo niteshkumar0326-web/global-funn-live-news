@@ -2,6 +2,10 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-29 19:00 IST - Claude - Extra batches moved to the night
+- Done: MORE_HOURS default is now 0:00 and 4:00 IST (was 9:00 and 14:00); the 20:00 batch stays. Why: GitHub fires render.yml every 3-10 hours, not every 10 minutes. From 23 to 29 Dec it woke about 1-4 and 6-9 IST nearly every day, so videos are ready before the day's posting times and rarely wait 8 h, after which the small VPS renders them itself.
+- Next: on 30 Dec about 10:00 IST check that both batches were rendered on GitHub.
+
 ### 2026-12-29 18:25 IST - Claude - Music (BGM) on two of the newer channels, from 5 Jan 2027
 - Done: owner chose the recommended way. GLOBAL FUNN Tech AI gets one "focus" and Global Gaming one new "gaming" music video plus its Short a day (`NEW_MUSIC`, `new_channel_music` in runner.py). The four Julie channels and GLOBAL FUNN stay without music. Starts after the YouTube strike ends (4 Jan).
 - Settings: `new_music = off` stops it, `new_music_from = YYYY-MM-DD` moves the start.

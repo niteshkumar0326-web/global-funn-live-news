@@ -12,6 +12,7 @@ def test_two_extra_batches_a_day_for_new_channels(env, monkeypatch):
     monkeypatch.setattr(funncut, "plan", lambda topic, *a, **k: made.append(topic) or {"title": topic, "desc": "", "scenes": [{}]})
     at = lambda h, d=30: datetime.datetime(2026, 12, d, h, 5)
     go = lambda h, d=30: r.more_for_new_channels(f"2026-12-{d}", at(h, d))
+    r.MORE_HOURS[:] = [9, 14]
     go(7); assert not made              # too early
     turn = r.STATE.get("fc_turn", 0)
     go(9); assert len(made) == 1        # only "julie travel" of the newer channels is connected here
@@ -20,6 +21,13 @@ def test_two_extra_batches_a_day_for_new_channels(env, monkeypatch):
     go(15, 31); go(16, 31); assert len(made) == 3  # engine was off in the morning: batches keep 3 hours between them
     go(18, 31); assert len(set(made)) == 4
     assert all(r.STATE["fc"][j[3:]]["slots"] == ["tv"] for j in r.STATE["queue"])
+
+
+def test_extra_batches_run_at_night(env, monkeypatch):
+    r, _ = env; ran = []
+    monkeypatch.setattr(r, "fc_autopilot", lambda day, only_new=False: ran.append(hour))
+    for hour in range(24): r.more_for_new_channels("2026-12-30", datetime.datetime(2026, 12, 30, hour, 5))
+    assert ran == [0, 4]
 
 
 def test_topic_list_is_clean(env):
