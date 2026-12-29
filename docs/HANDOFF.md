@@ -11,6 +11,17 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 11:00 IST — Claude — GLOBAL FUNN is tech only; news goes only to the Live News channel
+- Done:
+  - Cause: livetv.py uploaded a bulletin + Short to slot gf every ~2 h. News now needs a connected token whose channel id is UCmcZKg3Ab7N2yGsshxrqtgQ; otherwise it is not uploaded (pulse.upload refuses it too) and the maker stays off.
+  - Planned news posts on other channels move to the news channel, or leave the plan while it is not connected. The "GLOBAL FUNN Live News" slot (gn) is added to the saved channel list.
+  - Ajab Duniya videos no longer go to GLOBAL FUNN; they wait until setting ajab_slot names another channel.
+  - Out-of-memory crashes: a failed 4K bhajan render retries in 1080p and stops after 3 failures a day; failed autopilot videos (fc:auto) are retried like reviews.
+  - Tests: tools/gfstudio/tests/test_news_routing.py.
+- Branch / PR: live-news-v2.
+- Next: switch off or re-point the Make.com Drive uploader (files global_funn_live_news_*.mp4 still go to GLOBAL FUNN).
+- Blocked / needs user: connect GLOBAL FUNN Live News in CreatorPulse (Google sign-in); Make.com sign-in.
+
 ### 2026-12-28 22:45 IST — Claude — Weekly film on hold; unfinished film can be joined again
 - Done:
   - Owner asked to hold the weekly film so the GPU can make short videos: movie.start() switches it off once; "Weekly movie chalu" on the Settings page starts it again.

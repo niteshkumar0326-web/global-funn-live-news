@@ -105,9 +105,12 @@ def tick():
         if m.ID in s["made"] and rv.get(m.ID, 1) < SV and m.ID not in s.setdefault("planned", []):
             s["made"].remove(m.ID)  # re-render with the fixed renderer (not yet uploaded)
         if m.ID in s["audio"] and m.ID not in s["made"]:
-            out = f"{pulse.OUT}/show-{m.ID}"
+            out = f"{pulse.OUT}/show-{m.ID}"; day = datetime.date.today().isoformat()
+            fl = s.setdefault("render_fails", {}).get(m.ID) or {}; n = fl.get("n", 0)
+            if n >= 3 and fl.get("day") == day: continue  # a render that keeps dying must not take the whole engine down all day
             try:
-                subprocess.run([sys.executable, f"{HERE}/songvid.py", f, s["audio"][m.ID], out], check=True, timeout=5400)
+                subprocess.run([sys.executable, f"{HERE}/songvid.py", f, s["audio"][m.ID], out], check=True, timeout=5400,
+                               env={**os.environ, "SONG_4K": "0" if n else "1"})  # 4K needs ~3x the memory: after a failure use 1080p
                 try:
                     import cine
                     # a long naam-dhun loop (35 min) is too big to finish in memory on the VPS: that OOM-killed the whole engine
@@ -115,8 +118,9 @@ def tick():
                     if not getattr(m, "LOOP_MINUTES", 0): cine.finish(f"{out}/video.mp4", f"{out}/video.mp4", "story")
                     cine.finish(f"{out}/short.mp4", f"{out}/short.mp4", "calm")
                 except Exception as e: log("cine skip", e)
-                s["made"].append(m.ID); rv[m.ID] = SV; save(s); log("song video ready", m.ID)
-            except Exception: log("song render fail", m.ID, traceback.format_exc()[-600:])
+                s["made"].append(m.ID); rv[m.ID] = SV; s["render_fails"].pop(m.ID, None); save(s); log("song video ready", m.ID)
+            except Exception:
+                s["render_fails"][m.ID] = {"n": n + 1, "day": day}; save(s); log("song render fail", m.ID, traceback.format_exc()[-600:])
     # upload: only after Nitesh approved (he listened to the first bhajan on 24 Dec and said upload; later ones go automatically)
     auto = str(pulse.settings().get("songs_autoplan") or "on").lower() not in ("0", "off", "no", "false")
     for f, m in bhajans():

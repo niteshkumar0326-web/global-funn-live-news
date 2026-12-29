@@ -78,7 +78,7 @@ def main(ep_path, audio, out):
     D = dur(audio)
     arts = load_art(ep, 1280, 720)
     is_julie = "julie" in str(getattr(ep, "CHANNEL", "")).lower()
-    up_long = (3840, 2160)  # Always render devotional music videos in 4K UHD for maximum YouTube bitrate
+    up_long = (3840, 2160) if os.environ.get("SONG_4K", "1") != "0" else (1920, 1080)  # 4K UHD for the best YouTube bitrate; 1080p after a failed (out of memory) render
     loop_min = float(getattr(ep, "LOOP_MINUTES", 0) or 0)
     if loop_min > D / 60 + 1:
         # long dhun: the take repeats with 5 s crossfades (its silent intro and tail cut off) into one long track, and one

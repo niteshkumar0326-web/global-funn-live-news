@@ -6,12 +6,43 @@ import pulse
 
 LIVE = os.path.join(pulse.DATA, "live"); SRC = os.environ.get("LIVE_SRC", "/tmp/repo/tools/live_vps")
 PROCS = {}
+NEWS_CHANNEL_ID = "UCmcZKg3Ab7N2yGsshxrqtgQ"  # @GLOBALFUNNLiveNews: the only channel that may get news (owner, 29 Dec: GLOBAL FUNN = tech only)
 
 
 def log(*a): print("[livetv]", *a, flush=True)
 
 
 def key(): return (pulse.settings().get("yt_stream_key") or "").strip()
+
+
+def news_slot():
+    """slot whose connected Google token really belongs to the Live News channel; None until the owner connects it"""
+    for c in pulse.slots():
+        if (pulse.token(c["slot"]) or {}).get("channel_id") == NEWS_CHANNEL_ID: return c["slot"]
+    return None
+
+
+def ensure_news_channel():
+    """the saved channel list may be older than the Live News entry: add it, so it can be connected in CreatorPulse"""
+    with pulse.LOCK:
+        cs = pulse.slots()
+        if any(c["slot"] == "gn" or c.get("channel_id") == NEWS_CHANNEL_ID for c in cs): return
+        cs.append({**next(c for c in pulse.DEFAULT_SLOTS if c["slot"] == "gn"), "autoplan": False})
+        pulse._save("channels.json", cs); log("GLOBAL FUNN Live News added to the channel list")
+
+
+def divert_news():
+    """planned news uploads on any other channel move to the Live News channel, or leave the plan while it is not connected"""
+    ns = news_slot()
+    with pulse.LOCK:
+        ps = pulse.posts(); keep, n = [], 0
+        for p in ps:
+            if p.get("src", "").startswith("news-") and p["status"] in ("scheduled", "due") and p["slot"] != ns:
+                n += 1
+                if not ns: continue
+                p["slot"] = ns
+            keep.append(p)
+        if n: pulse._save("posts.json", keep); log("news uploads", "moved to the news channel:" if ns else "taken off the plan (news channel not connected):", n)
 
 
 def _spawn(name, script, extra):
@@ -35,7 +66,7 @@ def worker():
         try:
             live = str(pulse.settings().get("live_news") or "on").lower() not in ("0", "off", "no")
             for name, script in (("maker", "maker_v3.py"), ("streamer", "streamer.py")):
-                on = live and (name == "maker" or bool(key()))  # the bulletin is made ahead, so it is ready the moment the key is saved
+                on = live and (bool(key()) or (name == "maker" and _uploads_on()))  # nowhere to publish = no maker: it used the memory other renders need
                 p = PROCS.get(name)
                 if on and (p is None or p.poll() is not None):
                     if p is not None: log(name, "exited", p.returncode, "- restarting")
@@ -49,14 +80,16 @@ def worker():
 
 
 def _uploads_on():
-    """until the 24x7 live stream runs (no stream key yet), the newest bulletin is also uploaded to GLOBAL FUNN as a video
-    every few hours; the moment the key is saved, news goes to the live stream only (setting news_upload: off stops it too)"""
+    """until the 24x7 live stream runs (no stream key yet), the newest bulletin is uploaded to the Live News channel (never
+    to GLOBAL FUNN) every few hours, once that channel is connected; the moment the key is saved, news goes to the live stream only (setting news_upload: off stops it too)"""
     s = pulse.settings()
-    return not key() and str(s.get("news_upload") or "on").lower() not in ("0", "off", "no")
+    return not key() and str(s.get("news_upload") or "on").lower() not in ("0", "off", "no") and bool(news_slot())
 
 
 def upload_bulletin():
     import datetime, shutil
+    slot = news_slot()
+    if not slot: return
     st = json.load(open(os.path.join(LIVE, "status.json"), encoding="utf-8"))
     fr = st.get("fresh") or {}; idf = os.path.join(LIVE, "uploaded_ids.json")
     if not os.path.exists(idf):  # first run: the stories of the bulletin already uploaded count as done
@@ -82,14 +115,14 @@ def upload_bulletin():
             "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
             chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
     desc = with_sources(desc, fr.get("srcs") or [])
-    pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
+    pulse.add_post({"slot": slot, "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
     sh = os.path.join(LIVE, "fresh_short.mp4"); si = fr.get("short") or {}
     if si.get("title") and os.path.exists(sh) and time.time() - si.get("made", 0) < 3 * 3600:
         shutil.copy(sh, os.path.join(d, "short.mp4"))
-        pulse.add_post({"slot": os.environ.get("TOPIC_SLOT", "gf"), "kind": "short", "src": f"{vid}/short.mp4", "title": si["title"][:90],
-                        "desc": f"{si['title']}\nपूरी खबर और बाकी बड़ी खबरें GLOBAL FUNN चैनल पर। शोर नहीं, सीधी बात।\n#Shorts #HindiNews #News #GlobalFunn",
+        pulse.add_post({"slot": slot, "kind": "short", "src": f"{vid}/short.mp4", "title": si["title"][:90],
+                        "desc": f"{si['title']}\nपूरी खबर और बाकी बड़ी खबरें GLOBAL FUNN Live News चैनल पर। शोर नहीं, सीधी बात।\n#Shorts #HindiNews #News #GlobalFunn",
                         "tags": ["hindi news", "news shorts", "breaking news", "GLOBAL FUNN news"], "ai": True,
                         "publish_at": (now + datetime.timedelta(minutes=40)).isoformat(timespec="minutes")})
         log("news short queued:", vid)
@@ -125,7 +158,7 @@ def uploader():
     while True:
         try:
             every = float(pulse.settings().get("news_upload_hours") or 2)
-            on = _uploads_on(); flag = os.path.join(LIVE, "uploads_off")
+            divert_news(); on = _uploads_on(); flag = os.path.join(LIVE, "uploads_off")
             if on and os.path.exists(flag): os.remove(flag)
             if not on and not os.path.exists(flag): open(flag, "w").close()
             if on and time.time() - STATE["at"] >= every * 3600: upload_bulletin()
@@ -134,6 +167,9 @@ def uploader():
 
 
 def start():
+    for f in (ensure_news_channel, divert_news):
+        try: f()
+        except Exception as e: log(f.__name__, e)
     threading.Thread(target=worker, daemon=True).start(); threading.Thread(target=uploader, daemon=True).start()
 
 
@@ -142,5 +178,5 @@ def public():
     try: st = json.load(open(os.path.join(LIVE, "status.json"), encoding="utf-8"))
     except Exception: pass
     return {"key_saved": bool(key()), "maker": bool(PROCS.get("maker") and PROCS["maker"].poll() is None),
-            "streamer": bool(PROCS.get("streamer") and PROCS["streamer"].poll() is None), "uploading_bulletins": _uploads_on(),
+            "streamer": bool(PROCS.get("streamer") and PROCS["streamer"].poll() is None), "uploading_bulletins": _uploads_on(), "news_channel_connected": bool(news_slot()),
             "bulletin": {k: st.get(k) for k in ("updated", "minutes", "version")}, "stories": [s.get("head") for s in st.get("stories", [])][:20]}

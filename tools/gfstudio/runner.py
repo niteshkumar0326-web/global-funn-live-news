@@ -330,9 +330,9 @@ def fc_slot(hint):
     if hint == "comedy":
         j = [c for c in sl if "comedy" in nm(c) and "julie" in nm(c)] or [c for c in sl if c["slot"] == "jc"]
         return [j[0]["slot"]] if j else []
-    if hint == "ajab":  # Ajab Duniya stickman documentaries: GLOBAL FUNN (setting ajab_slot moves them to another channel)
-        want = (pulse.settings().get("ajab_slot") or "gf").strip()
-        return [c["slot"] for c in sl if c["slot"] == want][:1] or ["gf"]
+    if hint == "ajab":  # Ajab Duniya stickman documentaries: not on GLOBAL FUNN (tech only); wait until ajab_slot names a channel
+        want = (pulse.settings().get("ajab_slot") or "").strip()
+        return [c["slot"] for c in sl if c["slot"] == want and want != "gf"][:1]
     if hint == "movie":
         m = [c for c in sl if "movie" in nm(c)]
         return [m[0]["slot"]] if m else []
@@ -607,16 +607,16 @@ def review_rush():
 
 
 def review_retry():
-    """a review whose render died (the VPS ran out of memory and ffmpeg was killed) is offered to GitHub's 16 GB runner,
+    """a review or daily autopilot video whose render died (the VPS ran out of memory and ffmpeg was killed) is offered to GitHub's 16 GB runner,
     at most twice; if no runner comes within REMOTE_WAIT_MIN, this server renders it as before"""
     tries = STATE.setdefault("review_tries", {})
-    for job in [j for j in STATE["errors"] if j.startswith("fc:rv") and not review_old(j[3:])]:
+    for job in [j for j in STATE["errors"] if j.startswith("fc:auto") or (j.startswith("fc:rv") and not review_old(j[3:]))]:
         if tries.get(job, 0) >= 2 or job in STATE["queue"] or job in STATE.get("remote", {}): continue
         try: spec = resolve(job)
         except Exception as e: log("review retry", job, e); tries[job] = 2; continue
         tries[job] = tries.get(job, 0) + 1; STATE["errors"].pop(job, None)
         STATE.setdefault("remote", {})[job] = {"spec": spec, "status": "waiting", "t": time.time(), "tries": 0}
-        save_state(STATE); log("review render retry (GitHub first)", job, tries[job])
+        save_state(STATE); log("render retry (GitHub first)", job, tries[job])
 
 
 def drop_jb_raag():

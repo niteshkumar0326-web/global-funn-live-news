@@ -230,6 +230,9 @@ def upload(p):
     s = settings(); path = f"{OUT}/{p['src']}"
     if not os.path.exists(path): raise RuntimeError("video file nahi mili: " + p["src"])
     c = next((x for x in slots() if x["slot"] == p["slot"]), {})
+    if p["src"].startswith("news-"):
+        import livetv
+        if (token(p["slot"]) or {}).get("channel_id") != livetv.NEWS_CHANNEL_ID: raise RuntimeError("news sirf GLOBAL FUNN Live News channel par jayegi")
     title = p["title"][:100]
     if p["kind"] in ("short", "bgm_short") and "#shorts" not in (title + p.get("desc", "")).lower(): title = (title[:91] + " #Shorts")
     meta = {"snippet": {"title": title, "description": p.get("desc", "")[:4900], "tags": p.get("tags", [])[:30],
