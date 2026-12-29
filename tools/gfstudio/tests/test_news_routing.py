@@ -12,7 +12,7 @@ def env(tmp_path, monkeypatch):
     pulse._save("channels.json", [{"slot": "gf", "name": "GLOBAL FUNN", "autoplan": True}])
     pulse._save("tokens/gf.json", {"refresh_token": "x", "channel_id": "UCLXPISTr2HJnusqycn4Wyog"})
     open(livetv.LIVE + "/fresh.mp4", "w").write("v"); open(livetv.LIVE + "/uploaded_ids.json", "w").write("[]")
-    json.dump({"fresh": {"minutes": 9, "count": 9, "made": "a", "heads": ["h"], "title": "t"}}, open(livetv.LIVE + "/status.json", "w"))
+    json.dump({"fresh": {"t": __import__("time").time(), "minutes": 9, "count": 9, "made": "a", "heads": ["h"], "title": "t"}}, open(livetv.LIVE + "/status.json", "w"))
     yield pulse, livetv
     for m in ("pulse", "livetv"): sys.modules.pop(m, None)
 
