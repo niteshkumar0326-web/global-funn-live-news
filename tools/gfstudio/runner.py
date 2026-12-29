@@ -339,17 +339,22 @@ def fc_slot(hint):
     return [hint] if any(c["slot"] == hint for c in sl) else []
 
 
-MORE_HOUR = int(os.environ.get("MORE_HOUR", "9"))  # owner 29 Dec: the newer channels need more content, so a second video a day is made from this hour
+MORE_HOURS = sorted(int(h) for h in os.environ.get("MORE_HOURS", "9,14").split(",") if h.strip())  # owner 29 Dec: 3 long + 3 Shorts a day on the newer channels
 
 
 def more_for_new_channels(today, t=None):
-    """second daily batch for the newer channels only (one more long video + its Short each); the evening batch is the first.
-    Setting fc_new_second = off stops it."""
+    """extra daily batches for the newer channels only (one more long video + its Short each): one per hour in MORE_HOURS,
+    and the evening batch makes the third. At most one batch starts per call, so late ones do not pile onto the AI quota.
+    Setting fc_new_second = off stops them."""
     t = t or now()
-    if not MORE_HOUR <= t.hour < 23 or STATE.get("fc_more_day") == today: return
+    if STATE.get("fc_more_day") == today: return  # the single batch of the first version already ran today
+    ran = STATE.get("fc_more") or {}
+    ran = ran if ran.get("day") == today else {"day": today, "hours": [], "at": 0}
+    due = [h for h in MORE_HOURS if h <= t.hour < 23 and h not in ran["hours"]]
+    if not due or t.timestamp() - ran["at"] < 3 * 3600: return
     if str(pulse.settings().get("fc_new_second") or "on").lower() in ("0", "off", "no"): return
-    STATE["fc_more_day"] = today; save_state(STATE)
-    fc_autopilot(today, only_new=True); log("second batch for the newer channels started")
+    STATE["fc_more"] = {"day": today, "hours": ran["hours"] + due[:1], "at": t.timestamp()}; save_state(STATE)
+    fc_autopilot(today, only_new=True); log("extra batch for the newer channels started", due[0])
 
 
 def fc_autopilot(today, only_new=False):

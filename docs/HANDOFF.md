@@ -2,6 +2,10 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-29 18:10 IST — Claude — Newer channels: 3 long + 3 Shorts a day
+- Owner asked for his 3+3+3 formula. more_for_new_channels() now starts a batch at 9:00 and 14:00 IST (MORE_HOURS), the 20:00 batch is the third. On 29 Dec the third one is the evening batch.
+- The third "3" (BGM music videos) is still off on the newer channels: his 24 Dec rule was no BGM on Julie's channels. Asked him; do not switch it on before he answers.
+
 ### 2026-12-29 18:05 IST — Claude — Newer channels: two videos a day instead of one
 - Owner: all newer channels need content. runner.more_for_new_channels(): from MORE_HOUR (9:00 IST) one more FunnCut video + Short per newer channel a day, next to the 20:00 batch. CreatorPulse setting fc_new_second = off stops it. On the day of deploy it runs at once.
 - 45 new topics (techai, gaming, kitchen, health, lifestyle, travel); every wiki source was checked to exist.
