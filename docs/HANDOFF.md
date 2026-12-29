@@ -11,6 +11,9 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 14:50 IST — Claude — News maker skips the live-stream loop while there is no stream key
+- maker_v3.py with UPLOAD_ONLY=1 (set by livetv.py when yt_stream_key is empty) builds only the upload bulletin, not the 27-story loop for the 24x7 stream. That loop kept the 1-CPU VPS busy for an hour per round. With a stream key everything is as before.
+
 ### 2026-12-29 14:00 IST — Claude — GLOBAL FUNN Live News connected; no stale or repeated bulletins
 - Owner approved and the channel is connected in slot gn (13:43 IST). First upload oSJ18f0d91A was the 05:30 bulletin again, because the "last uploaded" memory did not survive a restart.
 - livetv.py: a bulletin already uploaded (uploaded_ids.json) or older than the upload pace + 1 h is not uploaded. New bulletins go out as soon as they are built.

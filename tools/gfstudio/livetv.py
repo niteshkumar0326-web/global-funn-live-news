@@ -55,7 +55,7 @@ def _every_min():
 
 
 def _spawn(name, script, extra):
-    env = {**os.environ, "DATA_DIR": LIVE, "ENGINE_URL": "http://127.0.0.1:" + os.environ.get("PORT", "8090"), "EVERY_MIN": str(_every_min()),
+    env = {**os.environ, "DATA_DIR": LIVE, "ENGINE_URL": "http://127.0.0.1:" + os.environ.get("PORT", "8090"), "EVERY_MIN": str(_every_min()), "UPLOAD_ONLY": "" if key() else "1",
            "PYTHONPATH": SRC, **extra}
     return subprocess.Popen(["nice", "-n", "12", sys.executable, "-u", os.path.join(SRC, script)], cwd=SRC, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

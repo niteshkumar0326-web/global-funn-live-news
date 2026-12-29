@@ -15,6 +15,7 @@ except ImportError: import maker_v2 as v2  # running from the repo (engine livet
 
 ENGINE = os.environ.get("ENGINE_URL", "http://201.18.192.185:8090").rstrip("/")
 EVERY = int(os.environ.get("EVERY_MIN", "30"))
+UPLOAD_ONLY = os.environ.get("UPLOAD_ONLY") == "1"  # no live stream: build only the bulletin that is uploaded, not the 27-story loop
 W, H = v2.W, v2.H
 P = v2.P; F = v2.F; text = v2.text; wrap = v2.wrap; GOLD, NAVY, RED, WHITE, INK = v2.GOLD, v2.NAVY, v2.RED, v2.WHITE, v2.INK
 CATC = {"देश": (214, 30, 40), "झारखंड": (0, 150, 110), "कारोबार": (0, 110, 200), "खेल": (230, 120, 0), "टेक": (130, 60, 220), "दुनिया": (0, 140, 170)}
@@ -232,29 +233,33 @@ def once():
     heads = [{"head": s["head"]} for s in stories]
     used = set(); segs = []
     os.makedirs(P("work"), exist_ok=True)
-    intro_txt = "नमस्कार, आप देख रहे हैं ग्लोबल फन लाइव न्यूज़। पेश हैं इस वक्त की बड़ी खबरें। " + "। ".join(s["head"] for s in stories[:5]) + "। अब विस्तार से।"
-    ikey = "intro_" + now.strftime("%Y%m%d%H%M")
-    segs.append(segment(ikey, intro_txt, visuals(stories[0], 0, used) if stories else [], headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
-    for i, s in enumerate(stories):
-        try:
-            key = "s2_" + s["id"]  # s2: segments with real moving footage
-            vis = [] if os.path.exists(P(f"seg/{key}.mp4")) else visuals(s, i + 1, used)
-            cr = next((v["credit"] for v in vis if v.get("credit")), "")
-            others = [h for h in heads if h["head"] != s["head"]][:8]
-            segs.append(segment(key, f"{s.get('kicker', '')}। {s['head']}। {s['body']}", vis,
-                                story_overlay(s, {"credit": cr} if cr else None, "अपडेट " + (s.get("at", "")[11:16] or stamp[-8:])), others, int(s["id"][:6], 16)))
-        except Exception as e: log("story fail", s.get("id"), repr(e)[:200])
+    if not UPLOAD_ONLY:
+        intro_txt = "नमस्कार, आप देख रहे हैं ग्लोबल फन लाइव न्यूज़। पेश हैं इस वक्त की बड़ी खबरें। " + "। ".join(s["head"] for s in stories[:5]) + "। अब विस्तार से।"
+        ikey = "intro_" + now.strftime("%Y%m%d%H%M")
+        segs.append(segment(ikey, intro_txt, visuals(stories[0], 0, used) if stories else [], headline_overlay(stories, stamp, "इस वक्त की बड़ी खबरें"), heads, 1))
+        for i, s in enumerate(stories):
+            try:
+                key = "s2_" + s["id"]  # s2: segments with real moving footage
+                vis = [] if os.path.exists(P(f"seg/{key}.mp4")) else visuals(s, i + 1, used)
+                cr = next((v["credit"] for v in vis if v.get("credit")), "")
+                others = [h for h in heads if h["head"] != s["head"]][:8]
+                segs.append(segment(key, f"{s.get('kicker', '')}। {s['head']}। {s['body']}", vis,
+                                    story_overlay(s, {"credit": cr} if cr else None, "अपडेट " + (s.get("at", "")[11:16] or stamp[-8:])), others, int(s["id"][:6], 16)))
+            except Exception as e: log("story fail", s.get("id"), repr(e)[:200])
     segs.append(segment("outro_v3f", "ये थीं अभी की बड़ी खबरें। हर आधे घंटे नई और विस्तार से खबरों के लिए देखते रहिए ग्लोबल फन लाइव न्यूज़। धन्यवाद।",
                         [{"type": "img", "path": _bgfile(99)}, {"type": "img", "path": _bgfile(98)}], headline_overlay(stories, "GLOBAL FUNN", "देखते रहिए — लगातार अपडेट"), heads, 99))
-    lst = P("work/list.txt")
-    with open(lst, "w") as f:
-        for sp in segs: f.write(f"file '{sp}'\n")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", P("work/next.mp4")], check=True)
-    os.replace(P("work/next.mp4"), P("current.mp4"))
+    dur = 0.0
+    if not UPLOAD_ONLY:
+        lst = P("work/list.txt")
+        with open(lst, "w") as f:
+            for sp in segs: f.write(f"file '{sp}'\n")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", P("work/next.mp4")], check=True)
+        os.replace(P("work/next.mp4"), P("current.mp4"))
     keep = {os.path.basename(x) for x in segs}
     for f in glob.glob(P("seg/*.mp4")):  # drop segments of stories that left the rundown (and old intros)
         if os.path.basename(f) not in keep and time.time() - os.path.getmtime(f) > 3 * 3600: os.remove(f)
-    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("current.mp4")], capture_output=True, text=True).stdout or 0)
+    if not UPLOAD_ONLY:
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", P("current.mp4")], capture_output=True, text=True).stdout or 0)
     fresh_info = {}
     try: fresh_info = fresh_bulletin(stories, segs, stamp, now)
     except Exception as e: log("fresh bulletin", repr(e)[:200])
@@ -392,7 +397,7 @@ def fresh_bulletin(stories, segs, stamp, now):
             if fmt in ("full", "jharkhand") and os.path.exists(P(f"seg/s2_{s['id']}.mp4")):
                 sp = P(f"seg/s2_{s['id']}.mp4")  # the full report, as already rendered for the live stream
             else:
-                txt = (f"नंबर {num}। " if num else ("और अब आज की अच्छी खबर। " if s is good else "")) + f"{s['head']}। " + short_text(s, 70 if fmt == "top10" else 50)
+                txt = (f"नंबर {num}। " if num else ("और अब आज की अच्छी खबर। " if s is good else "")) + f"{s['head']}। " + (s["body"] if fmt in ("full", "jharkhand") else short_text(s, 70 if fmt == "top10" else 50))
                 vis = visuals(s, i + 1, used)[:3]; cr = next((x["credit"] for x in vis if x.get("credit")), "")
                 sp = segment(f"q{fmt[:2]}_{s['id']}", txt, vis, badge(story_overlay(s, {"credit": cr} if cr else None, stamp), fmt, num),
                              [h for h in heads if h["head"] != s["head"]][:8], int(s["id"][:6], 16) + 7)
