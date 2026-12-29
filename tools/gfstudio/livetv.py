@@ -45,8 +45,17 @@ def divert_news():
         if n: pulse._save("posts.json", keep); log("news uploads", "moved to the news channel:" if ns else "taken off the plan (news channel not connected):", n)
 
 
+def _upload_hours(): return max(1.0, float(pulse.settings().get("news_upload_hours") or 2))
+
+
+def _every_min():
+    """the live stream needs a fresh bulletin every 30 minutes; for uploads one per upload is enough
+    (four times too many kept the 1-CPU server at 90% until Hostinger slowed it down)"""
+    return 30 if key() else int(_upload_hours() * 60)
+
+
 def _spawn(name, script, extra):
-    env = {**os.environ, "DATA_DIR": LIVE, "ENGINE_URL": "http://127.0.0.1:" + os.environ.get("PORT", "8090"), "EVERY_MIN": "30",
+    env = {**os.environ, "DATA_DIR": LIVE, "ENGINE_URL": "http://127.0.0.1:" + os.environ.get("PORT", "8090"), "EVERY_MIN": str(_every_min()),
            "PYTHONPATH": SRC, **extra}
     return subprocess.Popen(["nice", "-n", "12", sys.executable, "-u", os.path.join(SRC, script)], cwd=SRC, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -68,6 +77,8 @@ def worker():
             for name, script in (("maker", "maker_v3.py"), ("streamer", "streamer.py")):
                 on = live and (bool(key()) or (name == "maker" and _uploads_on()))  # nowhere to publish = no maker: it used the memory other renders need
                 p = PROCS.get(name)
+                if name == "maker" and p is not None and p.poll() is None and STATE.get("every") != _every_min(): p.terminate(); p.wait(30)  # stream key added or removed: new pace
+                if name == "maker": STATE["every"] = _every_min()
                 if on and (p is None or p.poll() is not None):
                     if p is not None: log(name, "exited", p.returncode, "- restarting")
                     extra = {"YT_STREAM_KEY": key()} if name == "streamer" else {}
@@ -157,7 +168,7 @@ def uploader():
     except OSError: pass
     while True:
         try:
-            every = float(pulse.settings().get("news_upload_hours") or 2)
+            every = _upload_hours()
             divert_news(); on = _uploads_on(); flag = os.path.join(LIVE, "uploads_off")
             if on and os.path.exists(flag): os.remove(flag)
             if not on and not os.path.exists(flag): open(flag, "w").close()

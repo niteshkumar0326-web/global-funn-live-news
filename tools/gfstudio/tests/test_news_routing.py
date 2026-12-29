@@ -46,3 +46,11 @@ def test_uploader_refuses_news_on_global_funn(env):
     pulse, tv = env
     os.makedirs(pulse.OUT + "/news-1"); open(pulse.OUT + "/news-1/video.mp4", "w").write("v")
     with pytest.raises(RuntimeError, match="Live News"): pulse.upload({"slot": "gf", "src": "news-1/video.mp4", "title": "t", "kind": "long"})
+
+
+def test_one_bulletin_per_upload_until_the_stream_runs(monkeypatch):
+    import livetv
+    cfg = {}; monkeypatch.setattr(livetv.pulse, "settings", lambda: cfg)
+    assert livetv._every_min() == 120
+    cfg["news_upload_hours"] = "4"; assert livetv._every_min() == 240
+    cfg["yt_stream_key"] = "k"; assert livetv._every_min() == 30
