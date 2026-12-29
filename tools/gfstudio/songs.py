@@ -110,7 +110,7 @@ def tick():
             if n >= 3 and fl.get("day") == day: continue  # a render that keeps dying must not take the whole engine down all day
             try:
                 subprocess.run([sys.executable, f"{HERE}/songvid.py", f, s["audio"][m.ID], out], check=True, timeout=5400,
-                               env={**os.environ, "SONG_4K": "0" if n else "1"})  # 4K needs ~3x the memory: after a failure use 1080p
+                               env={**os.environ, "SONG_4K": "1" if n == 0 and str(pulse.settings().get("song_4k") or "off").lower() in ("on", "1", "yes") else "0"})  # 4K needs ~3x the memory and hours on this 1-CPU server
                 try:
                     import cine
                     # a long naam-dhun loop (35 min) is too big to finish in memory on the VPS: that OOM-killed the whole engine

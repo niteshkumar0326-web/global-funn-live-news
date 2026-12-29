@@ -619,6 +619,56 @@ def review_retry():
         save_state(STATE); log("render retry (GitHub first)", job, tries[job])
 
 
+def right_slots(src):
+    """channel(s) a finished video folder belongs to, from how it was made; None = made by hand or unknown, leave it alone"""
+    name = src.split("/")[0]
+    m = re.match(r"(?:show|bgm)-([a-z0-9]+)-\d{4}-\d\d-\d\d", name)
+    if m: return [m.group(1)]
+    if name.startswith("fc-rv") or name.startswith("toonfilm-"): return fc_slot("movie") or None
+    if name.startswith("fc-auto"):
+        t = next((t for t in fc_topics() if t["id"] == name[7:]), None)
+        return fc_slot(t["ch"]) if t else None
+    t = next((t for t in topics() if t["id"] == name), None)
+    return [t.get("slot") or os.environ.get("TOPIC_SLOT", "gf")] if t else None
+
+
+LINEUP = "2026-12-29"  # change to run line_up() once more
+
+
+def line_up():
+    """owner 29 Dec: every planned video goes to its own channel. One pass over the plan: a video on the wrong channel moves;
+    one with no channel (Ajab Duniya) leaves the plan, its file stays in the Videos tab. Later plans are made right at the source."""
+    if STATE.get("lineup") == LINEUP: return
+    with pulse.LOCK:
+        keep = []
+        for p in pulse.posts():
+            if p["status"] in ("scheduled", "due") and p.get("src"):
+                r = right_slots(p["src"])
+                if r == []: log("line-up: taken off the plan (no channel for it)", p["slot"], p["title"][:60]); continue
+                if r and p["slot"] not in r: log("line-up: moved", p["slot"], "->", r[0], p["title"][:60]); p["slot"] = r[0]
+            keep.append(p)
+        pulse._save("posts.json", keep)
+    STATE["lineup"] = LINEUP; save_state(STATE); log("line-up done")
+
+
+def first_videos_now():
+    """a connected channel that has never had an upload does not wait for the evening: its first video and Short go up at once"""
+    t = pulse.now()
+    if not 8 <= t.hour < 23: return
+    with pulse.LOCK:
+        ps = pulse.posts(); n = 0
+        for c in pulse.slots():
+            mine = [p for p in ps if p["slot"] == c["slot"]]
+            if not pulse.token(c["slot"]) or any(p["status"] in ("uploaded", "uploading") or p.get("first") for p in mine): continue
+            for kind, wait in (("long", 0), ("short", 30)):
+                p = min((p for p in mine if p["kind"] == kind and p["status"] == "scheduled"), key=lambda p: p["publish_at"], default=None)
+                if not p: continue
+                at = (t + datetime.timedelta(minutes=wait)).isoformat(timespec="minutes")
+                if at < p["publish_at"]: log("first upload of", c["name"], p["publish_at"], "->", at); p["publish_at"] = at
+                p["first"] = True; n += 1
+        if n: pulse._save("posts.json", ps)
+
+
 def drop_jb_raag():
     """owner 24 Dec night: Julie Bhakti Sagar gets no more raag music (BGM) videos/reels — scheduled ones are taken off too"""
     if str(pulse.settings().get("jb_raag") or "off").lower() in ("on", "1", "yes"): return
@@ -654,7 +704,7 @@ def worker():
                 today = now().strftime("%Y-%m-%d")
                 if time.time() - STATE.get("held_chk", 0) > 300:
                     STATE["held_chk"] = time.time()
-                    try: release_held(); review_rush(); review_retry(); review_auto(); review_daily(today)
+                    try: line_up(); first_videos_now(); release_held(); review_rush(); review_retry(); review_auto(); review_daily(today)
                     except Exception as e: log("review", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
@@ -757,7 +807,7 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
 
 
 def _live():
@@ -847,6 +897,23 @@ def _images_public():
     except Exception as e: return {"error": str(e)[:200]}
 
 
+def _channels_public():
+    """upload health per channel (what YouTube shows anyway: no keys, no planned titles)"""
+    try:
+        ps = pulse.posts(); t = now(); days = [(t - datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(3)]; out = []
+        for c in pulse.slots():
+            tok = pulse.token(c["slot"]) or {}; mine = [p for p in ps if p["slot"] == c["slot"]]
+            up = sorted((p for p in mine if p["status"] == "uploaded"), key=lambda p: p.get("uploaded_at") or p.get("publish_at", ""))
+            sch = [p for p in mine if p["status"] == "scheduled"]; bad = [p for p in mine if p["status"] == "failed"]
+            day = lambda p: (p.get("uploaded_at") or p.get("publish_at", ""))[:10]
+            out.append({"slot": c["slot"], "name": c.get("name"), "connected": bool(tok.get("refresh_token")), "youtube": tok.get("title", ""), "youtube_id": tok.get("channel_id", ""),
+                        "uploaded": len(up), "by_day": {d: sum(day(p) == d for p in up) for d in days}, "last": {"at": (up[-1].get("uploaded_at") if up else None), "yt_id": (up[-1].get("yt_id") if up else None)},
+                        "scheduled": len(sch), "next": min((p["publish_at"] for p in sch), default=None), "due": sum(p["status"] == "due" for p in mine),
+                        "failed": len(bad), "last_error": str(bad[-1].get("error", ""))[:200] if bad else None})
+        return out
+    except Exception as e: return {"error": str(e)[:200]}
+
+
 def _songs_public():
     try:
         import songs; return songs.public()
@@ -872,10 +939,11 @@ PACK_LOCK, PACK_BUSY = threading.Lock(), set()
 # /api/remote/claim, renders it with this same code, and posts the finished folder back as a zip. It proves who it
 # is with a GitHub OIDC token (no shared secret to leak). If no runner checks in, or a job stalls, this server
 # renders it itself as before, so nothing is ever lost.
+REMOTE_FRESH = int(os.environ.get("REMOTE_FRESH_MIN", "720")) * 60
 GH_REPO = os.environ.get("GH_RENDER_REPO", "niteshkumar0326-web/global-funn-live-news")
 GH_WORKFLOW = GH_REPO + "/.github/workflows/render.yml@refs/heads/"
 OIDC_AUD = "gfstudio-render"
-WAIT_MIN, CLAIM_MIN = int(os.environ.get("REMOTE_WAIT_MIN", "90")), int(os.environ.get("REMOTE_CLAIM_MIN", "150"))
+WAIT_MIN, CLAIM_MIN = int(os.environ.get("REMOTE_WAIT_MIN", "480")), int(os.environ.get("REMOTE_CLAIM_MIN", "150"))
 try:
     import jwt
     _JWKS = jwt.PyJWKClient("https://token.actions.githubusercontent.com/.well-known/jwks", cache_keys=True, lifespan=3600)
@@ -897,7 +965,7 @@ def gh_claims(tok):
 
 
 def remote_ready():
-    return os.environ.get("OFFLOAD", "1") == "1" and jwt is not None and time.time() - STATE.get("remote_seen", 0) < 1800
+    return os.environ.get("OFFLOAD", "1") == "1" and jwt is not None and time.time() - STATE.get("remote_seen", 0) < REMOTE_FRESH  # GitHub starts the worker only every few hours
 
 
 def remote_take_stale():

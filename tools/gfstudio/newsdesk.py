@@ -160,7 +160,9 @@ def worker():
         try:
             with LOCK: cycle()
         except Exception as e: log("cycle", e)
-        time.sleep(max(60, 1800 - (time.time() - t)))
+        import livetv
+        every = 1800 if livetv.key() or livetv.news_slot() else 6 * 3600  # no news channel or live key yet: do not spend the AI quota on reports nobody sees
+        time.sleep(max(60, every - (time.time() - t)))
 
 
 def start():

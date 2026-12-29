@@ -11,6 +11,17 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 11:45 IST — Claude — Every planned video on its own channel; heavy renders wait for GitHub
+- Done:
+  - runner.line_up(): one pass over the plan by how each video was made (topic list, show/bgm slot, review, toonfilm); wrong channel moves, no channel (Ajab Duniya) leaves the plan, file kept.
+  - runner.first_videos_now(): a connected channel with no upload yet publishes its first video and Short at once (08:00-23:00).
+  - Public /api/status has "channels": connected YouTube channel, uploads per day, scheduled, failed.
+  - GitHub starts the render worker only every few hours, so jobs now wait up to 8 h for it instead of overloading the 1-CPU VPS after 90 min. render.yml (main) runs up to 3 workers.
+  - Bhajan videos render in 1080p on the VPS (setting song_4k = on brings 4K back). News desk rests while no news channel or live key exists.
+  - Cause of the slow VPS: news maker plus finishing passes held the CPU at ~90% for hours; Hostinger then caps it at 40%. The weekly film runs on Kaggle and was not the cause.
+- Branch / PR: live-news-v2; render.yml on main.
+- Blocked / needs user: connect GLOBAL FUNN Live News in CreatorPulse; Make.com sign-in to stop the Drive uploader.
+
 ### 2026-12-29 11:00 IST — Claude — GLOBAL FUNN is tech only; news goes only to the Live News channel
 - Done:
   - Cause: livetv.py uploaded a bulletin + Short to slot gf every ~2 h. News now needs a connected token whose channel id is UCmcZKg3Ab7N2yGsshxrqtgQ; otherwise it is not uploaded (pulse.upload refuses it too) and the maker stays off.
