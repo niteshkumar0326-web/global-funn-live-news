@@ -11,6 +11,18 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 22:00 IST — Antigravity — Cloud Drive Vault (/drive) added to global-funn-ai
+- Done:
+  - Researched TechGPTX video `-1e1NUh1Iu4` (*"I Built My Own Cloud Storage App Using Google Drive & AI!"*) — Google Drive-backed personal cloud storage with `Phone Backup` / `Images` / `Videos` / `Projects` folders, duplicate finder, hidden dotfiles viewer (`.gitignore`), 30-day Trash restore, and media preview.
+  - Built & pushed to `global-funn-ai` `main` (`5105162`, cleanly on top of `b1a8050`):
+    - `src/app/drive/page.tsx` — styled with `gx-` / `saaf` theme; supports real Google Drive REST API v3 via in-memory browser OAuth (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`), quota bar, backup folder creation, multipart file upload, MD5 duplicate detector, hidden files toggle, 30-day Trash restore/delete, media preview modal, AI cleanup/organize tips via `/api/chat`, and an honest Demo Mode when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is not set.
+    - `src/app/api/drive-config/route.ts` — safe `GET` returning configuration status & setup steps (never exposes secrets).
+    - `src/app/home/page.tsx` — listed `/drive` under `Automation aur AI` in Saare tools (keeping `/` clean per `global-funn-ai/HANDOFF.md`).
+  - Verified with `npm run build` (`exit 0`).
+- Branch / PR: `global-funn-ai` `main` (`5105162`), `global-funn-live-news` `main` (this HANDOFF update).
+- Next / user-only:
+  - Enable Google Drive API in Google Cloud Console, create Web OAuth Client ID with origin `https://ai.globalfunn.in`, add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` on Vercel, and redeploy to activate live Google Drive sync on `https://ai.globalfunn.in/drive`.
+
 ### 2026-12-28 23:02 IST — Antigravity — WhatsApp AI Agent webhook + Video Styles/Skills API in global-funn-ai
 - Done:
   - Researched both requested YouTube videos:
