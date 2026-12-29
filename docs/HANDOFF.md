@@ -11,6 +11,14 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 12:55 IST — Claude — Line-up deployed and checked; six new channels have their first uploads
+- Deployed 6682383 (gfstudio restart 11:26 IST). Line-up ran once: 3 non-tech posts (Guam Short, Emu War long + Short) left GLOBAL FUNN's plan, files kept.
+- Six new channels had 0 uploads because their first renders were killed on the VPS (out of memory). Rendered on GitHub (3 workers, about 50 min a job), first video of each went out 11:47-12:37 IST; Shorts follow 30 min later.
+- Bhajans a26122915/16 rendered at 1080p and are planned for Julie Bhakti Sagar.
+- Hostinger CPU limit (40%, since 29 Dec ~00:20): removal requested 12:32 IST. Only one manual removal per 7 days.
+- Slot "Global Gaming" is the YouTube channel still titled "crypto india" (@GlobalGamingIndiaOfficial). This is intended.
+- Open, needs the user: connect GLOBAL FUNN Live News in Channels; stop or re-point the Make.com Drive to YouTube scenario (global_funn_live_news_*.mp4 still goes to GLOBAL FUNN). Old news videos stay public until he says so.
+
 ### 2026-12-29 11:45 IST — Claude — Every planned video on its own channel; heavy renders wait for GitHub
 - Done:
   - runner.line_up(): one pass over the plan by how each video was made (topic list, show/bgm slot, review, toonfilm); wrong channel moves, no channel (Ajab Duniya) leaves the plan, file kept.
