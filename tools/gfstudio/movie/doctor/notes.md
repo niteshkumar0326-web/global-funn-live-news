@@ -22,3 +22,8 @@
 - (2026-12-28) Silent henchman: give him one signature visual habit and one fight with the hero in act 2 that the hero loses, so the climax rematch has stakes.
 - (2026-12-28) Ticking clock: for a deadline story (New Year night, blackout), show an on-screen countdown in act 3 and cut it every 8-10 min to drive pace.
 - (2026-12-28) SEO title must start with the film name: "Current Raja (करंट राजा) | Full Hindi AI Movie 2027 | Blackout Heist Action"; never ship a title without the name.
+- (2026-12-29) Mirror lines: write the villain's signature line so the hero can flip it in the climax (e.g. "अंधेरा बेचता हूँ" -> hero: "आज current मुफ़्त है"); the flipped line is the reel caption.
+- (2026-12-29) Signature prop gets 3 beats: proud intro (act 1), broken or taken at the interval low, reborn to win the climax; use the exact same look words for it in every shot prompt so LTX keeps it consistent.
+- (2026-12-29) Mercy ending: if the hero forgives the villain, he must still pay a price on screen (injury, lost prop, lost reward) so forgiveness feels strong, not soft.
+- (2026-12-29) Side cast: max one subplot each; sidekick-inspector romance = 3 short beats (meet, clash, smile in climax), never its own 5-min track.
+- (2026-12-29) SEO: the seed's seo_title_en and the first 3 tags must already contain the film name (Hindi + English); 15 tags is enough, drop generic ones like "ai generated movie".
