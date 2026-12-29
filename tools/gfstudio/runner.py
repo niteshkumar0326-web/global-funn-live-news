@@ -480,24 +480,35 @@ def post_job(spec, name):
     except Exception as e: log("post", name, e)
 
 
-def cleanup(days=None):
-    cut = time.time() - (KEEP_DAYS if days is None else days) * 86400; keep = {p.get("src", "").split("/")[0] for p in pulse.posts() if p["status"] in ("scheduled", "due")}
+def cleanup(days=None, uploaded_only=False):
+    """old render folders go; the plan's own files stay. uploaded_only: touch only what is already on YouTube.
+    Where YouTube still refuses the thumbnail (phone not verified) the small picture stays for the retry, only the videos go."""
+    cut = time.time() - (KEEP_DAYS if days is None else days) * 86400; ps = pulse.posts(); top = lambda p: p.get("src", "").split("/")[0]
+    keep = {top(p) for p in ps if p["status"] in ("scheduled", "due", "uploading")}; up = {top(p) for p in ps if p["status"] == "uploaded"}
+    thumb = {top(p) for p in ps if p["status"] == "uploaded" and p.get("thumb_note")}
     for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*") + glob.glob(OUT + "/fc-*"):
-        if os.path.getmtime(d) < cut and os.path.basename(d) not in keep: shutil.rmtree(d, ignore_errors=True)
+        b = os.path.basename(d)
+        if os.path.getmtime(d) >= cut or b in keep or (uploaded_only and b not in up): continue
+        if b in thumb and days is not None:
+            for v in glob.glob(d + "/*.mp4"): os.remove(v)
+        else: shutil.rmtree(d, ignore_errors=True)
 
 
 def disk_guard():
-    """keep the VPS disk from filling up: below 4 GB free, delete uploaded music/show folders older than a day and old
-    Filmora packs; below 1.5 GB, hold new renders (the queue waits) instead of failing them half-way"""
+    """keep the VPS disk from filling up (4K videos are 350-700 MB each): below 8 GB free, uploaded videos older than a day go;
+    below 4 GB also other old music/show folders and Filmora packs; below 1.5 GB, new renders wait instead of failing half-way"""
     free = shutil.disk_usage(DATA).free / 1e9
-    if free < 4:
+    if free < 8:
         log(f"disk low ({free:.1f} GB free): cleaning")
+        try: cleanup(days=1, uploaded_only=True)
+        except Exception as e: log("cleanup", e)
+        _DISK["t"] = 0; free = shutil.disk_usage(DATA).free / 1e9
+    if free < 4:
         try: cleanup(days=1)
         except Exception as e: log("cleanup", e)
         for z in glob.glob(OUT + "/*/filmora_pack.zip"):
             if os.path.getmtime(z) < time.time() - 86400: os.remove(z)
-        _DISK["t"] = 0
-        free = shutil.disk_usage(DATA).free / 1e9
+        _DISK["t"] = 0; free = shutil.disk_usage(DATA).free / 1e9
     return free >= 1.5
 
 

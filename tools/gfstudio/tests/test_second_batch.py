@@ -27,3 +27,18 @@ def test_topic_list_is_clean(env):
     assert len(ids) == len(set(ids))
     for t in ts:
         if t["ch"] in r.NEW_KINDS: assert bool(t["wiki"]) == r.NEW_KINDS[t["ch"]]["wiki"], t["topic"]
+
+
+def test_low_disk_removes_only_uploaded_videos_and_keeps_refused_thumbnails(env, monkeypatch):
+    import collections, os
+    r, P = env
+    for n in ("fc-up", "fc-plan", "fc-held", "fc-nothumb", "fc-fresh"):
+        os.makedirs(f"{r.OUT}/{n}"); [open(f"{r.OUT}/{n}/{f}", "w").write("x") for f in ("video.mp4", "thumbnail.jpg")]
+        if n != "fc-fresh": os.utime(f"{r.OUT}/{n}", (time.time() - 3 * 86400,) * 2)
+    for n, st in (("fc-up", "uploaded"), ("fc-plan", "scheduled"), ("fc-nothumb", "uploaded"), ("fc-fresh", "uploaded")):
+        P.add_post({"slot": "tv", "src": n + "/video.mp4", "title": n, "status": st, "publish_at": "2099-01-01T10:00+05:30", **({"thumb_note": "403"} if n == "fc-nothumb" else {})})
+    monkeypatch.setattr(r.shutil, "disk_usage", lambda p: collections.namedtuple("U", "total used free")(50e9, 43e9, 7e9))
+    assert r.disk_guard()
+    left = {n: sorted(os.listdir(f"{r.OUT}/{n}")) for n in os.listdir(r.OUT) if n.startswith("fc-")}
+    both = ["thumbnail.jpg", "video.mp4"]
+    assert left == {"fc-plan": both, "fc-held": both, "fc-fresh": both, "fc-nothumb": ["thumbnail.jpg"]}
