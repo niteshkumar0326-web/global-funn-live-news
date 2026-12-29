@@ -1,0 +1,145 @@
+SERIES = "सम्पूर्ण इतिहास एवं अनसुने रहस्य • भाग 5"; CHANNEL = "Julie Bhakti Sagar"; SEED = 105
+VOICE = "hf_alpha"; SPEED = .95
+TITLE = "जगन्नाथ पुरी का सम्पूर्ण इतिहास एवं अनसुने रहस्य | अधूरी मूर्तियाँ, रथ यात्रा, नवकलेवर और रत्न भंडार | Julie Bhakti Sagar"
+DESC = ("एक ऐसा मंदिर, जहाँ भगवान की मूर्तियाँ लकड़ी की हैं, हर कुछ सालों में नया शरीर धारण करती हैं, और साल में एक बार, भगवान ख़ुद रथ पर बैठकर भक्तों से मिलने निकलते हैं।\n"
+        "इस वीडियो में: नील माधव और राजा इंद्रद्युम्न की कथा (मान्यता), समुद्र में बहकर आया दारु, बूढ़े शिल्पी की शर्त और अधूरी मूर्तियाँ, 12वीं सदी में गंग वंश के राजा अनंतवर्मन चोडगंग देव के समय बना मंदिर, "
+        "चार धाम में पुरी, स्नान पूर्णिमा और अनासर, रथ यात्रा के तीन रथ (नंदीघोष, तालध्वज, दर्पदलन), छेरा पहँरा, गुंडिचा मंदिर, नवकलेवर (आख़िरी बार 2015), महाप्रसाद और मिट्टी की हांडियाँ, "
+        "जुलाई 2024 में 46 साल बाद खुला रत्न भंडार, और लोकप्रिय 'रहस्य' — उनका सच क्या है।\n"
+        "कथाएँ पुराणों, ओड़िया परंपरा और धार्मिक मान्यताओं पर आधारित हैं, इन्हें मान्यता के रूप में ही बताया गया है। 'रहस्य' वाली कई बातें लोकप्रिय दावे हैं, विज्ञान उनकी पुष्टि नहीं करता; हमने यह साफ़ कहा है।\n"
+        "ज़रूरी: दर्शन का समय, नियम और रथ यात्रा की तारीख़ें हर साल बदलती हैं। आधिकारिक जानकारी श्री जगन्नाथ मंदिर प्रशासन, पुरी (shreejagannatha.in) और ओडिशा सरकार से लें।\n"
+        "स्रोत: shreejagannatha.in (श्री जगन्नाथ मंदिर प्रशासन), newsonair.gov.in (आकाशवाणी — रत्न भंडार, 14 जुलाई 2024), odishatourism.gov.in, Encyclopaedia Britannica (Jagannath temple)।\n"
+        "चित्र AI से बनाए गए हैं, असली जगह से अलग दिख सकते हैं।\n#JagannathPuri #RathYatra #Jagannath #Nabakalebara #JulieBhaktiSagar")
+TAGS = ["jagannath puri", "jagannath puri rahasya", "jagannath mandir ka rahasya", "rath yatra", "nabakalebara", "ratna bhandar", "neela madhava katha", "indradyumna",
+        "jagannath adhuri murti", "mahaprasad puri", "snana purnima", "gundicha mandir", "char dham puri", "jagannath documentary", "julie bhakti sagar", "jai jagannath"]
+SHORT_HEAD = "जगन्नाथ पुरी का रहस्य"; SHORT_TITLE = "भगवान की मूर्तियाँ अधूरी क्यों हैं? 🙏 जगन्नाथ पुरी के रहस्य #Shorts"
+THUMB = {"text": "जगन्नाथ के रहस्य", "sub": "अधूरी मूर्तियाँ • नवकलेवर", "set": "temple", "symbol": "chariot",
+         "art": "a towering white Kalinga-style temple spire with a red flag and a wheel on top beside the ocean at sunrise, three giant colourful wooden chariots with huge wheels in the wide street below, crowds of devotees, epic aerial"}
+ART_STYLE = 'photorealistic cinematic film still, epic wide composition, volumetric god rays, rich warm colour grade, ultra detailed, 35mm, no text, no watermark'
+SCENES = [
+ # ---- HOOK ----
+ dict(art='Three huge colourful wooden temple chariots with giant wheels and tall canopies being pulled by an ocean of devotees with thick ropes along a wide street at golden hour, aerial wide, epic', set="town", symbol="chariot", zoom=(1.2, 1.5),
+      say="दुनिया के, ज़्यादातर मंदिरों में, भक्त, भगवान के पास जाते हैं। पर यहाँ, साल में एक बार, भगवान ख़ुद, रथ पर बैठकर, भक्तों से मिलने आते हैं। और उनकी मूर्तियाँ, अधूरी क्यों हैं? ये भी, एक रहस्य है।", sfx=[("sting", 0), ("whoosh", .4)]),
+ dict(art='A tall white temple spire beside the sea at night under a full moon, a lamp-lit flag fluttering on top, waves crashing on a beach in the foreground, mystical and silent', set="night", zoom=(1.1, 1.35),
+      say="हर कुछ सालों में, भगवान, नया शरीर धारण करते हैं। एक ख़ज़ाना, जो छियालीस साल बाद खुला। आज जानेंगे, जगन्नाथ पुरी की पूरी कथा। कहाँ कथा है, कहाँ इतिहास, ये हम, साफ़-साफ़ बताएँगे।"),
+ dict(kind="title", set="temple", title="जगन्नाथ पुरी", sub="सम्पूर्ण इतिहास एवं अनसुने रहस्य • भाग 5", dur=4.5, sfx=[("sting", 0)]),
+ # ---- INTRO ----
+ dict(art='A calm golden beach at dawn on the eastern coast of India with fishing boats, a temple spire visible above the town in the distance, a small lamp on the sand in the foreground', set="dawn", zoom=(1.0, 1.2),
+      say="जय जगन्नाथ! मैं हूँ जूली। पिछले भाग में, हमने, कैलाश मानसरोवर की कथा सुनी थी। आज, चलते हैं, ओडिशा के, समुद्र किनारे, पुरी। जहाँ विराजते हैं, जगत के नाथ, भगवान जगन्नाथ।"),
+ dict(art='Inside a temple sanctum, three large wooden deities with big round eyes on a jewelled platform, a dark one, a white one and a smaller yellow one, decorated with flowers and silk, lamps, reverent traditional depiction', set="temple", symbol="diya", zoom=(1.1, 1.4),
+      say="गर्भगृह में, रत्न सिंहासन पर, तीन भाई-बहन विराजते हैं। बड़े भाई, बलभद्र। बहन, सुभद्रा। और भगवान, जगन्नाथ। उनके साथ, सुदर्शन भी पूजे जाते हैं। बड़ी गोल आँखें, और अनोखा रूप, सबको, अपनी ओर खींचता है। भक्त, भगवान जगन्नाथ को, श्री कृष्ण का रूप मानते हैं। बलभद्र जी, यानी बलराम, और देवी सुभद्रा, उनकी बहन। इसलिए, पुरी में, भगवान, एक परिवार की तरह, पूजे जाते हैं, तीन भाई-बहन, एक साथ।"),
+ dict(kind="card", title="जगन्नाथ पुरी एक नज़र में", items=[("map", "पुरी, ओडिशा, बंगाल की खाड़ी के किनारे"), ("temple", "चार धाम में से एक (पूर्व का धाम)"),
+      ("star", "मुख्य मंदिर: 12वीं सदी, गंग वंश के समय"), ("tip", "व्यवस्था: श्री जगन्नाथ मंदिर प्रशासन, पुरी")],
+      say="एक नज़र में। पुरी, ओडिशा में, बंगाल की खाड़ी के किनारे है। इसे, चार धामों में, पूर्व का धाम माना जाता है। आज का मुख्य मंदिर, बारहवीं सदी का है। और व्यवस्था, श्री जगन्नाथ मंदिर प्रशासन करता है।"),
+ # ---- CHAPTER 1: NEELA MADHAVA ----
+ dict(kind="title", set="forest", title="पहला अध्याय", sub="नील माधव • जंगल का रहस्य", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='A secret forest cave lit by a soft blue glow, a tribal chief with folded hands worshipping a radiant blue stone deity on a rock, wild flowers and lamps, mysterious and devotional', set="forest", zoom=(1.0, 1.3),
+      say="कथा बहुत पुरानी है। घने जंगल में, शबर समाज के मुखिया, विश्ववसु, छुपकर, एक देवता की पूजा करते थे। उनका नाम था, नील माधव। नीले प्रकाश वाले, भगवान।"),
+ dict(art='A noble king of ancient India in a palace courtyard listening intently to a traveller sage describing a divine blue deity, courtiers around, warm lamplight, cinematic', set="palace",
+      say="मान्यता है, मालवा के राजा, इंद्रद्युम्न, भगवान विष्णु के, बड़े भक्त थे। उन्होंने, नील माधव के बारे में सुना, तो, दर्शन के लिए, बेचैन हो गए।", figures=[("king", 520, 640, 1.1, 1)]),
+ dict(art='A young Brahmin traveller and a tribal chiefs daughter getting married in a simple forest ceremony, villagers around a sacred fire, flowers, soft evening light, warm', set="ashram",
+      say="राजा ने, अपने पुरोहित, विद्यापति को, खोज के लिए भेजा। विद्यापति, उसी जंगल में पहुँचे, और विश्ववसु की बेटी, ललिता से, उनका विवाह हुआ।"),
+ dict(art='Close-up of a hand dropping tiny mustard seeds along a dark forest path while being led blindfolded, then green sprouts growing along the trail in morning sun, clever and symbolic', set="forest", zoom=(1.15, 1.45),
+      say="विद्यापति ने, नील माधव के दर्शन की, ज़िद की। विश्ववसु, उनकी आँखों पर, पट्टी बाँधकर ले गए। पर विद्यापति, रास्ते भर, सरसों के दाने गिराते गए। बारिश के बाद, वहीं, पौधे उग आए, और रास्ता, मिल गया।"),
+ dict(art='A king arriving with a royal procession at an empty forest cave, the glowing deity gone, the king kneeling in sorrow, dust in the light beams, emotional', set="forest", zoom=(1.0, 1.3),
+      say="पर कथा कहती है, जब राजा, वहाँ पहुँचे, तो, नील माधव, अंतर्धान हो चुके थे। राजा, बहुत दुखी हुए। तब, एक दिव्य वाणी हुई, समुद्र के किनारे जाओ। वहाँ, मैं, दारु, यानी लकड़ी के रूप में आऊँगा।"),
+ # ---- CHAPTER 2: THE INCOMPLETE IDOLS ----
+ dict(kind="title", set="river", title="दूसरा अध्याय", sub="समुद्र का दारु • अधूरी मूर्तियाँ", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='A huge fragrant log of wood glowing faintly with sacred marks floating on ocean waves towards a beach at sunrise, a king and priests waiting on the shore with folded hands, divine light', set="dawn", zoom=(1.0, 1.35),
+      say="कुछ समय बाद, समुद्र में, बहता हुआ, एक विशाल दारु, किनारे आया। उस पर, शंख, चक्र जैसे, पवित्र चिह्न थे। पर कोई भी शिल्पी, उसे, काट ही नहीं पाया।"),
+ dict(art='A mysterious frail old carpenter with a white beard and simple tools speaking to a king and queen in a palace hall, the sacred log behind him, soft mysterious light', set="palace",
+      say="तब, एक बूढ़े शिल्पी आए। कई कथाओं में, उन्हें, स्वयं विश्वकर्मा, या भगवान का रूप माना गया है। बोले, मैं मूर्तियाँ बनाऊँगा। पर शर्त है, इक्कीस दिन तक, कोई भी, दरवाज़ा न खोले।"),
+ dict(art='Closed heavy wooden doors of a temple workshop at night with a faint sound of carving, a worried queen standing outside with a lamp, ears close to the door, suspense', set="palace_night", zoom=(1.1, 1.4),
+      say="काम शुरू हुआ। अंदर से, छेनी-हथौड़ी की, आवाज़ आती रही। पर कुछ दिनों बाद, आवाज़, बंद हो गई। रानी गुंडिचा, घबरा गईं। सोचा, बूढ़े शिल्पी, भूखे-प्यासे, कहीं बीमार तो नहीं?"),
+ dict(art='The queen pushing open the workshop door revealing three unfinished large wooden deities with big round eyes and no complete hands or feet, the carpenter vanished, divine dust in the air, awe', set="temple", zoom=(1.15, 1.5),
+      say="रानी के कहने पर, दरवाज़ा, समय से पहले, खुल गया। अंदर, शिल्पी, ग़ायब थे। और तीनों मूर्तियाँ, अधूरी थीं। बड़ी गोल आँखें, पर हाथ-पैर, पूरे नहीं।", sfx=[("sting", 2.0)]),
+ dict(art='A king in deep prayer at night in front of the three unfinished deities, a soft divine light descending, peace replacing sorrow on his face, reverent', set="night",
+      say="राजा, बहुत दुखी हुए। तब, फिर दिव्य वाणी हुई, मैं, इसी रूप में, पूजा जाऊँगा। भक्त कहते हैं, भगवान, बिना हाथ-पैर के भी, सबको गले लगाते हैं, और बिना पैर के भी, भक्तों तक, पहुँच जाते हैं।"),
+ dict(art='Ancient palm-leaf manuscripts with Odia and Sanskrit script tied with string beside a brass lamp and tulsi leaves, warm close-up, scholarly and sacred', kind="quote", set="temple",
+      shloka="जगन्नाथः स्वामी नयनपथगामी भवतु मे", say="आदि शंकराचार्य को, जिस जगन्नाथाष्टकम् का रचयिता माना जाता है, उसकी ये पंक्ति, बहुत प्रसिद्ध है। अर्थ है, भगवान जगन्नाथ, मेरी आँखों के, सामने रहें।"),
+ dict(kind="card", title="कथा और इतिहास: अंतर समझें", items=[("star", "नील माधव, दारु और शिल्पी: मान्यता और पुराण-परंपरा"), ("star", "स्कंद पुराण के पुरुषोत्तम क्षेत्र माहात्म्य में कथा"),
+      ("star", "कथा के रूप अलग-अलग ग्रंथों में अलग"), ("tip", "मुख्य मंदिर के निर्माण का इतिहास: 12वीं सदी")],
+      say="यहाँ, एक बात साफ़ कर दें। नील माधव, दारु, और बूढ़े शिल्पी की कथा, मान्यता और पुराण-परंपरा है। ये कथा, स्कंद पुराण के, पुरुषोत्तम क्षेत्र माहात्म्य में मिलती है। अब, चलते हैं, इतिहास की ओर।"),
+ # ---- CHAPTER 3: HISTORY & ARCHITECTURE ----
+ dict(kind="title", set="temple", title="तीसरा अध्याय", sub="इतिहास • कलिंग शैली का मंदिर", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='Medieval Indian stone masons and sculptors building a towering curvilinear temple spire with wooden scaffolding, elephants carrying stone blocks, a king overseeing, golden dusty light, historical', set="town", zoom=(1.0, 1.3),
+      say="इतिहासकारों के अनुसार, आज का मुख्य मंदिर, बारहवीं सदी में, पूर्वी गंग वंश के, राजा अनंतवर्मन चोडगंग देव के समय, बनना शुरू हुआ। उनके बाद के राजाओं ने भी, इसे आगे बढ़ाया।"),
+ dict(art='A tall white curvilinear Kalinga-style temple tower with carved surfaces, a smaller pyramidal hall in front and a pillar in the forecourt, clear blue sky, low angle, majestic', set="temple", zoom=(1.1, 1.4),
+      say="मंदिर, कलिंग शैली का है। सबसे ऊँचा भाग, विमान, या बड़ा देउल, लगभग पैंसठ मीटर ऊँचा बताया जाता है। सामने, जगमोहन, नाट मंडप, और भोग मंडप हैं।"),
+ dict(art='A massive temple complex enclosed by two high stone walls seen from above at morning, many small shrines inside, four large gateways on each side, the town and the sea around, aerial', set="town", zoom=(1.0, 1.3),
+      say="परिसर, दो ऊँची दीवारों से घिरा है। बाहर की दीवार को, मेघनाद पाचेरी कहते हैं। अंदर, सौ से ज़्यादा, छोटे-बड़े मंदिर हैं। और चार दिशाओं में, चार बड़े द्वार हैं। पूर्व में, सिंह द्वार, जो मुख्य प्रवेश है। दक्षिण में, अश्व द्वार। पश्चिम में, व्याघ्र द्वार। और उत्तर में, हस्ति द्वार। सिंह द्वार के सामने, एक ऊँचा स्तंभ है, अरुण स्तंभ।"),
+ dict(art='Devotees climbing twenty-two ancient worn stone steps inside a temple gateway, some touching the steps with their foreheads, lamps and flowers, soft morning light, reverent', set="temple", zoom=(1.0, 1.25),
+      say="सिंह द्वार से अंदर, बाईस सीढ़ियाँ हैं, जिन्हें, बाईसी पाहाचा कहते हैं। बहुत से भक्त, इन्हें, माथे से छूते हैं। माना जाता है, इन सीढ़ियों पर, अनगिनत भक्तों के, चरण पड़े हैं।"),
+ dict(art='A large eight-spoked metal wheel shining on the very top of a temple spire against a blue sky, a red triangular flag above it fluttering, a sevak climbing the spire with bare hands, dizzying low angle', set="temple", zoom=(1.2, 1.5),
+      say="शिखर पर, एक बड़ा, अष्टधातु का चक्र है, नील चक्र। और उसके ऊपर, ध्वज, जिसे, पतितपावन बाना कहते हैं। परंपरा है, हर दिन, सेवक, बिना किसी सीढ़ी के, शिखर पर चढ़कर, ध्वज बदलते हैं।", sfx=[("whoosh", 1.0)]),
+ dict(art='A saint in saffron robes dancing in ecstatic devotion with arms raised among singing devotees in front of a temple at dusk, cymbals and drums, lamps, joyous', set="dusk", zoom=(1.0, 1.3),
+      say="पुरी से, बड़े-बड़े संत जुड़े रहे। कवि जयदेव का, गीत गोविंद, यहाँ गाया जाता है। चैतन्य महाप्रभु ने, अपने जीवन के, कई साल, पुरी में बिताए। और आदि शंकराचार्य से जुड़ा, गोवर्धन मठ भी, यहीं है।"),
+ dict(art='Priests performing an early morning lamp ritual before three wooden deities in a dim sanctum, conch shells, bells and incense smoke, devotees peeking through a doorway, golden light, reverent', set="temple", zoom=(1.1, 1.4),
+      say="मंदिर में, दिन भर, सेवा का, एक तय क्रम चलता है। सुबह, मंगला आरती से, शुरुआत होती है, और रात को, पहुड़, यानी भगवान के, विश्राम के साथ, दिन ख़त्म होता है। ये सेवाएँ, पीढ़ियों से, सेवक परिवार, करते आ रहे हैं।"),
+ dict(art='Decorated wooden boats with small deity images floating on a temple pond at dusk under strings of lights, devotees on the steps singing, reflections on water, festive and calm', set="river_dusk", zoom=(1.0, 1.3),
+      say="अक्षय तृतीया से, चंदन यात्रा शुरू होती है। भगवान के, प्रतिनिधि विग्रह, नरेंद्र सरोवर में, नाव पर, विहार करते हैं। और इसी दिन से, रथ यात्रा के, नए रथ बनाने का, काम भी, शुरू होता है।"),
+ # ---- CHAPTER 4: SNANA & ANASARA ----
+ dict(kind="title", set="temple", title="चौथा अध्याय", sub="स्नान पूर्णिमा • भगवान बीमार क्यों होते हैं?", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='Three large wooden deities on an open high stone platform under a full moon sky being bathed by priests with many water pots, flowers and huge crowds below, devotional festival', set="night", zoom=(1.0, 1.3),
+      say="ज्येष्ठ पूर्णिमा को, स्नान पूर्णिमा होती है। भगवान को, स्नान वेदी पर लाकर, एक सौ आठ घड़ों के, जल से, स्नान कराया जाता है। परंपरा कहती है, इतने स्नान के बाद, भगवान को, बुख़ार आ जाता है। इसे, अनासर कहते हैं। लगभग पंद्रह दिन, भक्तों को, दर्शन नहीं होते, और भगवान को, जड़ी-बूटियों का, भोग लगता है।"),
+ dict(art='Close-up of a mother tenderly placing a wet cloth on a small childs forehead at night, a lamp beside, symbolic of loving care, warm and emotional', set="night", zoom=(1.2, 1.5),
+      say="भक्तों के लिए, ये बहुत भावुक समय है। जैसे, घर में, कोई अपना बीमार हो, वैसे ही, भगवान की सेवा। यहाँ, भगवान, परिवार का हिस्सा हैं। आगे देखिए, फिर आता है, सबसे बड़ा दिन, रथ यात्रा।", sfx=[("sting", 7.0)]),
+ dict(art='Temple doors opening at dawn to reveal three freshly painted wooden deities with bright new eyes, a sea of overjoyed devotees raising hands, petals in the air, glowing light, emotional', set="dawn", zoom=(1.1, 1.4),
+      say="अनासर के बाद, भगवान, फिर से, नए रंग-रूप में, दर्शन देते हैं। इसे, नव यौवन दर्शन, या नेत्र उत्सव से, जोड़ा जाता है। पंद्रह दिन के इंतज़ार के बाद, भक्तों की ख़ुशी, देखते ही बनती है।"),
+ # ---- CHAPTER 5: RATH YATRA ----
+ dict(kind="title", set="town", title="पाँचवाँ अध्याय", sub="रथ यात्रा • भगवान भक्तों के बीच", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='Carpenters building three giant wooden chariots in an open yard, fresh logs, huge wooden wheels being carved, workers with traditional tools, dust and morning sun, documentary style', set="town", zoom=(1.0, 1.3),
+      say="रथ यात्रा के लिए, हर साल, तीन नए रथ बनते हैं। लकड़ी से, पारंपरिक तरीके से, पीढ़ियों से जुड़े, कारीगर, ये रथ बनाते हैं।"),
+ dict(kind="card", title="तीन रथ", items=[("temple", "नंदीघोष: भगवान जगन्नाथ • 16 पहिए"), ("temple", "तालध्वज: बलभद्र जी • 14 पहिए"), ("temple", "दर्पदलन: देवी सुभद्रा • 12 पहिए"),
+      ("tip", "हर साल नए रथ; लकड़ी से पारंपरिक तरीके से")],
+      say="तीन रथ। भगवान जगन्नाथ का, नंदीघोष, सोलह पहियों वाला। बलभद्र जी का, तालध्वज, चौदह पहिए। और देवी सुभद्रा का, दर्पदलन, बारह पहिए।"),
+ dict(art='Huge wooden deities being carried out of a temple gate by many servitors in a rhythmic swaying movement, gongs, cymbals and conches, crowds cheering, flower garlands, dynamic and joyous', set="temple", zoom=(1.0, 1.3),
+      say="रथ यात्रा के दिन, भगवान को, मंदिर से, रथ तक, एक ख़ास तरीके से, लाया जाता है। सेवक, उन्हें, झूलते हुए, ताल के साथ, आगे बढ़ाते हैं। इसे, पहंडी कहते हैं। घंटे, झाँझ, और शंख, पूरा माहौल, गूँज उठता है।", sfx=[("ding", 1.0)]),
+ dict(art='A king in simple white clothes sweeping the platform of a giant decorated chariot with a golden-handled broom and sprinkling sandal water, priests and crowds watching, humble and reverent', set="town", zoom=(1.1, 1.4),
+      say="यात्रा से पहले, एक अनोखी रस्म होती है, छेरा पहँरा। पुरी के, गजपति राजा, सोने की मूठ वाली झाड़ू से, रथ की सफ़ाई करते हैं। संदेश साफ़ है, भगवान के सामने, राजा भी, सेवक है।"),
+ dict(art='An ocean of devotees pulling thick ropes of a giant chariot along a wide street, cymbals, conches, flowers in the air, the chariot leaning slightly, drone shot, overwhelming devotion', set="town", zoom=(1.0, 1.35),
+      say="फिर, लाखों भक्त, रस्सियाँ खींचते हैं। जय जगन्नाथ के नारे, शंख, घंटे, और ढोल। रथ, बड़ा दंड, यानी पुरी की चौड़ी सड़क पर, धीरे-धीरे, आगे बढ़ते हैं।", sfx=[("whoosh", .5)]),
+ dict(art='A smaller beautiful temple in a garden at the end of a long road, three chariots arriving at sunset, crowds celebrating, warm golden light, joyful homecoming', set="dusk", zoom=(1.0, 1.25),
+      say="रथ, गुंडिचा मंदिर तक जाते हैं, जो, रानी गुंडिचा के नाम से जुड़ा है। कथा है, ये, भगवान की, मौसी का घर है। कुछ दिन, भगवान, यहीं रहते हैं।"),
+ dict(art='Three wooden deities adorned with dazzling gold ornaments and golden hands and feet on chariots at night, lamps and crowds gazing in awe, shimmering, reverent', set="night", zoom=(1.15, 1.45),
+      say="फिर, बाहुड़ा यात्रा में, भगवान लौटते हैं। लौटने के बाद, रथों पर ही, सुना बेश होता है। भगवान को, सोने के आभूषणों से, सजाया जाता है। ये दृश्य, देखने लाखों लोग, आते हैं।"),
+ dict(art='A graceful goddess in red silk and gold jewellery looking slightly upset at a temple door, then smiling as a divine figure offers her a bowl of white round sweets, warm lamplight, playful and tender, traditional iconography', set="palace_night", zoom=(1.1, 1.4),
+      say="एक प्यारी परंपरा भी है। मान्यता है, भगवान, माता लक्ष्मी को, बताए बिना, यात्रा पर गए थे। इसलिए, लौटने पर, लक्ष्मी जी, रूठी होती हैं। कथा कहती है, भगवान, उन्हें, रसगुल्ला खिलाकर, मनाते हैं। तभी, भगवान, फिर से, गर्भगृह में, प्रवेश करते हैं।"),
+ # ---- CHAPTER 6: NABAKALEBARA ----
+ dict(kind="title", set="forest", title="छठा अध्याय", sub="नवकलेवर • भगवान का नया शरीर", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='A procession of temple priests walking through villages and forests in search of a sacred neem tree, carrying flags and conches, early morning mist, documentary feel', set="forest", zoom=(1.0, 1.3),
+      say="अब, सबसे गहरा रहस्य, नवकलेवर। नव, यानी नया। कलेवर, यानी शरीर। परंपरा के अनुसार, जिस साल, आषाढ़ के दो महीने हों, यानी अधिक आषाढ़, उस साल के आसपास, भगवान, नया शरीर धारण करते हैं। इसके लिए, दारु, यानी नीम के, ख़ास पेड़ की खोज होती है। परंपरा में, उस पेड़ के, कई लक्षण बताए गए हैं। सही पेड़ मिलने पर, पूजा के साथ, लकड़ी लाई जाती है।"),
+ dict(art='A dark temple chamber at midnight with only a faint lamp, a blindfolded elderly priest with cloth-wrapped hands carefully moving a small sacred wrapped object, total silence, deeply mysterious', set="night", zoom=(1.2, 1.5),
+      say="नई मूर्तियों में, ब्रह्म पदार्थ, यानी पुरानी मूर्ति के भीतर का, पवित्र तत्व, स्थानांतरित किया जाता है। ये रस्म, गहरी गोपनीयता में, अँधेरे में होती है। उस पदार्थ के बारे में, कोई सार्वजनिक जानकारी नहीं है।", sfx=[("sting", 3.0)]),
+ dict(kind="card", title="नवकलेवर: तथ्य", items=[("star", "अधिक आषाढ़ वाले साल के आसपास"), ("star", "अक्सर 12 से 19 साल के अंतर पर"), ("star", "आख़िरी नवकलेवर: 2015"), ("tip", "ब्रह्म पदार्थ: गोपनीय परंपरा, सार्वजनिक जानकारी नहीं")],
+      say="तथ्य समझिए। नवकलेवर, अक्सर, बारह से उन्नीस साल के, अंतर पर होता है। आख़िरी नवकलेवर, दो हज़ार पंद्रह में हुआ था। और ब्रह्म पदार्थ, एक गोपनीय परंपरा है, इसके बारे में, जो भी दावे सुनें, उन्हें, सच न मानें।"),
+ # ---- CHAPTER 7: MAHAPRASAD ----
+ dict(kind="title", set="temple", title="सातवाँ अध्याय", sub="महाप्रसाद • दुनिया की अनोखी रसोई", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='A vast ancient temple kitchen with hundreds of wood-fired clay stoves, cooks in white dhotis stacking seven earthen pots one above another, steam and firelight, documentary wide shot', set="town", zoom=(1.0, 1.3),
+      say="पुरी की रसोई, दुनिया की, सबसे बड़ी मंदिर रसोइयों में, गिनी जाती है। यहाँ, लकड़ी की आग पर, मिट्टी की हांडियों में, खाना बनता है। हांडियाँ, एक के ऊपर एक, कई परतों में, रखी जाती हैं।"),
+ dict(art='Close-up of steaming earthen pots of rice, dal and vegetables being carried on shoulders by cooks through a stone courtyard, banana leaves and lamps, warm and rich', set="temple", zoom=(1.15, 1.45),
+      say="एक लोकप्रिय बात कही जाती है, सबसे ऊपर की हांडी का खाना, पहले पकता है। ये, भक्तों में, आश्चर्य की बात मानी जाती है। पर इसका, कोई वैज्ञानिक अध्ययन, हमें नहीं मिला। इसलिए, इसे, मान्यता ही मानें।"),
+ dict(art='Devotees of all backgrounds sitting together on the floor of a busy open temple market eating rice and dal from leaf plates and earthen pots, joyful, warm afternoon light', set="town", zoom=(1.0, 1.25),
+      say="भोग लगने के बाद, ये, महाप्रसाद बन जाता है। मंदिर के, आनंद बाज़ार में, भक्त, इसे ख़रीदते हैं, और साथ बैठकर खाते हैं। मान्यता है, महाप्रसाद के सामने, सब बराबर हैं। महाप्रसाद में, सूखा प्रसाद भी होता है, जिसे, निर्माल्य कहते हैं, और भक्त, इसे, घर ले जाते हैं। मान्यता है, इस रसोई की, देखरेख, स्वयं, माता लक्ष्मी करती हैं। श्रद्धा की ये बात, हर भक्त के मन में, बसी है।"),
+ # ---- CHAPTER 8: RATNA BHANDAR & "MYSTERIES" ----
+ dict(kind="title", set="night", title="आठवाँ अध्याय", sub="रत्न भंडार • और रहस्यों का सच", dur=4.0, sfx=[("sting", 0)]),
+ dict(art='An old heavy locked wooden door with iron bands deep inside a stone temple, officials with lamps and documents standing before it, dust in the light beams, suspenseful', set="night", zoom=(1.1, 1.4),
+      say="मंदिर में, एक ख़ज़ाना है, रत्न भंडार। यहाँ, सदियों से, भगवान के, आभूषण रखे हैं। आकाशवाणी के अनुसार, चौदह जुलाई दो हज़ार चौबीस को, ये, छियालीस साल बाद, खोला गया, ताकि, मरम्मत, और सूची बनाने का काम हो सके।"),
+ dict(kind="card", title="रत्न भंडार: तथ्य", items=[("star", "भगवान के आभूषणों का भंडार"), ("star", "पिछली पूरी सूची: 1978"), ("star", "फिर खुला: 14 जुलाई 2024 (46 साल बाद)"), ("tip", "स्रोत: आकाशवाणी समाचार, newsonair.gov.in")],
+      say="तथ्य ये हैं। पिछली, पूरी सूची, उन्नीस सौ अठहत्तर में बनी थी। इसलिए, दो हज़ार चौबीस में, उसे, छियालीस साल बाद, खोला गया। अंदर, कितना ख़ज़ाना है, इसकी, आधिकारिक जानकारी, सरकार और मंदिर प्रशासन ही देंगे।"),
+ dict(art='A red triangular temple flag fluttering on top of a spire against a dramatic sky with clouds moving in a different direction, seagulls flying around, dramatic low angle', set="dusk", zoom=(1.1, 1.4),
+      say="अब, उन रहस्यों की बात, जो, सोशल मीडिया पर, बहुत चलते हैं। कहा जाता है, ध्वज, हवा की उल्टी दिशा में लहराता है। शिखर की, परछाईं नहीं पड़ती। और मंदिर के ऊपर से, पक्षी नहीं उड़ते।"),
+ dict(kind="card", title="दावा और सच", items=[("star", "ये बातें लोकप्रिय दावे हैं, प्रमाण नहीं"), ("star", "हर ऊँची इमारत की परछाईं पड़ती है, समय के साथ दिशा बदलती है"),
+      ("star", "समुद्र किनारे हवा की दिशा दिन-रात बदलती रहती है"), ("tip", "श्रद्धा अपनी जगह, तथ्य अपनी जगह")],
+      say="सच क्या है? ये बातें, लोकप्रिय दावे हैं, इनका, कोई वैज्ञानिक प्रमाण नहीं। हर ऊँची इमारत की, परछाईं पड़ती है, बस, समय के साथ, दिशा बदलती है। और समुद्र के किनारे, हवा, दिन और रात में, दिशा बदलती है। श्रद्धा के लिए, इन दावों की, ज़रूरत नहीं।"),
+ # ---- ENDING ----
+ dict(kind="card", title="पुरी जाने से पहले", items=[("tip", "समय, नियम और रथ यात्रा की तारीख़: shreejagannatha.in"), ("tip", "मंदिर में मोबाइल, कैमरा, चमड़े का सामान ले जाने पर नियम"),
+      ("tip", "रथ यात्रा में भारी भीड़; बच्चों-बुज़ुर्गों का ध्यान"), ("tip", "समुद्र में नहाते समय लाइफ़गार्ड के निर्देश मानें")],
+      say="पुरी जाने से पहले। समय, नियम, और रथ यात्रा की तारीख़, श्री जगन्नाथ मंदिर प्रशासन की, आधिकारिक जानकारी से देखिए। मंदिर में, मोबाइल, कैमरा, और कुछ चीज़ें ले जाने पर, नियम हैं। और समुद्र में नहाते समय, लाइफ़गार्ड के, निर्देश ज़रूर मानिए।"),
+ dict(art='An elderly woman devotee with tears of joy and folded hands gazing at a chariot from the crowd at sunset, petals falling around her, emotional close-up', set="dusk", zoom=(1.1, 1.4),
+      say="जगन्नाथ, यानी जगत के नाथ। जो, राजा को भी, झाड़ू पकड़ा दें, और सबको, एक पत्तल पर, बिठा दें। शायद, यही, पुरी का, सबसे बड़ा संदेश है।"),
+ dict(kind="card", title="जगन्नाथ पुरी से सीख", items=[("star", "भगवान के सामने सब बराबर"), ("star", "अधूरापन भी पूरा, अगर भाव पूरा"), ("star", "सेवा में कोई छोटा-बड़ा नहीं"), ("star", "श्रद्धा रखो, पर सच भी जानो")],
+      say="जगन्नाथ पुरी की सीख। भगवान के सामने, सब बराबर हैं। भाव पूरा हो, तो अधूरापन भी, पूरा लगता है। सेवा में, कोई छोटा-बड़ा नहीं। और श्रद्धा रखिए, पर सच भी, ज़रूर जानिए।"),
+ dict(art='A glowing diya held in two hands in front of a moonlit temple spire beside the sea, waves softly shining, stars above, warm and peaceful blessing', set="night", symbol="diya",
+      say="भगवान जगन्नाथ, बलभद्र जी, और देवी सुभद्रा, आप सबके घर में, सुख, शांति, और प्रेम बनाए रखें। क्या आप, रथ यात्रा में, गए हैं? कमेंट में लिखिए, जय जगन्नाथ!"),
+ dict(kind="outro", set="temple", symbol="om", say="अगले भाग में, वृंदावन और मथुरा। कृष्ण लीला के, वो स्थान, और उनकी कथाएँ। तब तक, चैनल को सब्सक्राइब कीजिए, और ये वीडियो, अपने परिवार के साथ, ज़रूर शेयर कीजिए।", sfx=[("ding", 0)]),
+]
