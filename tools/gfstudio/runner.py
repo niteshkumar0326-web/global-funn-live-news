@@ -270,6 +270,16 @@ NEW_KINDS = {
 }
 
 
+# Music on the newer channels (owner 29 Dec): one BGM and its Short a day, only on these two, after the YouTube strike ends (4 Jan 2027).
+NEW_MUSIC = {"global funn tech ai": "focus", "global gaming": "gaming"}
+
+
+def new_channel_music(name, today):
+    st = pulse.settings()
+    if str(st.get("new_music") or "on").lower() == "off" or today < str(st.get("new_music_from") or "2027-01-05"): return ""
+    return NEW_MUSIC.get(name.strip().lower(), "")
+
+
 def fc_line(kind, mins, style, t):
     """one topic-list line; a comedy topic's trailing [cast] becomes its style (comedy-school, comedy-family...)"""
     m = re.search(r"\[(\w+)\]\s*$", t)
@@ -772,7 +782,7 @@ def worker():
                         # owner: less BGM — comedy channels get one BGM every 3rd day, bhakti one raag a day, Julie's bhakti one a day
                         n_bgm = 1  # owner: every channel one BGM a day (plus its Short), the rest are talk/story videos
                         if c["slot"] == os.environ.get("TOPIC_SLOT", "gf"): pre = ""  # owner 24 Dec: GLOBAL FUNN = tech videos/reels only (no BGM, no news)
-                        if c["name"].strip().lower() in {v["name"] for v in NEW_KINDS.values()}: pre = ""  # newer channels: talk videos in their own niche, no music
+                        if c["name"].strip().lower() in {v["name"] for v in NEW_KINDS.values()}: pre = new_channel_music(c["name"], today)  # newer channels: music only where NEW_MUSIC says so
                         if "julie" in nm and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
                             pre = ""  # owner 24 Dec night: no BGM/raag music on Julie's channels — Bhakti and Comedy get real videos and reels only
                         if pre:

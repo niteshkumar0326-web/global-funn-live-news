@@ -42,3 +42,13 @@ def test_low_disk_removes_only_uploaded_videos_and_keeps_refused_thumbnails(env,
     left = {n: sorted(os.listdir(f"{r.OUT}/{n}")) for n in os.listdir(r.OUT) if n.startswith("fc-")}
     both = ["thumbnail.jpg", "video.mp4"]
     assert left == {"fc-plan": both, "fc-held": both, "fc-fresh": both, "fc-nothumb": ["thumbnail.jpg"]}
+
+
+def test_music_only_on_two_new_channels_and_after_the_strike(env):
+    import bgm
+    r, _ = env; m = lambda n, d="2027-01-05": r.new_channel_music(n, d)
+    assert m("GLOBAL FUNN Tech AI") == "focus" and m("Global Gaming") == "gaming"
+    assert not m("GLOBAL FUNN Tech AI", "2027-01-04")
+    assert not any(m(n) for n in ("julie travel", "julie kitchen", "julie health", "julie lifestyle", "GLOBAL FUNN"))
+    for p in r.NEW_MUSIC.values():
+        assert p in bgm.PALETTES and len({t[0] for t in bgm.THEMES[p]}) >= 7 and all(len(t[0]) < 95 and "#Shorts" in t[4] for t in bgm.THEMES[p])

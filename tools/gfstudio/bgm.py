@@ -1,11 +1,11 @@
 """GLOBAL FUNN BGM studio: original instrumental music videos, made by code (no samples, no copyright claims).
 
 python bgm.py <preset> <out_dir> [seed] [minutes]
-presets: bhakti (tanpura + bansuri + tabla, raga based), focus (lofi study beats), comedy (bouncy cheerful BGM)
+presets: bhakti (tanpura + bansuri + tabla, raga based), focus (lofi study beats), comedy (bouncy cheerful BGM), gaming (synthwave / chiptune beats)
 Writes out_dir/{video.mp4, short.mp4, thumbnail.jpg, meta.json, music.wav}
 Every run picks a new raga/scale, tempo, instruments, palette and visual style from the seed, so videos differ.
 """
-import os, sys, json, math, random, subprocess, datetime
+import os, re, sys, json, math, random, subprocess, datetime
 import numpy as np, cv2, soundfile as sf
 from PIL import Image, ImageDraw, ImageFont
 
@@ -73,6 +73,13 @@ def ep(f, dur):  # soft electric piano
     n = int(dur * SR); t = np.arange(n) / SR
     x = np.sin(2 * np.pi * f * t + .8 * np.sin(2 * np.pi * f * t) * np.exp(-t * 3)) * np.exp(-t * 1.4)
     return (x * env(n, .01, .3)).astype(np.float32)
+
+
+def synth(f, dur, bright=9, decay=2.0):  # soft square wave (odd harmonics), the retro game sound
+    n = int(dur * SR); t = np.arange(n) / SR; x = np.zeros(n, np.float32)
+    for h in range(1, bright + 1, 2):
+        if f * h < SR * .45: x += (np.sin(2 * np.pi * f * h * t) / h).astype(np.float32)
+    return x * np.exp(-t * decay).astype(np.float32) * env(n, .004, .04)
 
 
 def drum_bank(rng, sa):
@@ -168,6 +175,32 @@ def compose(preset, minutes, rng, cfg):
             t += bar * rng.choice([1, 2])
         if cfg["rain"]: mix += rain_bed(N, rng)
         crack = np.zeros(N, np.float32); idx = rng.integers(0, N, N // 900); crack[idx] = rng.uniform(-.25, .25, len(idx)); mix += lp(crack, 2); del crack
+    elif preset == "gaming":
+        # 8-bar blocks: calm, build, full, full - with a new melody phrase every 32 bars, so 30 minutes do not sound like one loop
+        bar = beat * 4; bank = drum_bank(rng, sa); memo = {}
+        def tone(st, d, b, dc):
+            k = (st, round(d, 3), b)
+            if k not in memo: memo[k] = synth(hz(st), d, b, dc)
+            return memo[k]
+        progs = [[0, 0, -4, -2], [0, -4, 3, -2], [0, 3, -2, -4], [0, -2, -4, -2]]
+        prog, phrase, shape = progs[0], [], [0, 1, 2, 1]
+        for b in range(int(minutes * 60 / bar)):
+            t0 = b * bar; part = (b // 8) % 4
+            if b % 32 == 0:
+                prog = progs[int(rng.integers(len(progs)))]; shape = [int(v) for v in rng.permutation([0, 1, 2, 3])]
+                phrase = [(int(q), int(rng.integers(len(sc))), float(rng.choice([.5, 1, 1.5]))) for q in sorted(rng.choice(32, int(rng.integers(9, 14)), replace=False))]
+            root = prog[(b // 2) % 4]; chord = [root, root + 7, root + 12, root + 19]
+            for q in range(8): add(acc, tone(root - 12, beat * .5, 5, 3.0) * (.34 if part else .2), t0 + q * beat / 2)
+            if part != 0 or b % 2:
+                for q in range(16): add(acc, tone(chord[shape[q % 4]] + (12 if q % 8 > 5 else 0), beat * .3, 7, 7.0) * .11, t0 + q * beat / 4)
+            if part >= 1:
+                for q in range(4):
+                    add(dr, bank["kick"] * .8, t0 + q * beat)
+                    if part >= 2: add(dr, bank["hat"] * .55, t0 + (q + .5) * beat)
+                for q in (1, 3): add(dr, bank["snare"] * .4, t0 + q * beat)
+            if part >= 2:
+                for q, dg, ln in phrase:
+                    if q // 16 == b % 2: add(mel, tone(sc[dg] + 12, beat * ln + .15, 9, 2.2) * .24, t0 + (q % 16) * beat / 4)
     else:  # comedy
         t = 0.0; bar = beat * 4
         bass = [0, 0, 5, 7]
@@ -200,6 +233,29 @@ PALETTES = {
     "bhakti": [((40, 8, 60), (255, 140, 30)), ((10, 20, 60), (255, 200, 80)), ((60, 10, 20), (255, 170, 60)), ((5, 40, 45), (250, 220, 120))],
     "focus": [((12, 14, 40), (120, 150, 255)), ((20, 10, 35), (255, 120, 180)), ((8, 30, 30), (110, 230, 190))],
     "comedy": [((255, 210, 60), (255, 80, 120)), ((80, 200, 255), (255, 230, 80)), ((150, 90, 255), (60, 230, 160))],
+    "gaming": [((18, 6, 48), (0, 230, 255)), ((40, 4, 40), (255, 60, 190)), ((4, 28, 30), (90, 255, 140)), ((30, 10, 6), (255, 150, 40))],
+}
+
+# One use per day in turn (preset: title, two lines on the video, thumbnail, Short title), so the daily videos are not copies of each other.
+THEMES = {
+    "focus": [
+        ("रात की पढ़ाई के लिए Lofi Music {hrs} | Late Night Study Beats", "Late Night Study", "रात की पढ़ाई", ("रात की पढ़ाई", "Night Lofi"), "रात में पढ़ते हो? ये सुनो 🌙 #Shorts"),
+        ("Coding करते समय सुनें | Lofi Beats {hrs} | No Lyrics Coding Music", "Code + Lofi", "काम में ध्यान", ("Coding Lofi", "No Lyrics"), "Coding के साथ ये धुन चलाओ 💻 #Shorts"),
+        ("Exam की तैयारी Music {hrs} | Deep Focus Lofi, बिना गाने के", "Exam Focus", "एक बैठक, एक chapter", ("Exam Focus", "पढ़ाई का संगीत"), "Exam की तैयारी? पहले ये चलाओ 📚 #Shorts"),
+        ("सुबह की पढ़ाई के लिए हल्का संगीत {hrs} | Morning Study Lofi", "Morning Study", "दिन की शांत शुरुआत", ("सुबह की पढ़ाई", "Morning Lofi"), "सुबह 5 बजे वाली पढ़ाई 🌅 #Shorts"),
+        ("किताब पढ़ते समय का संगीत {hrs} | Soft Reading Music, No Lyrics", "Reading Time", "किताब और शांति", ("Reading Music", "किताब के साथ"), "किताब खोलो, ये धुन चलाओ 📖 #Shorts"),
+        ("Office काम के लिए Focus Music {hrs} | Work Lofi Beats", "Work Mode", "काम जल्दी निपटेगा", ("Work Music", "Focus Beats"), "काम में मन नहीं लग रहा? 🎧 #Shorts"),
+        ("एक Study Session {hrs} | Phone दूर, पढ़ाई शुरू | Lofi Focus Music", "Study Session", "Phone दूर, पढ़ाई शुरू", ("PHONE दूर", "पढ़ाई शुरू"), "Phone दूर रखो, ये धुन चलाओ 📵 #Shorts"),
+    ],
+    "gaming": [
+        ("Gaming Music {hrs} | Synthwave Beats for Gaming, No Lyrics", "Game On", "Synthwave Beats", ("GAME ON", "Gaming Music"), "Game खोलो, ये beat चलाओ 🎮 #Shorts"),
+        ("Rank Push Music {hrs} | Energetic Gaming Beats, बिना गाने के", "Rank Push", "पूरा ध्यान game पर", ("RANK PUSH", "Energy Beats"), "Rank push से पहले ये सुनो 🔥 #Shorts"),
+        ("Retro 8-bit Gaming Music {hrs} | पुराने Video Game वाली Feel", "Retro 8-bit", "पुराने दिनों की याद", ("RETRO 8-BIT", "Game Music"), "पुराने video game वाली feel 👾 #Shorts"),
+        ("Late Night Gaming Music {hrs} | Neon Synth Beats", "Night Gaming", "Neon Synth Beats", ("NIGHT GAMING", "Neon Beats"), "रात वाली gaming 🌃 #Shorts"),
+        ("Boss Fight Music {hrs} | Original Epic Gaming Beats", "Boss Fight", "Original Gaming Beats", ("BOSS FIGHT", "Epic Beats"), "Boss fight वाला music ⚔️ #Shorts"),
+        ("Racing Game Music {hrs} | Fast Synthwave Beats", "Full Speed", "Racing Beats", ("FULL SPEED", "Racing Music"), "Racing game + ये beat 🏎️ #Shorts"),
+        ("Chill Gaming Music {hrs} | आराम से खेलने वाली धुन", "Chill Gaming", "आराम से खेलो", ("CHILL GAMING", "Soft Beats"), "आराम से खेलने वाली धुन 🎧 #Shorts"),
+    ],
 }
 
 
@@ -257,6 +313,13 @@ def render_loop(path, w, h, preset, cfg, rng, text, secs=20, fps=24):
                 a = 2 * math.pi * j / 48; l = R * .2 * (1 + .6 * abs(math.sin(2 * math.pi * (u * 2 + j / 12))))
                 p0 = (int(cx + R * .3 * math.cos(a)), int(cy + R * .3 * math.sin(a))); p1 = (int(cx + (R * .3 + l) * math.cos(a)), int(cy + (R * .3 + l) * math.sin(a)))
                 cv2.line(lay, p0, p1, acc.tolist(), 3, cv2.LINE_AA)
+        elif style == "neon":  # equaliser bars over a moving floor grid; every speed is a whole number, so the loop has no jump
+            hy = int(cy + R * .5)
+            for j in range(10): cv2.line(lay, (0, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (w, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (acc * .45).tolist(), 2, cv2.LINE_AA)
+            for j in range(-8, 9): cv2.line(lay, (int(cx + j * w * .06), hy), (int(cx + j * w * .22), h), (acc * .35).tolist(), 2, cv2.LINE_AA)
+            for j in range(24):
+                bh = int(R * (.15 + .75 * abs(math.sin(2 * math.pi * (u * (3 + j % 4) + j * .13))))); x = int(cx + (j - 11.5) * w * .034); bw = int(w * .011)
+                cv2.rectangle(lay, (x - bw, hy - bh), (x + bw, hy), (acc * (.55 + .45 * (j % 3) / 2)).tolist(), -1)
         else:  # bounce (comedy)
             cols = [acc, np.array(c1[::-1], np.float32) * .6 + 100, np.array([255, 255, 255], np.float32)]
             for j in range(9):
@@ -278,11 +341,14 @@ def build(preset, out, seed, minutes):
     raga = rng.choice(list(RAGAS)); sc, raga_hi, when = RAGAS[raga]
     if preset == "focus": sc, raga, raga_hi = [0, 3, 5, 7, 10], "Lofi", "लोफ़ाई"
     if preset == "comedy": sc, raga, raga_hi = [0, 2, 4, 7, 9], "Comedy", "कॉमेडी"
+    if preset == "gaming": sc, raga, raga_hi = [0, 3, 5, 7, 10], "Synthwave", "सिंथवेव"
+    m = re.search(r"(\d{4}-\d\d-\d\d)-(\d+)$", os.path.basename(out)); turn = datetime.date.fromisoformat(m[1]).toordinal() + int(m[2]) if m else seed
+    theme = THEMES[preset][turn % len(THEMES[preset])] if preset in THEMES else None
     cfg = {"scale": sc, "sa": float(rng.choice([138.6, 146.8, 155.6, 164.8])),
-           "bpm": int(rng.integers(58, 72) if preset == "bhakti" else rng.integers(72, 86) if preset == "focus" else rng.integers(104, 120)),
+           "bpm": int(rng.integers(58, 72) if preset == "bhakti" else rng.integers(72, 86) if preset == "focus" else rng.integers(112, 132) if preset == "gaming" else rng.integers(104, 120)),
            "tabla": bool(rng.random() < .75), "rain": bool(rng.random() < .5),
-           "pal": PALETTES[preset][int(rng.integers(len(PALETTES[preset])))], "petals": int(rng.choice([8, 10, 12, 16])),
-           "vstyle": {"bhakti": "mandala", "focus": "rings", "comedy": "bounce"}[preset]}
+           "pal": PALETTES[preset][turn % len(PALETTES[preset])], "petals": int(rng.choice([8, 10, 12, 16])),
+           "vstyle": {"bhakti": "mandala", "focus": "rings", "comedy": "bounce", "gaming": "neon"}[preset]}
     deity_hi, deity_en = DEITY[int(rng.integers(len(DEITY)))]
     hrs = "1 घंटा" if minutes >= 55 else f"{int(minutes)} मिनट"
     if preset == "bhakti":
@@ -293,12 +359,17 @@ def build(preset, out, seed, minutes):
         tags = f"bansuri music, flute meditation music, raag {raga.lower()}, {deity_en.lower()} bhakti music, dhyan music, puja music, shanti music, indian flute, relaxing music"
         thumb = (f"राग {raga_hi}", "शांत बांसुरी")
     elif preset == "focus":
-        title = f"पढ़ाई के लिए Lofi Music {hrs} | No Lyrics, Focus & Study Beats {'🌧️ Rain' if cfg['rain'] else ''}".strip()
-        l1, l2 = "Study • Focus • Lofi", "पढ़ाई में मन लगेगा"
+        title = theme[0].format(hrs=hrs) + (" 🌧️" if cfg["rain"] else ""); l1, l2 = theme[1:3]
         desc = (f"बिना गाने के हल्की lofi धुन{' और बारिश की आवाज़' if cfg['rain'] else ''} — पढ़ाई, काम या कोडिंग के समय ध्यान लगाने के लिए।\n{cfg['bpm']} BPM\n\n"
                 "यह संगीत GLOBAL FUNN स्टूडियो में कंप्यूटर से नया रचा गया है (original composition)।\n#LofiMusic #StudyMusic #FocusMusic")
         tags = "lofi study music, padhai ke liye music, focus music, study beats, no lyrics music, concentration music, lofi hindi, rain lofi"
-        thumb = ("Study Lofi", "पढ़ाई का संगीत")
+        thumb = theme[3]
+    elif preset == "gaming":
+        title = theme[0].format(hrs=hrs); l1, l2 = theme[1:3]
+        desc = (f"Gaming के साथ चलाने के लिए बिना गाने की synth धुन ({cfg['bpm']} BPM)। किसी भी game की recording या उसका असली music इसमें नहीं है।\n\n"
+                "यह संगीत GLOBAL FUNN स्टूडियो में कंप्यूटर से नया रचा गया है (original composition)।\n#GamingMusic #Synthwave #GamingBeats")
+        tags = "gaming music, gaming beats, synthwave, music for gaming, no lyrics gaming music, retro game music, 8 bit music, gaming background music"
+        thumb = theme[3]
     else:
         title = f"Funny Background Music (No Copyright) | कॉमेडी BGM {hrs} | Comedy Music for Videos"
         l1, l2 = "Funny BGM", "कॉमेडी वीडियो के लिए"
@@ -334,7 +405,7 @@ def build(preset, out, seed, minutes):
     for fn in ("loop.mp4", "vloop.mp4", "_t.png", "short.wav", "music.wav"):
         try: os.remove(f"{out}/{fn}")
         except FileNotFoundError: pass
-    short_title = {"bhakti": f"राग {raga_hi} की शांत बांसुरी 🪈 #Shorts", "focus": "पढ़ाई में मन नहीं लगता? ये सुनो 🎧 #Shorts", "comedy": "Funny BGM 😂 No Copyright #Shorts"}[preset]
+    short_title = theme[4] if theme else {"bhakti": f"राग {raga_hi} की शांत बांसुरी 🪈 #Shorts", "comedy": "Funny BGM 😂 No Copyright #Shorts"}[preset]
     meta = {"id": os.path.basename(out), "kind": "bgm", "preset": preset, "title": title[:100], "desc": desc, "tags": tags,
             "short_title": short_title, "short_desc": desc.split("\n")[0] + "\n#Shorts", "topic": f"BGM {preset} {raga}",
             "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"},

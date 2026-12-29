@@ -2,6 +2,12 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-29 18:25 IST - Claude - Music (BGM) on two of the newer channels, from 5 Jan 2027
+- Done: owner chose the recommended way. GLOBAL FUNN Tech AI gets one "focus" and Global Gaming one new "gaming" music video plus its Short a day (`NEW_MUSIC`, `new_channel_music` in runner.py). The four Julie channels and GLOBAL FUNN stay without music. Starts after the YouTube strike ends (4 Jan).
+- Settings: `new_music = off` stops it, `new_music_from = YYYY-MM-DD` moves the start.
+- bgm.py: "gaming" preset (synth beats, neon grid). "focus" and "gaming" rotate 7 titles/thumbnails (`THEMES`) by date, so daily uploads are not copies.
+- Next: on 5 Jan check that both music videos were made and planned; if any channel shows a YouTube warning, set `new_music = off` first.
+
 ### 2026-12-29 18:10 IST — Claude — Newer channels: 3 long + 3 Shorts a day
 - Owner asked for his 3+3+3 formula. more_for_new_channels() now starts a batch at 9:00 and 14:00 IST (MORE_HOURS), the 20:00 batch is the third. On 29 Dec the third one is the evening batch.
 - The third "3" (BGM music videos) is still off on the newer channels: his 24 Dec rule was no BGM on Julie's channels. Asked him; do not switch it on before he answers.
