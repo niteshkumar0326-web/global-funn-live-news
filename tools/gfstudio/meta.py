@@ -7,7 +7,7 @@ Setup (once): a Meta app (developers.facebook.com, type Business) with "Facebook
 App Secret go into CreatorPulse Settings; then "Facebook connect" in the app. While the Meta app stays in Development
 mode only its admins can use it, which is exactly the owner's own Pages, so no app review is needed.
 """
-import os, json, time, threading, subprocess, secrets, urllib.parse, urllib.request, urllib.error, traceback, queue
+import os, json, time, datetime, threading, subprocess, secrets, urllib.parse, urllib.request, urllib.error, traceback, queue
 
 import pulse
 
@@ -258,6 +258,36 @@ def telegram(post):
         msg = str(e).replace(tok, "***")[:200]; log("Telegram fail", post["id"], msg); return {"tg_error": msg}
 
 
+FB_HOLD_H, FB_RETRY_MIN = 6, 45
+
+
+def _fb_hold(page_id=None):
+    """Facebook said "you post too often" for this page: respect it. With a page id, start a pause; returns {page: until}"""
+    h = {k: v for k, v in pulse._load("fb_hold.json", {}).items() if v > time.time()}
+    if page_id: h[page_id] = time.time() + FB_HOLD_H * 3600; pulse._save("fb_hold.json", h); log("FB pause", page_id, f"{FB_HOLD_H}h (Facebook limit)")
+    return h
+
+
+def _fb_limited(e): return "limit how often" in str(e).lower() or '"code":368' in str(e).replace(" ", "")
+
+
+def _fb(post, page, send, what):
+    """one Facebook post, unless the page is on pause"""
+    if page["id"] in _fb_hold(): return {"fb_error": "Facebook ne thodi der rok lagayi hai; apne aap baad mein jayega", "fb_wait": True}
+    try: r = send(); log(what, post["id"], r); return {"fb_id": r, "fb_wait": False}
+    except Exception as e:
+        log(what, "fail", post["id"], e); lim = _fb_limited(e)
+        if lim: _fb_hold(page["id"])
+        return {"fb_error": str(e)[:300], "fb_wait": lim}
+
+
+def fb_retry_next():
+    """after the pause, one waiting post (newest first, last 2 days) goes out per round, never a burst"""
+    old = (pulse.now() - datetime.timedelta(days=2)).isoformat(timespec="minutes"); held = _fb_hold(); page = {c["slot"]: c.get("fb_page") for c in pulse.slots()}
+    todo = [p for p in pulse.posts() if (p.get("fb_wait") or _fb_limited(p.get("fb_error") or "")) and not p.get("fb_id") and p.get("status") == "uploaded" and (p.get("uploaded_at") or "") > old and page.get(p["slot"]) not in held]
+    if todo: JOBS.put(max(todo, key=lambda p: p["uploaded_at"])); return True
+
+
 def share(post):
     """post one uploaded video to the channel's Facebook Page / Instagram / Telegram; returns fields to store on the post"""
     out = {} if post.get("tg") else telegram(post)  # a retry sends only what is still missing, never a second copy
@@ -266,13 +296,11 @@ def share(post):
     if not (c.get("meta_on") and page): return out
     if post.get("kind") not in ("short", "bgm_short"):  # long video: link post on the Page (only once the video is public)
         if pulse.settings().get("audited") and post.get("yt_id") and not post.get("fb_id"):
-            try: out["fb_id"] = fb_link(page, post["yt_id"], caption(post)); log("FB link post", post["id"], out["fb_id"])
-            except Exception as e: out["fb_error"] = str(e)[:300]; log("FB link fail", post["id"], e)
+            out.update(_fb(post, page, lambda: fb_link(page, post["yt_id"], caption(post)), "FB link post"))
         return out
     path = meta_file(f"{pulse.OUT}/{post['src']}"); text = caption(post)
     if not post.get("fb_id"):
-        try: out["fb_id"] = fb_reel(page, path, text); log("FB reel", post["id"], out["fb_id"])
-        except Exception as e: out["fb_error"] = str(e)[:300]; log("FB fail", post["id"], e)
+        out.update(_fb(post, page, lambda: fb_reel(page, path, text), "FB reel"))
     if page.get("ig_id") and not post.get("ig_id") and c.get("meta_ig", True):
         try: out["ig_id"] = ig_reel(page, path, text); log("IG reel", post["id"], out["ig_id"])
         except Exception as e: out["ig_error"] = str(e)[:300]; log("IG fail", post["id"], e)
@@ -324,4 +352,12 @@ def summary():
             "fails": fails, "long_links_live": bool(pulse.settings().get("audited"))}
 
 
-def start(): threading.Thread(target=worker, daemon=True).start()
+def _retry_loop():
+    while True:
+        time.sleep(FB_RETRY_MIN * 60)
+        try: fb_retry_next()
+        except Exception as e: log("FB retry", e)
+
+
+def start():
+    threading.Thread(target=worker, daemon=True).start(); threading.Thread(target=_retry_loop, daemon=True).start()

@@ -11,6 +11,11 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 15:20 IST — Claude — First fresh bulletin on Live News; Facebook limit respected
+- Verified: superfast bulletin (21 stories, 9.8 min) built in 894 s and uploaded to GLOBAL FUNN Live News at 15:03 (TcgibEP3DoI); its Short follows 40 min later.
+- Facebook answered "We limit how often you can post" on 2 Reels. meta.py now pauses that Page for 6 h and then sends one waiting post per 45 min (last 2 days only).
+- Needs the owner: phone verification of 9 channels for thumbnails (youtube.com/verify). Old news on GLOBAL FUNN stays public until he asks.
+
 ### 2026-12-29 14:50 IST — Claude — News maker skips the live-stream loop while there is no stream key
 - maker_v3.py with UPLOAD_ONLY=1 (set by livetv.py when yt_stream_key is empty) builds only the upload bulletin, not the 27-story loop for the 24x7 stream. That loop kept the 1-CPU VPS busy for an hour per round. With a stream key everything is as before.
 
