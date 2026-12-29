@@ -57,6 +57,11 @@ def clean_project(p):
     return out
 
 
+def devotional(p):
+    """may the painted fallback scenes show a temple?"""
+    return bool(re.search(r"bhakti|bhajan|\bmandir|\btemples?\b|\btirth|\bkatha\b|\bpuran|ramayan|\bgita\b|भक्ति|मंदिर|मन्दिर|तीर्थ|कथा|पुराण|रामायण|गीता|भगवान", " ".join([p["channel"], p["title"], *p["tags"]]), re.I))
+
+
 def to_episode(p):
     """FunnCut project -> episode object that katha.build understands"""
     S = []
@@ -215,6 +220,7 @@ if __name__ == "__main__":
     import katha, datetime
     proj = clean_project(json.load(open(sys.argv[1], encoding="utf-8")))
     ep = to_episode(proj); out = sys.argv[2]
+    katha.TEMPLES = devotional(proj)
     total = katha.build(ep, out)
     meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "funncut", "episode": ep.ID, "title": ep.TITLE[:100],
             "desc": ep.DESC + "\n\nआवाज़ और चित्र AI की मदद से बनाए गए हैं (FunnCut 16 Ultra, GLOBAL FUNN AI).", "tags": ep.TAGS,

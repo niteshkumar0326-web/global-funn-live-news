@@ -226,6 +226,40 @@ def on_video_made(vid, only=None):
 
 
 # ---------------- Uploader ----------------
+def set_thumb(slot, vid, thumb):
+    """custom thumbnail of an uploaded video; returns "" or why it was refused (403 = the channel's phone number is not verified yet)"""
+    try:
+        con = http.client.HTTPSConnection("www.googleapis.com", timeout=120)
+        with open(f"{OUT}/{thumb}", "rb") as f: data = f.read()
+        con.request("POST", f"/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media", data,
+                    {"Authorization": "Bearer " + access(slot), "Content-Type": "image/jpeg"})
+        r = con.getresponse(); b = r.read(); con.close()
+        if r.status == 200: return ""
+        log("thumbnail refused", slot, vid, r.status, b[:200])
+        if r.status == 403: return "thumbnail nahi laga (403): youtube.com/verify par is channel ka phone number verify kijiye, phir apne aap lag jayega"
+        return f"thumbnail nahi laga ({r.status}): apne aap dobara try hoga"
+    except Exception as e: return f"thumbnail nahi laga: {e}"
+
+
+def thumb_retry(days=14):
+    """thumbnails YouTube refused are tried again; one refusal per channel and round is enough"""
+    old = (now() - datetime.timedelta(days=days)).isoformat(timespec="minutes"); stop = set(); done = 0
+    todo = [p for p in posts() if p["status"] == "uploaded" and p.get("thumb_note") and p.get("yt_id") and p.get("thumb") and (p.get("uploaded_at") or "") > old]
+    for p in todo:
+        if p["slot"] in stop or not token(p["slot"]) or not os.path.exists(f"{OUT}/{p['thumb']}"): continue
+        note = set_thumb(p["slot"], p["yt_id"], p["thumb"])
+        if note: stop.add(p["slot"])
+        else: done += 1; log("thumbnail set later", p["slot"], p["yt_id"])
+        with LOCK:
+            ps = posts()
+            for x in ps:
+                if x["id"] == p["id"]:
+                    if note: x["thumb_note"] = note
+                    else: x.pop("thumb_note", None)
+            _save("posts.json", ps)
+    return done
+
+
 def upload(p):
     s = settings(); path = f"{OUT}/{p['src']}"
     if not os.path.exists(path): raise RuntimeError("video file nahi mili: " + p["src"])
@@ -267,13 +301,8 @@ def upload(p):
     if not res: raise RuntimeError("upload adhoora raha")
     vid = res["id"]
     if p["kind"] not in ("short", "bgm_short") and p.get("thumb") and os.path.exists(f"{OUT}/{p['thumb']}"):
-        try:
-            con = http.client.HTTPSConnection("www.googleapis.com", timeout=120)
-            con.request("POST", f"/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media", open(f"{OUT}/{p['thumb']}", "rb").read(),
-                        {"Authorization": "Bearer " + access(p["slot"]), "Content-Type": "image/jpeg"})
-            tr = con.getresponse(); tb = tr.read(); con.close()
-            if tr.status != 200: p["thumb_note"] = f"thumbnail nahi laga ({tr.status}) — Studio mein lagaiye"
-        except Exception as e: p["thumb_note"] = f"thumbnail nahi laga: {e}"
+        note = set_thumb(p["slot"], vid, p["thumb"])
+        if note: p["thumb_note"] = note
     return vid
 
 

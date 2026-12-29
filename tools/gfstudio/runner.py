@@ -706,6 +706,10 @@ def worker():
                     STATE["held_chk"] = time.time()
                     try: line_up(); first_videos_now(); release_held(); review_rush(); review_retry(); review_auto(); review_daily(today)
                     except Exception as e: log("review", e)
+                if time.time() - STATE.get("thumb_chk", 0) > 3600:
+                    STATE["thumb_chk"] = time.time()
+                    try: pulse.thumb_retry()
+                    except Exception as e: log("thumb retry", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = max(int(os.environ.get("PER_DAY", "2")), 4)  # GLOBAL FUNN: several topics a day (advanced features on)
@@ -909,7 +913,7 @@ def _channels_public():
             out.append({"slot": c["slot"], "name": c.get("name"), "connected": bool(tok.get("refresh_token")), "youtube": tok.get("title", ""), "youtube_id": tok.get("channel_id", ""),
                         "uploaded": len(up), "by_day": {d: sum(day(p) == d for p in up) for d in days}, "last": {"at": (up[-1].get("uploaded_at") if up else None), "yt_id": (up[-1].get("yt_id") if up else None)},
                         "scheduled": len(sch), "next": min((p["publish_at"] for p in sch), default=None), "due": sum(p["status"] == "due" for p in mine),
-                        "failed": len(bad), "last_error": str(bad[-1].get("error", ""))[:200] if bad else None})
+                        "no_thumb": sum(bool(p.get("thumb_note")) for p in up), "failed": len(bad), "last_error": str(bad[-1].get("error", ""))[:200] if bad else None})
         return out
     except Exception as e: return {"error": str(e)[:200]}
 

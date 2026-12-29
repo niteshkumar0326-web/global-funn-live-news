@@ -11,6 +11,10 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Blocked / needs user:
 ```
 
+### 2026-12-29 13:15 IST — Claude — Refused thumbnails retry themselves; no temples outside devotional videos
+- The six new channels' first videos have no custom thumbnail. pulse.py now logs YouTube's reason and retries hourly for 14 days (thumb_retry); status "channels" shows no_thumb. A 403 means the owner must verify that channel's phone at youtube.com/verify.
+- FunnCut's painted fallback scene showed a temple in the Minecraft video. katha.TEMPLES is off unless the project is devotional.
+
 ### 2026-12-29 12:55 IST — Claude — Line-up deployed and checked; six new channels have their first uploads
 - Deployed 6682383 (gfstudio restart 11:26 IST). Line-up ran once: 3 non-tech posts (Guam Short, Emu War long + Short) left GLOBAL FUNN's plan, files kept.
 - Six new channels had 0 uploads because their first renders were killed on the VPS (out of memory). Rendered on GitHub (3 workers, about 50 min a job), first video of each went out 11:47-12:37 IST; Shorts follow 30 min later.

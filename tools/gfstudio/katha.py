@@ -42,7 +42,11 @@ def tree(cr, x, y, s, col=(.18, .45, .22)):
         cr.set_source_rgb(*col); cr.arc(x + dx * s, y + dy * s, r * s, 0, 6.3); cr.fill()
 
 
+TEMPLES = True  # off for videos that are not devotional: no temple in a gaming or recipe video
+
+
 def temple(cr, x, y, s, col=(.98, .85, .65), flag=True, t=0):
+    if not TEMPLES: return tree(cr, x, y, 1.6)
     # nagara style shikhara with mandapa
     cr.save(); cr.translate(x, y); cr.scale(s, s)
     rrect(cr, -160, -120, 320, 120, 6); fill_ink(cr, shade_(col, .92), 4)
