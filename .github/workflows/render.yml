@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gf-render
+  group: gf-render-pool
   cancel-in-progress: false
 
 env:
@@ -29,6 +29,10 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [1, 2, 3]  # up to 3 videos at the same time; worker 2 and 3 stop at once when fewer jobs wait
     steps:
       - name: Any render jobs waiting?
         id: peek
@@ -36,6 +40,8 @@ jobs:
           TOKEN=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=gfstudio-render" | jq -r .value)
           N=$(curl -s -m 25 -H "Authorization: Bearer $TOKEN" "$STUDIO_URL/api/remote/peek" | jq -r '.waiting // 0' || echo 0)
           [ "${{ inputs.selftest }}" = "true" ] && N=selftest
+          [ "$N" != "selftest" ] && [ "$N" -lt "${{ matrix.worker }}" ] && N=0
+          [ "$N" = "selftest" ] && [ "${{ matrix.worker }}" != "1" ] && N=0
           echo "waiting=$N"; echo "waiting=$N" >> "$GITHUB_OUTPUT"
 
       - name: Check out engine (live-news-v2)
