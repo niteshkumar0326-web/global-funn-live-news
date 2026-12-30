@@ -2,6 +2,13 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-30 16:50 IST — Claude — Global Movie Studio is a review channel now
+- Owner's order: no cartoons, own films, film-making explainers or music on Global Movie Studio (slot c0cba58); film + web series reviews only.
+- Engine (live-news-v2): `pulse.reviews_only()` (setting `movie_reviews_only`, off = old mix), `review_daily(series=True)` makes one web series review a day, new thumbnail and chapters in `review_ui.py`, `brand.py` dresses the channel. Progress: `gms` in /pulse/api/status.
+- Done on YouTube (Studio): 13 cartoons private, logo, banner, description, keywords, country. Eight review thumbnails replaced.
+- Blocked / needs user: the channel's token has upload permission only. After "Connect" with every box ticked, `brand.py` makes the playlists and home page by itself.
+- Scheduled tasks "AI movie script doctor" and "Weekly film check" are switched off.
+
 ### 2026-12-30 (13:40) Film engine: videos that look like film, native 4K
 - Owner: "clear 4K picture, full cinematic VFX, SFX, graphics, like a real film". Cause of the soft look: katha.py drew at 1280x720 and everything was stretched later, three encodes in a row.
 - New `tools/gfstudio/film.py` renders all FunnCut projects and the bhakti series (katha) on the GitHub worker: AI pictures rebuilt 4x (Real-ESRGAN, `models/sr_x4.onnx`, converted from realesr-general-x4v3), depth from MiDaS (downloaded to GF_MODELS/midas_small.onnx), frames drawn at 3840x2160 / 2160x3840, 24 fps, camera moves with parallax, focus, grade, haze, dust, grain, one encode. Own score and place ambience per mood instead of a devotional bed everywhere. Short is full-frame vertical.
