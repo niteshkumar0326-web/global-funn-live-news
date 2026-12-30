@@ -88,9 +88,11 @@ def depth_of(im):
 
 def grade(im, m):
     """film curve, tint and halation, once per picture (so it costs nothing per frame)"""
-    M = MOODS[m]; t = np.arange(256, dtype=np.float32) / 255; lut = np.zeros((256, 1, 3), np.uint8)
+    M = MOODS[m]; mid = float(np.mean(cv2.cvtColor(cv2.resize(im, (192, 108), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)[16:92, 28:164])) / 255
+    ex = min(1.0, max(.58, math.log(.40) / math.log(max(.02, mid)))) if mid < .40 else 1.0  # open up a dark picture, like a camera would, so faces stay visible on a phone
+    t = np.arange(256, dtype=np.float32) / 255; lut = np.zeros((256, 1, 3), np.uint8)
     for c in range(3):  # BGR
-        k = 2 - c; y = (t - .5) * M["con"] + .5; y = y + .035 * np.sin(2 * math.pi * (t - .5)) * -1
+        k = 2 - c; y = (t ** ex - .5) * M["con"] + .5; y = y + .035 * np.sin(2 * math.pi * (t - .5)) * -1
         y = np.where(y > .82, .82 + (y - .82) * .62, y) * M["gain"][k] + M["lift"][k] / 255 * (1 - t) ** 2 + .012
         lut[:, 0, c] = np.clip(y * 255, 0, 255)
     im = cv2.LUT(im, lut)
@@ -193,7 +195,7 @@ def air(fr, pl, mood, t, seed, leak=0.0):
     L = cv2.GaussianBlur(L, (0, 0), .9)[..., None] * col
     if leak > 0: L = L + (np.exp(-((gx - 1.25 + leak) / .5) ** 2) * math.sin(math.pi * min(1, leak)) * 95)[..., None] * np.array([.25, .55, 1], np.float32)
     fr = cv2.add(fr, cv2.resize(np.clip(L, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR))
-    if ("v", w, h) not in _G: _G[("v", w, h)] = cv2.cvtColor(cv2.resize((np.clip((gx ** 2 * .8 + gy ** 2 * .7) - .55, 0, 1) * 62).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR), cv2.COLOR_GRAY2BGR)
+    if ("v", w, h) not in _G: _G[("v", w, h)] = cv2.cvtColor(cv2.resize((np.clip((gx ** 2 * .8 + gy ** 2 * .7) - .55, 0, 1) * 44).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR), cv2.COLOR_GRAY2BGR)
     fr = cv2.subtract(fr, _G[("v", w, h)])
     if ("g", W, H) not in _G:  # soft film grain, eight patterns in turn
         rr = np.random.default_rng(5); _G[("g", W, H)] = [cv2.cvtColor(np.clip(cv2.GaussianBlur(rr.normal(0, 5.5 if W > 2000 else 4, (H, W)).astype(np.float32), (0, 0), .9 if W > 2000 else .6) + 6, 0, 12).astype(np.uint8), cv2.COLOR_GRAY2BGR) for _ in range(4)]
@@ -349,8 +351,8 @@ def render_scene(job):
     dim = e["kind"] in ("title", "card", "quote")
     if dim:
         for k in ("near", "far"):
-            x = cv2.resize(cv2.GaussianBlur(cv2.resize(getattr(pl, k), (pl.PW // 8, pl.PH // 8), interpolation=cv2.INTER_AREA), (0, 0), 1.2 if e["kind"] == "title" else 7), (pl.PW, pl.PH), interpolation=cv2.INTER_CUBIC)
-            setattr(pl, k, cv2.convertScaleAbs(x, alpha=.55 if e["kind"] == "title" else .42))
+            x = cv2.resize(cv2.GaussianBlur(cv2.resize(getattr(pl, k), (pl.PW // 8, pl.PH // 8), interpolation=cv2.INTER_AREA), (0, 0), 1.2 if e["kind"] == "title" else 4), (pl.PW, pl.PH), interpolation=cv2.INTER_CUBIC)
+            setattr(pl, k, cv2.convertScaleAbs(x, alpha=.55 if e["kind"] == "title" else .62))
     subs = [(a, b, text_img(x, (62 if vert else 46) * U, (255, 255, 255), wide, "Mukta-Bold.ttf" if not vert else "Mukta-ExtraBold.ttf")) for a, b, x in phrases(sc.get("say") or "", e["voice"], 24 if vert else 40)] if e["kind"] == "scene" else []
     head = items = sub = None
     if e["kind"] == "title":

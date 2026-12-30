@@ -49,3 +49,9 @@ def test_series_episode():
 def test_score_and_places():
     x = film.score("tech", 20, 3); assert len(x) == 20 * film.SR and np.isfinite(x).all() and np.abs(x).max() > .05
     for k, _ in film.PLACES: assert np.isfinite(film.ambience(k, film.SR * 3, 1)).all()
+
+
+def test_styles_keep_people_dressed_and_faces_visible():
+    import funncut
+    for k in ("cinematic", "tech", "bhakti"): assert "clothe" in funncut.STYLES[k] and "skin" not in funncut.STYLES[k]
+    dark = np.full((108, 192, 3), 40, np.uint8); assert film.grade(dark, "tech").mean() > 60

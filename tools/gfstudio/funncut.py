@@ -11,10 +11,10 @@ KEYFRAMES = {"ken-in": (1.0, 1.25), "ken-out": (1.25, 1.0), "slow-in": (1.0, 1.1
 SETS = ("temple", "hills", "river", "village", "town", "night", "dawn", "forest", "ashram", "palace")
 VOICES = {"female": "hf_alpha", "female2": "hf_beta", "male": "hm_omega", "male2": "hm_psi"}
 STYLES = {
-    "cinematic": "photorealistic film still from a big budget movie, real location, natural skin texture, believable detail, motivated practical light, volumetric air, 35mm film, no text, no watermark",
+    "cinematic": "photorealistic film still from a big budget movie, real location, people fully dressed in modest everyday clothes, clear well lit faces, believable detail, motivated practical light, volumetric air, 35mm film, no text, no watermark",
     "news": "photojournalism style, sharp, realistic, natural light, high detail, no text, no watermark",
-    "tech": "photorealistic film still, real people and unbranded devices in believable modern Indian places, natural skin texture, practical light with a cool accent, 35mm film, no logos, no text, no watermark",
-    "bhakti": "photorealistic film still from an epic Indian mythological movie, divine golden light, rich costume and set detail, saffron and gold tones, 35mm film, respectful, no text, no watermark",
+    "tech": "photorealistic film still, real people and unbranded devices in believable modern Indian places, people fully dressed in modest everyday clothes, clear well lit faces, practical light with a cool accent, 35mm film, no logos, no text, no watermark",
+    "bhakti": "photorealistic film still from an epic Indian mythological movie, divine golden light, everyone fully clothed in rich traditional costume, detailed sets, saffron and gold tones, 35mm film, respectful, no text, no watermark",
     "comedy": ("expressive 3D Pixar-style Indian animated sitcom frame, exaggerated hilarious facial expressions, "
                "vibrant colourful Indian middle-class setting, cinematic rim lighting, crisp studio 3D render, no text, no watermark"),
     "review": ("original cinematic concept art, moody dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
