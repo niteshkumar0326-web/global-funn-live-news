@@ -316,7 +316,22 @@ def comedy(out, seed, day, chname):
 JAAP_ART = ["ornate marble idol of {d} in an Indian temple sanctum, fresh marigold garlands, brass lamps, front view",
             "ancient carved stone temple of {d} on a clear bright morning, blue sky, clean courtyard, wide view",
             "brass diya with a steady flame, marigold flowers and a rudraksha mala before a small idol of {d}, close view",
-            "wide view of a Himalayan temple of {d}, clear blue sky, snow peaks, prayer flags"]
+            "wide view of a Himalayan temple of {d}, clear blue sky, snow peaks, prayer flags",
+            "black stone idol of {d} with a gold crown and silk cloth, flower decorated altar, front view",
+            "riverside ghat with a white temple of {d}, clear morning, still blue water, stone steps, wide view",
+            "temple courtyard of {d} decorated with orange and yellow flowers and rangoli, clear daylight",
+            "brass puja thali with diya, flowers, incense and kumkum in front of an idol of {d}, everything in focus"]
+JAAP_STYLE = ", photorealistic, respectful, rich natural colours, no people, no text, no watermark"
+
+
+def jaap_prompts(deity, seed): return [JAAP_ART[k].format(d=deity) + JAAP_STYLE for k in np.random.default_rng(seed).permutation(len(JAAP_ART))[:4]]
+
+
+def mantra_of(day, chname):
+    """the mantra of this video: by the weekday it is made for, or the next one in the bank. day = (days since 1 Dec 2026) * 2 + k"""
+    off = zlib.crc32(chname.encode()) % 997
+    if off % 2: return BB.MANTRAS[(day + off) % len(BB.MANTRAS)]
+    wd = (datetime.date(2026, 12, 1) + datetime.timedelta(days=day // 2)).weekday(); return ([m for m in BB.MANTRAS if m[6] == wd] or BB.MANTRAS)[0]
 
 
 def jaap_pictures(deity, seed):
@@ -325,8 +340,8 @@ def jaap_pictures(deity, seed):
     out = []
     try:
         import aiart
-        for i, a in enumerate(JAAP_ART):
-            p = aiart.fetch(a.format(d=deity) + ", photorealistic, respectful, rich natural colours, no people, no text, no watermark", 1344, 768, seed=seed % 9973 + i)
+        for i, pr in enumerate(jaap_prompts(deity, seed)):
+            p = aiart.fetch(pr, 1344, 768, seed=seed % 9973 + i)
             im = cv2.imread(p) if p else None
             if im is not None: out.append(cv2.addWeighted(im, 1.35, cv2.GaussianBlur(im, (0, 0), 1.1), -.35, 0))
     except Exception as e: print("jaap pictures:", str(e)[:160], flush=True)
@@ -352,12 +367,7 @@ def bhakti(out, seed, day, chname):
     rng = np.random.default_rng(seed); off = zlib.crc32(chname.encode()) % 997
     female = "julie" in chname.lower() or off % 2 == 0
     voice = "hf_alpha" if female else "hm_omega"
-    wd = datetime.datetime.now(IST).weekday()
-    if off % 2 == 0:  # weekday deity
-        cand = [m for m in BB.MANTRAS if m[6] == wd] or BB.MANTRAS
-        mt = cand[0]
-    else:
-        mt = BB.MANTRAS[(day + off) % len(BB.MANTRAS)]
+    mt = mantra_of(day, chname)
     deity, en, mdisp, mvoice, jay, meaning, _ = mt
     os.makedirs(out, exist_ok=True)
     clip = tts(mvoice, voice, .88)
@@ -442,7 +452,7 @@ def bhakti(out, seed, day, chname):
     titles = [f"{mdisp} | {reps} बार मंत्र जाप | {deity} मंत्र {mins} मिनट | {en} Mantra Jaap",
               f"{deity} का शक्तिशाली मंत्र {reps} बार 🙏 {mdisp} | शांत बांसुरी के साथ",
               f"{mdisp} {reps} Times | {en} Mantra Chanting | {deity} भक्ति"]
-    desc = (f"{mdisp} — {deity} के मंत्र का {reps} बार जाप, शांत बांसुरी और तानपुरा के साथ।\n"
+    desc = (f"{mdisp} — {deity} के मंत्र का {reps} बार जाप, शांत बांसुरी के साथ।\n"
             f"अर्थ: {' '.join(meaning)}\n\nजाप करते समय स्क्रीन पर गिनती चलती है, ताकि आप साथ-साथ जप सकें।\n"
             f"संगीत {chname} स्टूडियो में नया रचा गया है। आवाज़ AI से बनाई गई है।\n#{en}Mantra #MantraJaap #Bhakti")
     tags = [f"{en.lower()} mantra", f"{mdisp}", "mantra jaap", f"{reps} times mantra", "bhakti", "mantra chanting", f"{deity} mantra", "jaap", chname]

@@ -14,9 +14,9 @@ def rd(env, monkeypatch):
 
 
 def test_what_waits(rd):
-    redo, r, P, folder = rd; folder("fc-a1", show="funncut"); folder("fc-b2", clean=1); folder("fc-rv1"); folder("otp"); folder("news-1")
+    redo, r, P, folder = rd; folder("fc-a1", show="funncut"); folder("fc-b2", clean=2); folder("fc-c3", clean=1); folder("show-bhajan_01", clean=1, show="songvid"); folder("fc-rv1"); folder("otp"); folder("news-1")
     w = lambda d: redo.waits({"src": d + "/video.mp4"})
-    assert w("fc-a1") and w("otp") and not w("fc-b2") and not w("fc-rv1") and not w("news-1") and not w("fc-gone")
+    assert w("fc-a1") and w("fc-c3") and not w("show-bhajan_01") and w("otp") and not w("fc-b2") and not w("fc-rv1") and not w("news-1") and not w("fc-gone")
 
 
 def test_made_again_then_new_time(rd):

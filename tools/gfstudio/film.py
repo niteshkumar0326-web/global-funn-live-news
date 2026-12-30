@@ -313,9 +313,23 @@ def from_episode(ep):
     return dict(title=ep.TITLE, channel=ep.CHANNEL, style="bhakti", voice=getattr(ep, "VOICE", "hf_alpha"), speed=getattr(ep, "SPEED", .97), art_style=getattr(ep, "ART_STYLE", None), thumb_text=(getattr(ep, "THUMB", {}) or {}).get("text") or getattr(ep, "SHORT_HEAD", ""), scenes=S)
 
 
+def order_of(p): return [s for s in p["scenes"] if s["kind"] != "scene" or s["say"] or s["art"]]
+
+
+def art_prompts(p):
+    """picture idea -> full prompt; images.py makes exactly these on our own GPU before the render starts"""
+    import funncut
+    out = {}
+    for i, s in enumerate(order_of(p)):
+        pr = s.get("art") or ""
+        if pr and not pr.startswith("video:") and pr not in out:
+            out[pr] = pr if pr.startswith("media:") else f"{pr}, {p.get('art_style') or funncut.STYLES[p['style']]}" + ("" if p["style"] in ("comedy", "stickman") else ", " + LENS[i % len(LENS)])
+    return out
+
+
 def timeline(p, speak):
     """project scenes -> timed scenes; speak(text, voice) returns 48 kHz speech or None"""
-    tl = []; t = 0.0; order = [s for s in p["scenes"] if s["kind"] != "scene" or s["say"] or s["art"]]
+    tl = []; t = 0.0; order = order_of(p)
     for i, s in enumerate(order):
         a = speak(s["say"], s.get("voice") or p["voice"]) if s["say"] and s["kind"] != "title" else None; v = len(a) / SR if a is not None else 0
         d = v + (.38 if i % 4 else .7) if a is not None else min(4.5, max(2.6, s["dur"])); nf = max(FPS, round(d * FPS)); seed = zlib.crc32((p["title"] + str(i)).encode()) % 997
@@ -332,8 +346,8 @@ def build(p, out, speak=None, fetch=None, stills=False, longres=(3840, 2160), sh
         def speak(txt, voice):
             v = funncut.VOICES.get(voice, voice if voice[:3] in ("hf_", "hm_") else "hf_alpha"); sp = p["speed"] if not voice.startswith(("male", "hm_")) else p["speed"] * 1.02; a = toon.tts(txt, v, sp); return np.interp(np.arange(int(len(a) * 2)) / 2, np.arange(len(a)), a).astype(np.float32)
     if fetch is None:
-        import aiart
-        def fetch(pr, i): return aiart.fetch(f"{pr}, {p.get('art_style') or funncut.STYLES[p['style']]}" + ("" if p["style"] in ("comedy", "stickman") else ", " + LENS[i % len(LENS)]), 1344, 768, seed=seed * 100 + i)
+        import aiart; full = art_prompts(p)
+        def fetch(pr, i): return aiart.fetch(full[pr], 1344, 768, seed=seed * 100 + i)
     t0 = time.time(); tl, total = timeline(p, speak); print(f"film: {len(tl)} scenes, {total:.0f}s, mood {mood}", flush=True)
     try:
         import toon; toon._K = None

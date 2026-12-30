@@ -110,6 +110,11 @@ def tick():
         if m.ID in s["made"] and rv.get(m.ID, 1) < SV and m.ID not in s.setdefault("planned", []):
             s["made"].remove(m.ID)  # re-render with the fixed renderer (not yet uploaded)
         if m.ID in s["audio"] and m.ID not in s["made"]:
+            t0 = s.setdefault("pic_wait", {}).setdefault(m.ID, time.time())
+            try:
+                import images
+                if not images.ep_ready(m) and time.time() - t0 < images.SOFT_H * 3600: continue  # its own clear pictures come first
+            except Exception as e: log("pictures", m.ID, str(e)[:120])
             out = f"{pulse.OUT}/show-{m.ID}"; day = datetime.date.today().isoformat()
             fl = s.setdefault("render_fails", {}).get(m.ID) or {}; n = fl.get("n", 0)
             if n >= 3 and fl.get("day") == day: continue  # a render that keeps dying must not take the whole engine down all day

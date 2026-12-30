@@ -122,10 +122,11 @@ def fetch(prompt, w=1280, h=720, seed=1, retries=3):
     if own: return own
     hid = hashlib.sha1(f"{prompt}|{w}x{h}|{seed}".encode()).hexdigest()[:16]; path = f"{CACHE}/{hid}.jpg"
     if os.path.exists(path): return path
-    q = urllib.parse.quote(prompt[:900]); key = _key()
+    q = urllib.parse.quote(prompt[:900]); key = _key(); sharp = os.environ.get("GF_SHARP") == "1"
     for a in range(retries):
         data = _cloudflare(prompt, seed + a)
         if data is None and a == 0: data = _gemini(prompt + f". Aspect ratio {w}:{h}.")
+        if data is None and sharp and not key: return None  # anonymous service: small soft pictures with its mark on them
         if data is None:
             gap = 6 if key else 46
             wait = _last[0] + gap - time.time()

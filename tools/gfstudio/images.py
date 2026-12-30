@@ -1,14 +1,15 @@
-"""GLOBAL FUNN AI own image factory. Once a day it collects the AI-art prompts of the documentaries and bhajans
-that are not made yet, sends them to Kaggle's free GPU (images/img_kernel.py: FLUX.1-schnell, fallback SDXL-Lightning),
-fetches the pictures and keeps them in the art cache, where aiart.fetch() finds them first (on the VPS and, via
-/api/remote/art, on GitHub renders). The film keeps priority: images go when the movie is not using the GPU, and the
-factory stays inside a weekly budget (settings 'img_week_min', default 360 = 6 GPU hours)."""
-import os, sys, json, glob, time, shutil, threading, traceback, importlib.util, datetime
+"""GLOBAL FUNN AI own image factory. It makes the pictures of the videos BEFORE they are rendered, on Kaggle's free GPU
+(images/img_kernel.py: FLUX.2 klein, then Z-Image Turbo), and keeps them in the art cache, where aiart.fetch() finds them first
+(on the VPS and, via /api/remote/art, on GitHub renders). Owner 30 Dec 2026: pictures must be crystal clear, so a video is only
+handed out for rendering once its own pictures are there (ready()); the free outside service gives small soft pictures and is only
+the last way out after SOFT_H hours. Order: videos waiting for a render (earliest first), then the coming episodes.
+Weekly budget: setting 'img_week_min', default 1300 of Kaggle's 1800 GPU minutes."""
+import os, sys, json, glob, time, shutil, threading, traceback, zlib, importlib.util, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie, aiart
 F = f"{pulse.DATA}/pulse/images.json"; LOCK = threading.Lock()
 KATHA_STYLE = "cinematic, rich colors, volumetric light, highly detailed, no text, no watermark"
-MAX_JOB = 90
+MAX_JOB = 200; SIZE = (1568, 896); SOFT_H = 48; NEW = ("flux2-klein", "z-image")  # pictures a GPU job; made larger than the 1344x768 in their key
 
 
 def log(*a): print("[images]", *a, flush=True)
@@ -23,28 +24,89 @@ def _mod(f):
     spec.loader.exec_module(m); return m
 
 
+def episode_prompts(m):
+    """every picture a series episode or a bhajan asks for"""
+    if hasattr(m, "SCENES"):
+        import film
+        return list(film.art_prompts(film.from_episode(m)).values())
+    return [f"{p}, {m.ART_STYLE}" for p in m.ART] if hasattr(m, "ART") else []
+
+
+def job_prompts(spec):
+    """the pictures one render job will ask for; [] = it draws everything itself"""
+    t = spec.get("type")
+    if t == "funncut":
+        if spec["id"].startswith("rv"): return []
+        import film, funncut
+        return [p for p in film.art_prompts(funncut.clean_project(spec["project"])).values() if not p.startswith("media:")]
+    if t == "show" and spec["kind"] == "katha": return episode_prompts(_mod(f"{HERE}/series/{spec['ep']}"))
+    if t == "show" and spec["kind"] == "bhakti":
+        import show
+        day, seed = show_numbers(spec); return show.jaap_prompts(show.mantra_of(day, spec["name"])[1], seed)
+    return []
+
+
+def show_numbers(spec):
+    """(number of the day, seed) of a daily show, the same for the picture factory and the render"""
+    d = datetime.date.fromisoformat(spec["day"])
+    return (d - datetime.date(2026, 12, 1)).days * 2 + int(spec["k"]), zlib.crc32(f"{spec['slot']}{spec['day']}{spec['k']}".encode()) % (1 << 30)
+
+
+_JP = {}
+def missing(spec):
+    """(pictures not made yet, pictures in all) of a render job"""
+    j = spec.get("job")
+    if j not in _JP:
+        if len(_JP) > 400: _JP.clear()
+        try: _JP[j] = [aiart.clear(p) for p in dict.fromkeys(job_prompts(spec))]
+        except Exception as e: log("prompts", j, str(e)[:160]); _JP[j] = []
+    ps = _JP[j]; return [p for p in ps if not os.path.exists(f"{aiart.CACHE}/{aiart.pkey(p, 1344, 768)}.jpg")], len(ps)
+
+
+def ready(r):
+    """may this waiting render start? Its own pictures are there (a few may lack: the film shows the neighbour's), or it waited too long"""
+    since = r.setdefault("since", time.time())
+    if not movie.creds(): return True
+    gone, n = missing(r["spec"])
+    if len(gone) <= n * .08: return True
+    if time.time() - since > SOFT_H * 3600: r["spec"]["soft"] = True; return True
+    return False
+
+
+def ep_ready(m):
+    """same for a bhajan (rendered on this server)"""
+    if not movie.creds(): return True
+    ps = [aiart.clear(p) for p in episode_prompts(m)]; return all(os.path.exists(f"{aiart.CACHE}/{aiart.pkey(p, 1344, 768)}.jpg") for p in ps)
+
+
 def wanted():
-    """(key, prompt, w, h) for every art prompt of a video not made yet, newest files first"""
-    used = set()
+    """(key, prompt, size) of every picture still to be made: videos waiting for a render first, then coming episodes, newest files first"""
+    out, seen, urgent = [], set(), 0
+    def add(p):
+        p = aiart.clear(p); k = aiart.pkey(p, 1344, 768)
+        if k in seen or os.path.exists(f"{aiart.CACHE}/{k}.jpg"): return
+        seen.add(k); out.append({"id": k, "prompt": p, "w": SIZE[0], "h": SIZE[1], "seed": int(k[2:8], 16) % 99991})
+    try:
+        import runner
+        with runner.LOCK: jobs = [r for r in runner.STATE.get("remote", {}).values() if r["status"] == "waiting"]
+        for r in sorted(jobs, key=lambda r: r["t"]):
+            for p in missing(r["spec"])[0]: add(p)
+    except Exception: traceback.print_exc()
+    urgent = len(out); used = set(); songs_made = set()
     try: used = set((json.load(open(pulse.DATA + "/studio_state.json")).get("katha_used") or {}).values())
     except Exception: pass
-    out, seen = [], set()
+    try:
+        import songs; songs_made = set(songs.st().get("made", []))
+    except Exception: pass
     for f in sorted(glob.glob(f"{HERE}/series/*.py"), key=os.path.getmtime, reverse=True):
         if os.path.basename(f) in used: continue
-        try: m = _mod(f)
+        try: m = _mod(f); ps = [] if getattr(m, "ID", None) in songs_made else episode_prompts(m)
         except Exception: continue
-        if hasattr(m, "SCENES"):
-            style = getattr(m, "ART_STYLE", KATHA_STYLE)
-            prs = [f"{sc['art']}, {style}" for sc in m.SCENES if isinstance(sc, dict) and sc.get("art")]
-        elif hasattr(m, "ART"): prs = [f"{p}, {m.ART_STYLE}" for p in m.ART]
-        else: continue
-        for p in map(aiart.clear, prs):
-            k = aiart.pkey(p, 1344, 768)
-            if k in seen or os.path.exists(f"{aiart.CACHE}/{k}.jpg"): continue
-            seen.add(k); out.append({"id": k, "prompt": p, "w": 1344, "h": 768, "seed": int(k[2:8], 16) % 99991})
-    return out
+        for p in ps: add(p)
+    _PEND.update(n=len(out), urgent=urgent, at=time.time()); return out
 
 
+_PEND = {"at": 0, "n": 0, "urgent": 0}
 def movie_busy():
     try: return any(d.get("state") in ("pushed", "running", "queued") for d in (movie.st().get("week") or {}).get("days", []))
     except Exception: return False
@@ -75,35 +137,32 @@ def tick():
             j["state"] = "failed"; s["week"][week_id()] = s["week"].get(week_id(), 0) + 30; log("image job failed", slug)
     save(s)
     if any(j["state"] not in ("done", "failed") for j in s["jobs"].values()): return
-    budget = float(pulse.settings().get("img_week_min") or 360); spent = s["week"].get(week_id(), 0)
-    if spent >= budget - 20: return
-    hour = datetime.datetime.now().hour
-    if movie_busy() and hour < 23: return  # film first; late at night images go anyway (Kaggle queues them)
-    today = datetime.date.today().isoformat()
-    if sum(1 for j in s["jobs"].values() if j.get("day") == today) >= 2: return
-    todo = wanted()[:MAX_JOB]
-    if len(todo) < 6: return
-    mins = int(min(170, budget - spent))
-    slug = f"gf-img-{today.replace('-', '')}-{len(s['jobs']) % 100}"
-    movie.push(slug, {"jobs": todo, "max_min": mins}, gpu=True, kernel="images/img_kernel.py", marker="CFG = {}  # <-- filled by images.py")
-    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
+    budget = float(pulse.settings().get("img_week_min") or 1300); spent = s["week"].get(week_id(), 0)
+    if spent >= budget - 20 or (movie_busy() and datetime.datetime.now().hour < 23): return
+    today = datetime.date.today().isoformat(); mine = [j for j in s["jobs"].values() if j.get("day") == today]
+    if len(mine) >= 24 or sum(j["state"] == "failed" or j.get("got") == 0 for j in mine) >= 4: return  # a broken day must not burn the weekly GPU time
+    todo = wanted()[:MAX_JOB]; urgent = _PEND.get("urgent", 0)
+    if not todo or (not urgent and len(todo) < 6): return
+    if not any(j.get("engine") in NEW for j in s["jobs"].values()): todo = todo[:40]  # first run of the new models: short, so its result shows soon
+    slug = f"gf-img-{today.replace('-', '')}-{len(s['jobs']) % 1000}"
+    movie.push(slug, {"jobs": todo, "max_min": int(min(170, budget - spent))}, gpu=True, kernel="images/img_kernel.py", marker="CFG = {}  # <-- filled by images.py")
+    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "urgent": min(urgent, len(todo)), "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
 
 
 def worker():
-    time.sleep(300)
+    time.sleep(120)
     while True:
         try:
             with LOCK: tick()
         except Exception: traceback.print_exc()
-        time.sleep(1200)
+        time.sleep(300)
 
 
 def start(): threading.Thread(target=worker, daemon=True).start()
 
 
-_PEND = {"at": 0, "n": 0}
 def public():
     if time.time() - _PEND["at"] > 900:
-        try: _PEND.update(n=len(wanted()), at=time.time())
+        try: _PEND["at"] = time.time(); wanted()
         except Exception: pass
-    s = st(); return {"jobs": dict(list(s["jobs"].items())[-5:]), "made": s.get("made", 0), "week_min": s["week"].get(week_id(), 0), "pending": _PEND["n"]}
+    s = st(); return {"jobs": dict(list(s["jobs"].items())[-5:]), "made": s.get("made", 0), "week_min": s["week"].get(week_id(), 0), "pending": _PEND["n"], "pending_for_waiting_videos": _PEND["urgent"]}

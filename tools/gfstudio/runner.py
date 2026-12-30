@@ -221,8 +221,7 @@ def render_show(spec):
     elif kind == "toon":
         run([sys.executable, "toon.py", f"{APP}/episodes/{spec['ep']}", out, spec["name"]], "toon " + slot)
     else:
-        dn = (datetime.date.fromisoformat(day) - datetime.date(2026, 12, 1)).days * 2 + int(k)
-        seed = zlib.crc32(f"{slot}{day}{k}".encode()) % (1 << 30)
+        import images; dn, seed = images.show_numbers(spec)
         run([sys.executable, "show.py", kind, out, str(seed), str(dn), spec["name"]], "show " + slot)
     cine(out)
     return os.path.basename(out)
@@ -494,7 +493,9 @@ def render_funncut(spec):
 
 def render(spec):
     """one finished folder, marked as made with the clean sound and picture (redo.py)"""
-    name = _render(spec)
+    os.environ["GF_SHARP"] = "0" if spec.get("soft") else "1"  # aiart.py: no small soft pictures from the anonymous service
+    try: name = _render(spec)
+    finally: os.environ.pop("GF_SHARP", None)
     if name: import redo; redo.stamp(name)
     return name
 
@@ -1170,6 +1171,12 @@ def remote_ready():
     return os.environ.get("OFFLOAD", "1") == "1" and jwt is not None and time.time() - STATE.get("remote_seen", 0) < REMOTE_FRESH  # GitHub starts the worker only every few hours
 
 
+def pictures_ready(r):
+    """a render waits for its own clear pictures (images.py)"""
+    try: import images; return images.ready(r)
+    except Exception as e: log("pictures", str(e)[:160]); return True
+
+
 def remote_take_stale():
     """a job GitHub never picked up, stalled on, or reported as failed: hand it back to this server"""
     with LOCK:
@@ -1177,6 +1184,7 @@ def remote_take_stale():
             age = (time.time() - r["t"]) / 60
             if r["status"] == "claimed" and age > CLAIM_MIN and r["tries"] < 2:
                 r.update(status="waiting", t=time.time()); save_state(STATE); continue
+            if r["status"] == "waiting" and age > WAIT_MIN and not pictures_ready(r): continue
             if r["status"] == "local" or (r["status"] == "waiting" and age > WAIT_MIN) or (r["status"] == "claimed" and age > CLAIM_MIN):
                 STATE["remote"].pop(job); save_state(STATE)
                 log("REMOTE fallback -> local", job, r["status"])
@@ -1318,6 +1326,7 @@ class H(SimpleHTTPRequestHandler):
         with LOCK:
             STATE["remote_seen"] = time.time()
             wait = sorted(((j, r) for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting"), key=lambda x: x[1]["t"])
+            wait = [x for x in wait if pictures_ready(x[1])]
             if not wait: save_state(STATE); return self.j(200, {"spec": None})
             job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
         log("REMOTE claimed", job, "run", c.get("run_id"))
@@ -1576,7 +1585,7 @@ class H(SimpleHTTPRequestHandler):
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
         with LOCK:
             STATE["remote_seen"] = time.time(); save_state(STATE)
-            n = sum(r["status"] == "waiting" for r in STATE.get("remote", {}).values())
+            n = sum(r["status"] == "waiting" and pictures_ready(r) for r in STATE.get("remote", {}).values())
         return self.j(200, {"waiting": n})
     def remote_result(self):
         c = self.gh()

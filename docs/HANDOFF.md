@@ -184,3 +184,10 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Now: `bgm.soft_bed()` (slow swelling voices, nothing struck) under every voice, 26 dB below it; no sound on cuts, titles or cards; `cine.py` only sets loudness and copies the picture; `film.py` keeps everything in focus; katha, toon, songs and music loops are drawn in real 1920x1080; `aiart.clear()` takes haze/ray words out of every picture prompt; mantra videos show temple pictures instead of the bare mandala.
 - `redo.py`: planned uploads made before this (no `"clean": 1` in meta.json) are held, rendered again (GitHub first) and get a new time. Public status: `redo`. Movie reviews and news are not touched. Bump `CLEAN` to make the plan again after the next big change.
 - Bhajans keep their song (the music is the video); new songs are asked for without bells.
+
+## 30 Dec 2026 (night): sharp pictures
+- Looked at two finished videos: haze gone, but pictures still soft. Cause: film prompts never matched the keys of our own picture factory, so GitHub fell back to anonymous Pollinations (about 1015x580, with its mark). FLUX.1-schnell is behind a login now, so the factory itself fell to SDXL-Lightning.
+- `images/img_kernel.py`: FLUX.2-klein-4B, then Z-Image-Turbo (both Apache-2.0), one copy per T4, 1568x896. First job is 40 pictures; check its log and `engine` in status `images`.
+- `film.art_prompts()` is the only place that names film pictures; `images.job_prompts()` lists them per render job; `/api/remote/claim` hands out a video only when 92% of its pictures are there (`images.ready`), after 48 h with soft ones (`spec.soft`). `GF_SHARP=1` during renders stops anonymous Pollinations.
+- `redo.CLEAN = 2`: AI-picture videos made earlier today are made once more. GPU budget `img_week_min` default 1300 min.
+- Mantra videos: 4 of 8 picture ideas by seed; deity by the day of the video.

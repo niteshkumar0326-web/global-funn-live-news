@@ -5,7 +5,7 @@ Movie reviews (voice only), news and files put in by hand are left alone."""
 import os, re, json, time, datetime
 import pulse
 
-CLEAN = 1; TRIES = 3
+CLEAN = 2; TRIES = 3  # 1 = clean sound, no haze; 2 = also its own sharp pictures (images.py)
 
 
 def folder(p): return (p.get("src") or "").split("/")[0]
@@ -32,7 +32,12 @@ def waits(p):
     """is this planned upload an old render that has to be made again first?"""
     d = folder(p)
     if not d or not ours(d): return False
-    m = meta(d); return m is not None and int(m.get("clean") or 0) < CLEAN
+    m = meta(d); return m is not None and int(m.get("clean") or 0) < level(d, m)
+
+
+def level(d, m):
+    """AI-picture videos need the sharp pictures too; drawn ones (loops, cards, cartoons) and bhajans (own pictures already) only the clean sound"""
+    return CLEAN if d.startswith("fc-") or m.get("show") in ("katha", "bhakti") and re.fullmatch(r"show-[a-z0-9]+-\d{4}-\d\d-\d\d-\d+", d) else 1
 
 
 def stamp(d):
@@ -71,7 +76,9 @@ def songs_again(ids):
 def tick():
     """every few minutes: ask for missing renders, give finished ones a new upload time"""
     import runner
-    st = runner.STATE; tries = st.setdefault("redo_tries", {}); todo = {}
+    st = runner.STATE
+    if st.get("redo_level") != CLEAN: st["redo_level"] = CLEAN; st["redo_tries"] = {}
+    tries = st.setdefault("redo_tries", {}); todo = {}
     with pulse.LOCK:
         ps = pulse.posts(); late = pulse.now().isoformat(timespec="minutes"); changed = False
         for p in sorted(ps, key=lambda p: (p.get("publish_at") or "", p.get("kind") != "long")):
