@@ -1,0 +1,26 @@
+{
+ "id": "film",
+ "kind": "show",
+ "show": "funncut",
+ "episode": "fc_filmtest",
+ "title": "फ़ोन में छुपा जासूस | असली कहानी",
+ "desc": "फ़ोन में छुपा जासूस | असली कहानी\n\nआवाज़ और चित्र AI की मदद से बनाए गए हैं (FunnCut 16 Ultra, GLOBAL FUNN AI).",
+ "tags": [
+  "test"
+ ],
+ "short_title": "फ़ोन में छुपा जासूस | असली कहानी #Shorts",
+ "short_desc": "फ़ोन में छुपा जासूस | असली कहानी\n#Shorts",
+ "short_tags": [
+  "test"
+ ],
+ "files": {
+  "video": "video.mp4",
+  "short": "short.mp4",
+  "thumb": "thumbnail.jpg"
+ },
+ "ai": true,
+ "film": true,
+ "duration": 44.2,
+ "made_at": "2026-12-30T13:37+05:30",
+ "note": "AI voice: 'Altered or synthetic content' = Yes."
+}
