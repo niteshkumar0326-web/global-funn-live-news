@@ -1,0 +1,26 @@
+name: Film engine test
+on:
+  push:
+    branches: [film-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg libcairo2 >/dev/null
+          pip install -q numpy opencv-python-headless pillow soundfile kokoro-onnx==0.6.1 cairocffi "pyjwt[crypto]"
+          mkdir -p /tmp/gfdata/models; R=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -sL -o /tmp/gfdata/models/kokoro.onnx $R/kokoro-v1.0.int8.onnx; curl -sL -o /tmp/gfdata/models/voices.bin $R/voices-v1.0.bin
+      - working-directory: tools/gfstudio
+        env: {GF_DATA: /tmp/gfdata, OMP_NUM_THREADS: "4"}
+        run: |
+          GF_APP=$PWD python -u funncut.py film_test.json /tmp/film; cat /tmp/film/meta.json | head -c 600; ls -la /tmp/film
+          mkdir -p /tmp/film/art; cp /tmp/gfdata/aiart/*.jpg /tmp/film/art/ 2>/dev/null || find /tmp/gfdata -name "*.jpg" | head
+      - uses: actions/upload-artifact@v4
+        with: {name: film, path: /tmp/film, retention-days: 2}
