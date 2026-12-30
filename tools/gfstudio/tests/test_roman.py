@@ -23,3 +23,12 @@ def test_roman_scripts_are_rewritten_before_upload(env, monkeypatch):
 def test_hindi_with_a_few_english_words_is_fine():
     import funncut
     assert not funncut.is_roman({"scenes": [{"say": "यह फ़ोन 5G है और इसमें AMOLED स्क्रीन के साथ बड़ी बैटरी मिलती है"}]}) and funncut.is_roman({"scenes": [{"say": RO}]})
+
+
+def test_uploaded_ones_are_made_again_and_can_be_planned(env):
+    r, P = env; os.makedirs(r.FC_DIR, exist_ok=True); f = r.ROMAN_UP[0]; r.STATE.pop("roman_up", None); r.STATE["roman_todo"] = []
+    json.dump({"project": {"scenes": [{"say": RO}]}, "slots": ["tv"]}, open(f"{r.FC_DIR}/{f}.json", "w"))
+    P.add_post({"slot": "tv", "src": f"fc-{f}/video.mp4", "title": "same title", "status": "uploaded", "uploaded_at": P.now().isoformat(timespec="minutes"), "yt_id": "x"})
+    r.roman_uploaded(); assert r.STATE["roman_todo"] == [f]
+    os.makedirs(f"{r.OUT}/fc-{f}"); open(f"{r.OUT}/fc-{f}/video.mp4", "w").write("v"); json.dump({"title": "same title"}, open(f"{r.OUT}/fc-{f}/meta.json", "w"))
+    new = P.autoplan("tv", "fc-" + f)[0]; assert P.already_up(new, P.posts()) is None

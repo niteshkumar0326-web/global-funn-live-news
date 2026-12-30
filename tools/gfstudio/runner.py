@@ -718,6 +718,22 @@ def roman_scripts():
     STATE["roman"] = 1; STATE["roman_todo"] = sorted(wait); save_state(STATE); log("ROMAN scripts:", len(bad), "fine:", ok, "- taken off the plan to render again:", len(wait))
 
 
+ROMAN_UP = ["auto7c203e7e", "auto7b1f1675", "auto87943d4e", "autoa5cc40b0", "auto0f9040a3", "auto988458ff"]
+
+
+def roman_uploaded():
+    """the unreadable videos that were already on YouTube are made again; the old uploads are in series/hide_videos.txt.
+    Julie Comedy's two (auto8f8e7ad0, autoaf1d8f1b) wait: that channel gave no permission to hide the old ones"""
+    if STATE.get("roman_up") == 1: return
+    with pulse.LOCK:
+        ps = pulse.posts()
+        for p in ps:
+            if p["status"] == "uploaded" and any(p.get("src", "").startswith(f"fc-{f}/") for f in ROMAN_UP): p.update(status="replaced", src="old-" + p["src"])
+        pulse._save("posts.json", ps)
+    STATE["roman_todo"] = STATE.get("roman_todo", []) + [f for f in ROMAN_UP if os.path.exists(f"{FC_DIR}/{f}.json")]
+    STATE["roman_up"] = 1; save_state(STATE); log("ROMAN uploaded videos to make again:", len(STATE["roman_todo"]))
+
+
 def roman_redo():
     """one script at a time: rewrite, then render again; the uploads are planned again after the render"""
     while STATE.get("roman_todo"):
@@ -1556,7 +1572,7 @@ class H(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     sys.stdout = _Tee(sys.stdout)
-    try: roman_scripts()
+    try: roman_scripts(); roman_uploaded()
     except Exception as e: log("roman scripts", e)
     threading.Thread(target=roman_redo, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()

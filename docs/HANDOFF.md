@@ -2,6 +2,11 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-30 11:55 IST - Claude - Wrong-sounding Hindi voice (owner's report on julie health); phone videos from real sources
+- Cause: 14 of 57 FunnCut scripts were Hindi in English letters; Kokoro's Hindi voice reads that as nonsense. Now `funncut.devanagari()` rewrites them, and no script with more than 15% English letters is rendered.
+- 6 planned videos were taken off the plan and rendered again. 6 uploaded ones are rendered again too, their old uploads are in series/hide_videos.txt. Julie Comedy's Sherkhan and Bholu videos (auto8f8e7ad0, autoaf1d8f1b) still have the bad voice: the channel must be connected again with all permissions first.
+- GLOBAL FUNN: one phone comparison / budget guide / phone safety video every day at 20:00. `funncut.web_facts()` reads today's web pages; without 2 sources the video is skipped. GF_RULES: never claim unboxing or testing. Sources go into the description.
+
 ### 2026-12-30 11:35 IST - Claude - GLOBAL FUNN rebranded as tech; 128 old news videos go private
 - Owner left the choice to us ("decide what is best for channel growth"). Public view counts on 30 Dec: 128 news videos 588 views together (best 24); the other 172 had 5,359 (best 1,400). So news goes private, tech stays.
 - `series/hide_videos.txt` lists them (plus Julie Comedy's two second copies). `pulse.hide_copies()` makes up to 20 an hour, 60 a day private; never deletes. A video the owner makes public again is not touched twice.
