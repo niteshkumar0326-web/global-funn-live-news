@@ -3,7 +3,7 @@ on:
   push:
     branches: [film-test]
 permissions:
-  contents: read
+  contents: write
   id-token: write
 jobs:
   test:
@@ -23,5 +23,13 @@ jobs:
         run: |
           GF_APP=$PWD python -u funncut.py film_test.json /tmp/film; cat /tmp/film/meta.json | head -c 600; ls -la /tmp/film
           mkdir -p /tmp/film/art; cp /tmp/gfdata/aiart/*.jpg /tmp/film/art/ 2>/dev/null || find /tmp/gfdata -name "*.jpg" | head
-      - uses: actions/upload-artifact@v4
-        with: {name: film, path: /tmp/film, retention-days: 2}
+      - working-directory: /tmp/film
+        run: |
+          mkdir -p /tmp/o && cp thumbnail.jpg meta.json /tmp/o/
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4)
+          for i in $(seq 0 23); do T=$(python3 -c "print($D*($i+.5)/24)"); ffmpeg -v error -y -ss $T -i video.mp4 -frames:v 1 -q:v 2 /tmp/o/v$(printf %02d $i).jpg; done
+          for i in $(seq 0 9); do T=$(python3 -c "print($D*.9*($i+.5)/10)"); ffmpeg -v error -y -ss $T -i short_1080.mp4 -frames:v 1 -q:v 2 /tmp/o/s$(printf %02d $i).jpg || true; done
+          ffmpeg -v error -y -i video.mp4 -vf scale=1920:-2:flags=area -c:v libx264 -crf 19 -preset fast -c:a copy -movflags +faststart /tmp/o/preview.mp4
+          cp short_1080.mp4 /tmp/o/; ls -la /tmp/o
+          cd /tmp/o && git init -q && git checkout -q -b film-out && git add -A && git -c user.name=film -c user.email=film@users.noreply.github.com commit -qm "film test output"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" film-out
