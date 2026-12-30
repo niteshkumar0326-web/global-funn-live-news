@@ -36,3 +36,11 @@ def test_chapters():
     import review_ui
     d = review_ui.with_chapters("intro\n#a\n\nrest", [(0, {"title": "A"}), (4, {"title": "B"}), (12, {"title": "C"}), (70, {"title": "D"})])
     assert d == "intro\n#a\n\n0:00 A\n0:12 C\n1:10 D\n\nrest"
+
+
+def test_missing_permission_does_not_stop_the_thumbnails(br, monkeypatch):
+    brand, P, calls, ch = br; old = brand.call
+    monkeypatch.setattr(brand, "call", lambda path, tok, method="GET", data=None: old(path, tok) if method == "GET" else (_ for _ in ()).throw(RuntimeError("HTTP 403: insufficient authentication scopes")))
+    for _ in range(8): brand.tick()
+    assert [c for c in calls if c[0] == "thumb"] == [("thumb", "vid0"), ("thumb", "vid1")] and "insufficient" in brand.info()["note"]
+    monkeypatch.setattr(brand, "call", old); brand.tick(); assert "look" in brand.info()["done"] and brand.info()["listed"] == 2 and not brand.info()["note"]

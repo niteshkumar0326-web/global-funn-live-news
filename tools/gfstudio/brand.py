@@ -82,7 +82,7 @@ def once(s, name, f, *a):
     except Exception as e:
         m = " ".join(str(e).split())[:300]; s["note"] = f"{name}: {m}"; log("later:", name, m)
         if "quota" in m.lower(): pulse._save(STATE_F, s); raise
-        s["tries"][name] = s["tries"].get(name, 0) + 1
+        if "insufficient" not in m.lower(): s["tries"][name] = s["tries"].get(name, 0) + 1  # upload permission only: waits until the channel is connected again
     pulse._save(STATE_F, s)
 
 
@@ -95,16 +95,7 @@ def tick():
         ch = (call("channels?part=snippet,brandingSettings&mine=true", tok).get("items") or [{}])[0]
         if (ch.get("snippet") or {}).get("customUrl", "").lower() != HANDLE: log("another channel is connected here, nothing changed:", (ch.get("snippet") or {}).get("customUrl")); return
         once(s, "look", look, slot, tok, ch); once(s, "watermark", mark, slot, tok, ch)
-        rv = reviews(slot); ls = s.setdefault("lists", {}); inn = s.setdefault("in", {})
-        for fid, vid, k, _ in rv:
-            if not k or vid in inn: continue
-            if k not in ls:
-                t, d = LISTS[k]; r = call("playlists?part=snippet,status", tok, "POST", {"snippet": {"title": t, "description": d, "defaultLanguage": "hi"}, "status": {"privacyStatus": "public"}})
-                ls[k] = r["id"]; pulse._save(STATE_F, s)
-            call("playlistItems?part=snippet", tok, "POST", {"snippet": {"playlistId": ls[k], "position": 0, "resourceId": {"kind": "youtube#video", "videoId": vid}}})
-            inn[vid] = k; pulse._save(STATE_F, s); log("in playlist", k, vid)
-        for k in LISTS:
-            if k in ls: once(s, "home-" + k, lambda k=k: call("channelSections?part=snippet,contentDetails", tok, "POST", {"snippet": {"type": "singlePlaylist"}, "contentDetails": {"playlists": [ls[k]]}}))
+        rv = reviews(slot)
         done = s.setdefault("thumbs", [])
         if "thumb_round" not in s: s["thumb_round"] = [vid for _, vid, _, pr in rv if pr.get("scenes") and int(pr.get("rev") or 1) >= 3]; pulse._save(STATE_F, s)  # reviews made before the new thumbnail
         for fid, vid, _, pr in rv:
@@ -114,7 +105,17 @@ def tick():
             note = pulse.set_thumb(slot, vid, rel)
             if note: s["note"] = "thumbnail: " + str(note)[:200]; break
             done.append(vid); pulse._save(STATE_F, s); log("new thumbnail", vid)
-        else: s.pop("note", None) if len(s["done"]) >= 2 else None
+        ls = s.setdefault("lists", {}); inn = s.setdefault("in", {})
+        for fid, vid, k, _ in rv:
+            if not k or vid in inn: continue
+            if k not in ls:
+                t, d = LISTS[k]; r = call("playlists?part=snippet,status", tok, "POST", {"snippet": {"title": t, "description": d, "defaultLanguage": "hi"}, "status": {"privacyStatus": "public"}})
+                ls[k] = r["id"]; pulse._save(STATE_F, s)
+            call("playlistItems?part=snippet", tok, "POST", {"snippet": {"playlistId": ls[k], "position": 0, "resourceId": {"kind": "youtube#video", "videoId": vid}}})
+            inn[vid] = k; pulse._save(STATE_F, s); log("in playlist", k, vid)
+        for k in LISTS:
+            if k in ls: once(s, "home-" + k, lambda k=k: call("channelSections?part=snippet,contentDetails", tok, "POST", {"snippet": {"type": "singlePlaylist"}, "contentDetails": {"playlists": [ls[k]]}}))
+        if len(s["done"]) >= 2 and len(done) == len(s["thumb_round"]): s.pop("note", None)
         pulse._save(STATE_F, s)
     except Exception as e: s = st(); s["note"] = " ".join(str(e).split())[:300]; pulse._save(STATE_F, s); log("stopped for now:", s["note"])
     finally: BUSY.release()
