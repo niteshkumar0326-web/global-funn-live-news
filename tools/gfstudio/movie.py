@@ -410,7 +410,7 @@ def join_error(w):
 
 def tick():
     s = st()
-    if not creds(): return
+    if not creds() or pulse.reviews_only(): return  # owner 30 Dec: no own films any more
     ensure_cli()
     rescue_tick(s)
     t = now(); today = t.date().isoformat()

@@ -8,7 +8,7 @@ def mv(tmp_path, monkeypatch):
         {"id": "w52", "title": None, "coverage": None, "done": True, "days": []},
         {"id": "w52b", "title": "डिजिटल चक्रव्यूह", "coverage": 1.0, "done": True, "sunday": "2026-12-27", "assemble": {"state": "error", "tries": 2},
          "days": [{"day": 1, "slug": "d1", "state": "complete"}, {"day": 2, "slug": "d2", "state": "error"}]}]}}
-    P = types.SimpleNamespace(PD=str(tmp_path), OUT=str(tmp_path), DATA=str(tmp_path), IST=datetime.timezone.utc,
+    P = types.SimpleNamespace(reviews_only=lambda: False, PD=str(tmp_path), OUT=str(tmp_path), DATA=str(tmp_path), IST=datetime.timezone.utc,
         now=lambda: datetime.datetime(2026, 12, 28, 22, tzinfo=datetime.timezone.utc), settings=lambda: {"kaggle_key": "k"},
         _load=lambda n, d: json.loads(json.dumps(store.get(n, d))), _save=lambda n, o: store.__setitem__(n, json.loads(json.dumps(o))))
     monkeypatch.setitem(sys.modules, "pulse", P); monkeypatch.delitem(sys.modules, "movie", raising=False)

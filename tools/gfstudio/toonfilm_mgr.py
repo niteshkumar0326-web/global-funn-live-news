@@ -49,7 +49,7 @@ def st(): return pulse._load(STATE_F, {})
 def save(s):
     with LOCK: pulse._save(STATE_F, s)
 def setting(k, d=None): return pulse.settings().get(k, d)
-def enabled(s): return str(setting("toonfilm") or ("on" if s.get("enabled") else "off")).lower() in ("on", "1", "yes", "true")
+def enabled(s): return not pulse.reviews_only() and str(setting("toonfilm") or ("on" if s.get("enabled") else "off")).lower() in ("on", "1", "yes", "true")
 def sdir(): d = f"{pulse.PD}/toonfilm"; os.makedirs(d, exist_ok=True); return d
 
 

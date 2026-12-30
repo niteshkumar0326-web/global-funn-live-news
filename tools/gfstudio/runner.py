@@ -390,7 +390,7 @@ def fc_autopilot(today, only_new=False):
     n = int(str(pulse.settings().get("fc_per_day") or "3") or 3)
     if n <= 0 and not only_new: return
     done = STATE.setdefault("fc_topics_done", [])
-    turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "comedy", "movie"]; picks = []
+    turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "comedy"] + ([] if pulse.reviews_only() else ["movie"]); picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
     if not only_new and fc_slot("gf"): picks = [t for t in allt if t["ch"] == "gf"][:1]  # GLOBAL FUNN: one phone / safety video every day
     for i in range(0 if only_new else len(kinds)):
@@ -804,7 +804,22 @@ def drop_jb_raag():
     if n: log("julie channels: BGM music removed from the plan:", n)
 
 
+def reviews_only_start():
+    """owner 30 Dec: the movie channel becomes a review channel. Once: nothing else of it stays in the render queue, and the
+    round that makes its cartoons private starts now instead of within the hour"""
+    if STATE.get("reviews_only") == 1 or not pulse.reviews_only(): return
+    mv = pulse.movie_slots(); ids = {t["id"] for t in topics() if t.get("cat") == "filmi"} | {"fc:auto" + t["id"] for t in fc_topics() if t["ch"] == "movie"}
+    other = lambda j: j in ids or (j.split(":")[0] in ("show", "bgm") and j.split(":")[1] in mv)
+    with LOCK:
+        n = len(STATE["queue"]); STATE["queue"] = [j for j in STATE["queue"] if not other(j)]; n -= len(STATE["queue"])
+        for j in [j for j, r in STATE.get("remote", {}).items() if other(j) and r.get("status") == "waiting"]: STATE["remote"].pop(j); n += 1
+        STATE["thumb_chk"] = 0; STATE["reviews_only"] = 1; save_state(STATE)
+    log("movie channel: reviews only; renders taken out:", n)
+
+
 def worker():
+    try: reviews_only_start()
+    except Exception as e: log("reviews only", e)
     try: drop_jb_raag()
     except Exception as e: log("drop raag", e)
     if "fc_topics_done" not in STATE:  # first start with FunnCut autopilot: make today's two right away
@@ -843,7 +858,7 @@ def worker():
                     gfree = [t for t in free if not t.get("slot")]
                     gad = [t for t in gfree if t.get("cat") == "gadget"]; rest = [t for t in gfree if t.get("cat") != "gadget"]
                     todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # GLOBAL FUNN: one mobile/gadget video a day, then AI + online safety
-                    todo += [t["id"] for t in free if t.get("slot") and t.get("cat") == "filmi"][:1]  # Global Movie: one filmi research video a day
+                    if not pulse.reviews_only(): todo += [t["id"] for t in free if t.get("slot") and t.get("cat") == "filmi"][:1]  # Global Movie: one filmi research video a day
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     try: fc_autopilot(today)  # FunnCut: AI-written documentaries/explainers, rendered on GitHub (VPS stays light)
                     except Exception as e: log("funncut autopilot", e)

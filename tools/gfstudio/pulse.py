@@ -55,6 +55,21 @@ def comps(): return _load("competitors.json", {})
 def token(slot): return _load(f"tokens/{slot}.json", None)
 
 
+def reviews_only():
+    """owner 30 Dec 2026: Global Movie Studio carries only film and web series reviews (no cartoons, no own films, no film-making
+    explainers, no music). Setting movie_reviews_only = off brings the old mix back"""
+    return str(settings().get("movie_reviews_only") or "on").lower() not in ("0", "off", "no")
+
+
+def movie_slots(): return [c["slot"] for c in slots() if "movie" in (c.get("name", "") + " " + c.get("niche", "")).lower()]
+OTHER_SRC = re.compile(r"^(toonfilm-|movie_|show-|bgm-|fc-auto|f\d{3}_)")
+
+
+def off_topic(p, mv):
+    """a planned upload of the movie channel that the engine made itself and that is not a review; videos added by hand stay"""
+    return p.get("slot") in mv and p.get("status") in ("scheduled", "due") and bool(OTHER_SRC.match(p.get("src", "")))
+
+
 # ---------------- HTTP helpers ----------------
 def req(url, method="GET", data=None, headers=None, form=False, timeout=60):
     h = dict(headers or {}); body = None
@@ -358,6 +373,9 @@ def publisher():
             due = None
             with LOCK:
                 ps = posts(); t = now()
+                if reviews_only():
+                    mv = movie_slots(); drop = [p for p in ps if off_topic(p, mv)]
+                    if drop: ps = [p for p in ps if p not in drop]; log("not a review, taken off the movie channel's plan:", [p.get("title", "")[:50] for p in drop])
                 for p in sorted(ps, key=lambda x: x.get("publish_at", "")):
                     if p["status"] == "scheduled" and datetime.datetime.fromisoformat(p["publish_at"]).replace(tzinfo=IST) <= t:
                         if settings().get("mode") == "api" and token(p["slot"]):
@@ -619,8 +637,11 @@ HIDE_ROUND, HIDE_DAY = 20, 60  # one video costs 51 of the 10,000 daily units; t
 
 
 def hide_list():
-    try: return [tuple(l.split()[:2]) for l in open(HIDE_FILE) if l.strip() and not l.startswith("#")]
-    except OSError: return []
+    """the owner's list, after it the daily cartoon films that this engine put on the movie channel (their Shorts too)"""
+    try: out = [tuple(l.split()[:2]) for l in open(HIDE_FILE) if l.strip() and not l.startswith("#")]
+    except OSError: out = []
+    if reviews_only(): out = [x for x in dict.fromkeys([(p["slot"], p["yt_id"]) for p in posts() if p.get("yt_id") and p.get("status") == "uploaded" and p.get("src", "").startswith("toonfilm-")] + out)]
+    return out
 
 
 def hide_copies():
@@ -628,9 +649,9 @@ def hide_copies():
     public again later stays public. A refused try (daily limit) is repeated the next hour"""
     st = _load("hidden_videos.json", {}); done = st.setdefault("done", []); day = quota_reset().strftime("%Y-%m-%d")
     if st.get("day") != day: st.update(day=day, n=0)
-    left = min(HIDE_ROUND, HIDE_DAY - st["n"]); new = 0; noscope = set()
+    left = min(HIDE_ROUND, HIDE_DAY - st["n"]); new = 0; noscope = set(); mv = movie_slots() if reviews_only() else []
     for slot, vid in hide_list():
-        if left <= new: break
+        if left <= new and slot not in mv: continue  # the movie channel's cartoons go first, whatever the day's share
         if vid in done or slot in noscope or not token(slot): continue
         try:
             h = {"Authorization": "Bearer " + access(slot)}
