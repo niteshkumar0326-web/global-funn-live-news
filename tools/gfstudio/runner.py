@@ -859,6 +859,9 @@ def worker():
                     try:
                         import brand; brand.start()  # Global Movie Studio: banner, texts, playlists, thumbnails
                     except Exception as e: log("brand", e)
+                    try:
+                        import dress; dress.start()  # the other channels: banner, texts, playlists
+                    except Exception as e: log("dress", e)
                 try: more_for_new_channels(today)
                 except Exception as e: log("second batch", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
@@ -964,7 +967,7 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "dress": _dress_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
 
 
 def _live():
@@ -1090,6 +1093,15 @@ def _gms_public():
         return {"reviews_only": pulse.reviews_only(), "cartoons_private": [v for v in todo if v in h], "cartoons_left": [v for v in todo if v not in h], "brand": brand.info(),
                 "planned": [p["title"][:80] for p in pulse.posts() if p["slot"] in mv and p["status"] == "scheduled"], "series_day": STATE.get("review_series_day"),
                 "scripts": [{"id": k, "made": bool(v.get("made")), "auto_at": v.get("auto_at")} for k, v in list(STATE.get("reviews", {}).items())[-4:]]}
+    except Exception as e: return {"error": str(e)[:200]}
+
+
+def _dress_public():
+    """banner, texts and playlists of the other channels; edit = the channel's permission allows changes"""
+    try:
+        import dress; h = pulse._load("hidden_videos.json", {}).get("done", []); left = {}
+        for s, v in pulse.hide_list(): left[s] = left.get(s, 0) + (v not in h)
+        return {"channels": dress.info(), "still_to_make_private": left}
     except Exception as e: return {"error": str(e)[:200]}
 
 

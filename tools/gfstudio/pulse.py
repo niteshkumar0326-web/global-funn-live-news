@@ -147,6 +147,8 @@ def oauth_callback(qs):
              thumb=it.get("snippet", {}).get("thumbnails", {}).get("default", {}).get("url", ""), connected_at=now().isoformat(timespec="minutes"))
     _save(f"tokens/{slot}.json", t); log("connected", slot, t["title"], "edit permission:", "force-ssl" in t["scope"])
     if slot in movie_slots() and reviews_only(): threading.Thread(target=_after_connect, daemon=True).start()
+    else:
+        import dress; dress.start(slot)
     return t["title"] or "channel"
 
 
