@@ -9,7 +9,7 @@ import os, re, json, zlib, urllib.request, urllib.parse, xml.etree.ElementTree a
 UA = {"User-Agent": "Mozilla/5.0 (GLOBAL-FUNN-research)"}
 FEEDS = [("Bollywood new movie review", "bollywood"), ("Hindi film review box office", "bollywood"),
          ("Telugu Tamil movie review", "south"), ("Malayalam Kannada movie review", "south"),
-         ("Hollywood movie review India release", "hollywood"), ("web series review Netflix Prime Video JioHotstar", "ott")]
+         ("Hollywood movie review India release", "hollywood"), ("web series review Netflix Prime Video JioHotstar", "series"), ("new Hindi web series review season", "series"), ("OTT series review SonyLIV ZEE5 Netflix India", "series")]
 
 
 def _rss(q, days=7, lang="en"):
@@ -24,9 +24,9 @@ def _rss(q, days=7, lang="en"):
     return out
 
 
-def wiki_film(title, hint=""):
+def wiki_film(title, hint="", what="film"):
     """the film's English Wikipedia article (plot, cast, reception, box office), if it has one"""
-    q = urllib.parse.quote(f"{title} {hint} 2026 film")
+    q = urllib.parse.quote(f"{title} {hint} {what}")
     d = json.load(urllib.request.urlopen(urllib.request.Request(
         f"https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&srsearch={q}", headers=UA), timeout=25))
     for h in (d.get("query") or {}).get("search", []):
@@ -37,11 +37,11 @@ def wiki_film(title, hint=""):
     return "", ""
 
 
-def research(title, hint=""):
+def research(title, hint="", what="movie"):
     """facts for one title: review headlines with their outlet + date, and the Wikipedia text"""
     heads, seen = [], set()
     h2 = f" {hint}" if hint else ""  # lead actor / studio, so a short title like "King" finds the film, not King Charles
-    for q, lang in ((f'"{title}"{h2} movie review', "en"), (f'"{title}"{h2} box office', "en"), (f'"{title}"{h2} रिव्यू', "hi"), (f'"{title}"{h2} audience reaction', "en"),
+    for q, lang in ((f'"{title}"{h2} {what} review', "en"), (f'"{title}"{h2} box office', "en"), (f'"{title}"{h2} रिव्यू', "hi"), (f'"{title}"{h2} audience reaction', "en"),
                     (f'"{title}"{h2} performances music action', "en"), (f'"{title}"{h2} plot story cast', "en"), (f'"{title}"{h2} फिल्म कहानी कलाकार', "hi")):
         try:
             for h in _rss(q, 21, lang):
@@ -51,26 +51,28 @@ def research(title, hint=""):
                 seen.add(k); heads.append(h)
         except Exception: pass
     wname, wtxt = "", ""
-    try: wname, wtxt = wiki_film(title, hint)
+    try: wname, wtxt = wiki_film(title, hint, "web series" if what != "movie" else "2026 film")
     except Exception: pass
     facts = "REVIEW AND NEWS HEADLINES (outlet, date):\n" + "\n".join(f"- {h['t']} ({h['src']}, {h['date']})" for h in heads[:80])
     if wtxt: facts += f"\n\nWIKIPEDIA ARTICLE '{wname}':\n{wtxt}"
     return {"title": title, "heads": len(heads), "wiki": wname, "facts": facts}
 
 
-def candidates():
-    """new titles people are searching for right now, from this week's review headlines"""
+def candidates(series=False):
+    """new films (or, with series, new web series) people are searching for right now, from this week's review headlines"""
     import llm
     heads = []
     for q, kind in FEEDS:
-        try: heads += [f"[{kind}] {h['t']}" for h in _rss(q, 7)[:25]]
+        if series != (kind == "series"): continue
+        try: heads += [f"[{kind}] {h['t']}" for h in _rss(q, 14 if series else 7)[:40 if series else 25]]
         except Exception: pass
     if not heads: return []
     d = llm.ask_json("You pick movies for a Hindi movie-review YouTube channel. Return ONLY JSON.",
-                     "From these headlines, list the distinct NEW films or web series (released in the last 2 weeks) that have "
-                     "reviews out, most talked-about first. Mix Bollywood, South, Hollywood and OTT.\n" + "\n".join(heads[:150]) +
-                     '\nJSON: {"titles": [{"title": "exact title", "kind": "bollywood|south|hollywood|ott", "hint": "lead actor or studio"}]}', max_new=1500)
-    return [t for t in (d.get("titles") if isinstance(d, dict) else d) or [] if t.get("title")]
+                     "From these headlines, list the distinct NEW " + ("WEB SERIES (episodes, not films; a new season counts, name the season in the hint; released in the last 4 weeks)" if series else "FILMS (not web series; released in the last 2 weeks)") +
+                     " that have reviews out, most talked-about first" + (". Family-friendly choices only: no adult or erotic shows.\n" if series else ". Mix Bollywood, South, Hollywood and films on OTT.\n") + "\n".join(heads[:150]) +
+                     '\nJSON: {"titles": [{"title": "exact title", "kind": "' + ("series" if series else "bollywood|south|hollywood") + '", "hint": "' + ("platform or lead actor" if series else "lead actor or studio") + '"}]}', max_new=1500)
+    out = [t for t in (d.get("titles") if isinstance(d, dict) else d) or [] if isinstance(t, dict) and t.get("title")]
+    return [dict(t, kind="series") for t in out] if series else out
 
 
 KINDS = ("hook", "info", "cast", "story", "pros", "cons", "acting", "tech", "critics", "boxoffice", "verdict")
@@ -138,7 +140,7 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
     """research -> full structured review (review_ui.py draws it). Raises if there is too little to review honestly.
     Written in two halves, so a 7-8 minute script does not get cut off, and every on-screen point has its own narration."""
     import llm
-    r = research(title, hint); rr = roundup(title)
+    ser = kind == "series"; r = research(title, hint, "web series" if ser else "movie"); rr = "" if ser else roundup(title)
     if r["heads"] < 6 and not r["wiki"] and not rr: raise RuntimeError(f"too little research for {title}: {r['heads']} headlines, no Wikipedia page")
     facts = r["facts"] + (f"\n\nCRITICS ROUND-UP (Sacnilk):\n{rr}" if rr else "")
     sys_msg = ("You write for a Hindi movie-review YouTube channel. Voice: an honest friend who knows cinema, simple spoken Hindi in Devanagari with everyday English "
@@ -158,9 +160,11 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
         "- boxoffice: t = figure like '₹49.25 करोड़', s = what it is and the source.\n"
         "- verdict: rating (our own, 1-5 in halves, in line with the critics overall), items exactly two: {t:'किसे देखनी चाहिए',s:..,say:..},{t:'कौन छोड़ सकता है',s:..,say:..}; the last say ends by asking for the viewer's own rating in the comments.\n"
         "- hook, pros, cons, verdict also need short: the same point in 15-22 words, for the YouTube Short.\n")
+    if ser: rules += "- This is a WEB SERIES: say वेब सीरीज़, never फ़िल्म; deciding on a ticket means deciding whether to spend the hours. info: platform, number of episodes or season when the facts give it. Leave out boxoffice. Judge pace across episodes and whether it is worth a binge.\n"
     shape = '"scenes": [{"kind": "", "title": "", "say": "", "short": "", "rating": 0, "items": [{"t": "", "s": "", "en": "", "n": 0, "say": ""}]}]}'
     head = ('"film": {"title": "name in Latin letters", "director": "Hindi", "release": "24 दिसंबर 2026"}, "title": "<Film> Movie Review in Hindi | <3-4 word verdict> | Honest Review", '
             '"short_title": "... #Shorts", "thumb_text": "2-4 Hindi words", "desc": "2-3 Hindi sentences + 5 hashtags", "tags": ["12 search tags"], ')
+    if ser: head = head.replace("<Film> Movie Review in Hindi", "<Series> Web Series Review in Hindi")
     scenes, d0 = [], {}
     for pn, (kinds, need) in enumerate(PARTS):
         base = (f"Film: {title} ({kind}{', ' + hint if hint else ''}). FACTS:\n{facts[:24000]}\n\nWe make a {minutes}-minute review in two halves. Write half {pn + 1} of 2 with these kinds, each at most once, in this order: {kinds}.\n{rules}"
@@ -180,8 +184,8 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
         scenes += [x for x in best[0] if x["kind"] not in {y["kind"] for y in scenes}]
         if pn == 0: d0 = best[1]
     d = d0; fm = d.get("film") if isinstance(d.get("film"), dict) else {}; c = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
-    return {"id": "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex() + "b", "rev": 3, "review_of": title, "style": "review", "channel": channel, "voice": "male", "speed": 1.0, "kit": {},
+    return {"id": "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex() + "b", "rev": 3, "review_of": title, "kind": kind, "series": ser, "style": "review", "channel": channel, "voice": "male", "speed": 1.0, "kit": {},
             "film": {"title": c(fm.get("title") or title, 40), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sorted(scenes, key=lambda o: KINDS.index(o["kind"])), "words": words(scenes),
-            "title": c(d.get("title") or f"{title} Movie Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),
+            "title": c(d.get("title") or f"{title} {'Web Series' if ser else 'Movie'} Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),
             "tags": [c(t, 40) for t in d.get("tags") or []][:15],
-            "desc": c(d.get("desc"), 1500) + "\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है।"}
+            "desc": c(d.get("desc"), 1500) + "\n\nरोज़ नई फ़िल्म और वेब सीरीज़ का हिंदी रिव्यू: बॉलीवुड, साउथ, हॉलीवुड और OTT। चैनल को सब्सक्राइब करें: https://www.youtube.com/@GlobalFunnMovies?sub_confirmation=1\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है।"}

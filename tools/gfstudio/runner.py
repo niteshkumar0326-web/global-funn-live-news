@@ -553,27 +553,28 @@ def disk_guard():
     return free >= 1.5
 
 
-def review_daily(today):
+def review_daily(today, series=False):
     """Global Movie: one researched Hindi review a day (Bollywood, South, Hollywood, OTT). Owner 25 Dec: no trailer, upload by itself.
     The script stays on the Review page for REVIEW_WAIT hours, in case he wants to add a poster or a new actor's photo, then
     review_auto() renders it and it uploads. Settings: review_per_day (1, 0 = off), review_wait_h (2)."""
-    n = int(str(pulse.settings().get("review_per_day") or "1") or 1); sl = fc_slot("movie")
+    n = int(str(pulse.settings().get("series_per_day" if series else "review_per_day") or "1") or 1); sl = fc_slot("movie"); mark = "review_series_day" if series else "review_day"  # owner 30 Dec: one film and one web series a day
     if n <= 0 or not sl: return
     FIRST = [{"title": "King", "kind": "bollywood", "hint": "Shah Rukh Khan"}, {"title": "Avengers: Doomsday", "kind": "hollywood", "hint": "Marvel"}, {"title": "Dada", "kind": "south", "hint": "Balakrishna"}]
     tries = STATE.setdefault("rev3_tries", {})  # the first three were made in the rejected look: write them again (at most 3 attempts each)
     left = [t for t in FIRST if "rv" + zlib.crc32(t["title"].lower().encode()).to_bytes(4, "big").hex() + "b" not in {k for k in STATE.get("reviews", {}) if not review_old(k)} and tries.get(t["title"], 0) < 3]
-    redo = bool(left)
-    if not redo and STATE.get("review_day") == today: return
+    redo = bool(left) and not series
+    if not redo and STATE.get(mark) == today: return
     if redo:
         if time.time() - STATE.get("rev3_at", 0) < 1200: return
         STATE["rev3_at"] = time.time()
         for t in left: tries[t["title"]] = tries.get(t["title"], 0) + 1
-    else: STATE["review_day"] = today
+    else: STATE[mark] = today
     save_state(STATE); done = STATE.setdefault("reviews_done", [])
     def work():
         import review
         try:
-            todo = left if redo else review.candidates()
+            if series and now().hour < 6: time.sleep(900)  # the film's script first, so the free AI quota is not hit by both at once
+            todo = left if redo else review.candidates(series)
             made = 0; ch = next((c.get("name", "Global Movie") for c in pulse.slots() if c["slot"] == sl[0]), "Global Movie")
             for t in todo:
                 if made >= (3 if redo else n) or (not redo and t["title"].lower() in done): continue
@@ -807,13 +808,19 @@ def drop_jb_raag():
 def reviews_only_start():
     """owner 30 Dec: the movie channel becomes a review channel. Once: nothing else of it stays in the render queue, and the
     round that makes its cartoons private starts now instead of within the hour"""
-    if STATE.get("reviews_only") == 1 or not pulse.reviews_only(): return
+    if not pulse.reviews_only(): return
+    STATE["thumb_chk"] = 0  # after every restart: private round and channel look at once
+    with pulse.LOCK:
+        cs = pulse.slots()
+        for c in cs:
+            if c["slot"] in pulse.movie_slots() and c.get("niche") != "Hindi movie and web series reviews": c.update(name="Global Movie Studio", niche="Hindi movie and web series reviews", category="24"); pulse._save("channels.json", cs)
+    if STATE.get("reviews_only") == 1: return
     mv = pulse.movie_slots(); ids = {t["id"] for t in topics() if t.get("cat") == "filmi"} | {"fc:auto" + t["id"] for t in fc_topics() if t["ch"] == "movie"}
     other = lambda j: j in ids or (j.split(":")[0] in ("show", "bgm") and j.split(":")[1] in mv)
     with LOCK:
         n = len(STATE["queue"]); STATE["queue"] = [j for j in STATE["queue"] if not other(j)]; n -= len(STATE["queue"])
         for j in [j for j, r in STATE.get("remote", {}).items() if other(j) and r.get("status") == "waiting"]: STATE["remote"].pop(j); n += 1
-        STATE["thumb_chk"] = 0; STATE["reviews_only"] = 1; save_state(STATE)
+        STATE["reviews_only"] = 1; save_state(STATE)
     log("movie channel: reviews only; renders taken out:", n)
 
 
@@ -841,7 +848,7 @@ def worker():
                 today = now().strftime("%Y-%m-%d")
                 if time.time() - STATE.get("held_chk", 0) > 300:
                     STATE["held_chk"] = time.time()
-                    try: line_up(); first_videos_now(); release_held(); review_rush(); review_retry(); review_auto(); review_daily(today)
+                    try: line_up(); first_videos_now(); release_held(); review_rush(); review_retry(); review_auto(); review_daily(today); review_daily(today, series=True)
                     except Exception as e: log("review", e)
                 if time.time() - STATE.get("thumb_chk", 0) > 3600:
                     STATE["thumb_chk"] = time.time()
@@ -849,6 +856,9 @@ def worker():
                     except Exception as e: log("thumb retry", e)
                     try: pulse.hide_copies()
                     except Exception as e: log("hide copies", e)
+                    try:
+                        import brand; brand.start()  # Global Movie Studio: banner, texts, playlists, thumbnails
+                    except Exception as e: log("brand", e)
                 try: more_for_new_channels(today)
                 except Exception as e: log("second batch", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
@@ -871,6 +881,7 @@ def worker():
                                 else "bhakti" if "bhakti" in nm
                                 else "" if ("julie" in nm and "comedy" in nm and os.environ.get("JULIE_LEGACY_TOON") != "1")
                                 else "toon" if "comedy" in nm else "")
+                        if pulse.reviews_only() and c["slot"] in pulse.movie_slots(): continue  # reviews only: no cartoon shows, no music
                         if show not in os.environ.get("SHOW_KINDS", "bhakti,toon,katha").split(",") + ["filmi"]: show = ""
                         if show and c["slot"] != os.environ.get("TOPIC_SLOT", "gf") and sum(p["kind"] == "long" for p in pend) < cap:
                             n_show = int(os.environ.get("KATHA_PER_DAY", "3")) if show == "katha" else 2 if show == "toon" else spd
@@ -953,7 +964,7 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
 
 
 def _live():
@@ -1069,6 +1080,16 @@ def _songs_public():
 def _inspire_public():
     try:
         import inspire; return inspire.public()
+    except Exception as e: return {"error": str(e)[:200]}
+
+
+def _gms_public():
+    """Global Movie Studio's change to a review channel: what is done"""
+    try:
+        import brand; h = pulse._load("hidden_videos.json", {}).get("done", []); mv = pulse.movie_slots(); todo = [v for s, v in pulse.hide_list() if s in mv]
+        return {"reviews_only": pulse.reviews_only(), "cartoons_private": [v for v in todo if v in h], "cartoons_left": [v for v in todo if v not in h], "brand": brand.info(),
+                "planned": [p["title"][:80] for p in pulse.posts() if p["slot"] in mv and p["status"] == "scheduled"], "series_day": STATE.get("review_series_day"),
+                "scripts": [{"id": k, "made": bool(v.get("made")), "auto_at": v.get("auto_at")} for k, v in list(STATE.get("reviews", {}).items())[-4:]]}
     except Exception as e: return {"error": str(e)[:200]}
 
 

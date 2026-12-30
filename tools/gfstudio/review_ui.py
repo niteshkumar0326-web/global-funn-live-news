@@ -248,7 +248,7 @@ class Review:
         # header: film name + section
         top = 150 if P else 44
         ft = text(self.film["title"], 40 if P else 34, WHITE, CW, "Mukta-ExtraBold.ttf"); rgb(cr, acc); rr(cr, L, top, 8, 40, 4); cr.fill(); put(cr, ft, L + 24, top + 20 - ft.get_height() / 2)
-        tag = text("MOVIE REVIEW", 22, GREY, 500, "Inter-Bold.otf")
+        tag = text("WEB SERIES REVIEW" if self.p.get("series") else "MOVIE REVIEW", 22, GREY, 500, "Inter-Bold.otf")
         if not P: put(cr, tag, W - L - tag.get_width(), top + 12, 0 if on else 1)
         # captions: the words being spoken
         cp = next((c for c in reversed(e["caps"]) if lt >= c[0] - .05), e["caps"][0]); ws = cp[2].split(); n = 6 if P else 9; ch = [" ".join(ws[i:i + n]) for i in range(0, len(ws), n)]
@@ -337,7 +337,7 @@ class Review:
             if i == cur: rgb(cr, self.acc); cr.set_line_width(5); cr.arc(x + sr / 2, yy + sr / 2, sr / 2 + 5, 0, 7); cr.stroke()
 
     def render(self, path, scenes, W, H, stills=None):
-        tl, total, v = self.voice(scenes); self.cuts(tl); bg = self.background(W, H); sfc = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H); cr = cairo.Context(sfc)
+        tl, total, v = self.voice(scenes); self.cuts(tl); self.marks = [(e["t0"], e["s"]) for e in tl]; bg = self.background(W, H); sfc = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H); cr = cairo.Context(sfc)
         at = lambda t: next((e for e in tl if e["t0"] <= t < e["t0"] + e["dur"]), tl[-1])
         def shot(t):
             e = at(t); self.draw(cr, W, H, e, t, bg, total, tl); d = t - e["t0"]
@@ -371,10 +371,34 @@ class Review:
             for i, im in enumerate(lead): put(cr, bgra_surface(cover(im, w, H)), W - w * (len(lead) - i), 0)
             g = cairo.LinearGradient(W - w * len(lead) - 4, 0, W - w * len(lead) + 220, 0); d = [c / 255 for c in self.dark]; g.add_color_stop_rgba(0, *d, 1); g.add_color_stop_rgba(1, *d, 0); cr.set_source(g); cr.rectangle(W - w * len(lead) - 4, 0, w * len(lead) + 4, H); cr.fill()
         room = W - 110 - (0 if not lead else (560 if len(lead) == 1 else 660) - 110)
-        nm = fit(self.film["title"], 210, room, 2, f="Mukta-ExtraBold.ttf"); put(cr, nm, 56, 64); q = fit(self.p.get("thumb_text") or "देखें या छोड़ें?", 130, room + 40, 1, col=GOLD, f="Mukta-ExtraBold.ttf"); y = min(64 + nm.get_height() + 56, H - 190 - q.get_height()); put(cr, q, 56, y)
+        rgb(cr, (200, 24, 44)); cr.rectangle(0, 0, 14, H); cr.fill(); tg = text("WEB SERIES REVIEW" if self.p.get("series") else "MOVIE REVIEW", 34, WHITE, 600, "Inter-Black.otf")
+        rr(cr, 56, 40, tg.get_width() + 44, 62, 12); rgb(cr, (200, 24, 44)); cr.fill(); put(cr, tg, 78, 71 - tg.get_height() / 2)
+        q = fit(self.p.get("thumb_text") or "देखें या छोड़ें?", 120, room, 1, col=GOLD, f="Mukta-ExtraBold.ttf"); yq = H - 178 - q.get_height(); top = 128; high = yq - 30 - top; w_ = self.film["title"].split()
+        two = min(([" ".join(w_[:i]), " ".join(w_[i:])] for i in range(1, len(w_))), key=lambda x: max(map(len, x)), default=None); best = None
+        for ls in ([" ".join(w_)], two):  # one line or two balanced ones, whichever is larger; always between the tag and the gold line
+            for size in range(230, 40, -6) if ls else ():
+                pics = [text(x, size, WHITE, 9999, "Mukta-ExtraBold.ttf") for x in ls]; hh = sum(p_.get_height() for p_ in pics) + 24 * (len(pics) - 1)
+                if hh <= high and max(p_.get_width() for p_ in pics) <= room:
+                    if best is None or size > best[0]: best = (size, pics, hh)
+                    break
+        size, pics, hh = best or (40, [text(self.film["title"], 40, WHITE, room, "Mukta-ExtraBold.ttf")], 40); yy = top + (high - hh) / 2
+        for p_ in pics: put(cr, p_, 56, yy); yy += p_.get_height() + 24
+        put(cr, q, 56, yq)
         v = next((float(s.get("rating") or 0) for s in self.scenes if s["kind"] == "verdict"), 0)
         for j in range(5): star(cr, 110 + j * 118, H - 96, 52, max(0, min(1, v - j)), GOLD)
+        if v and not lead:  # our rating large on the right, readable on a phone
+            n_ = text(f"{v:g}", 112, (20, 14, 12), 400, "Inter-Black.otf"); o = text("/5", 48, (90, 50, 6), 200, "Inter-Black.otf"); bw = n_.get_width() + o.get_width() + 76
+            rgb(cr, GOLD); rr(cr, W - bw - 50, H - 160, bw, 124, 22); cr.fill(); put(cr, n_, W - bw - 14, H - 98 - n_.get_height() / 2); put(cr, o, W - 50 - 28 - o.get_width(), H - 98 + n_.get_height() / 2 - o.get_height())
         sfc.flush(); cv2.imwrite(path, np.ndarray((H, W, 4), np.uint8, sfc.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 92])
+
+
+def with_chapters(desc, marks):
+    """chapter times for YouTube: the first at 0:00, each at least 10 s long, three or more"""
+    ch = []
+    for t, s in marks:
+        if not ch or t - ch[-1][0] >= 10: ch.append((0 if not ch else t, (s.get("title") or s["kind"]).strip()[:60]))
+    if len(ch) < 3: return desc
+    a, _, b = desc.partition("\n\n"); return a + "\n\n" + "\n".join(f"{int(t) // 60}:{int(t) % 60:02d} {n}" for t, n in ch) + "\n\n" + b
 
 
 def build(p, out, stills=False):
@@ -383,11 +407,13 @@ def build(p, out, stills=False):
     sc = p["scenes"]; pick = [next((s for s in sc if s["kind"] == k), None) for k in ("hook", "pros", "cons", "verdict")]
     short = [dict(s, say=s.get("short") or s["say"] + (" " + "। ".join(i["t"] for i in (s.get("items") or [])[:3]) + "।" if any(i.get("say") for i in s.get("items") or []) and s["kind"] != "verdict" else ""), items=[{k: v for k, v in i.items() if k != "say"} for i in (s.get("items") or [])[:3]]) for s in pick if s]
     if stills: r.render(None, sc, 1920, 1080, f"{out}/L"); r.render(None, short, 1080, 1920, f"{out}/S"); r.thumb(f"{out}/thumbnail.jpg"); return 0
-    r.thumb(f"{out}/thumbnail.jpg"); total = r.render(f"{out}/video.mp4", sc, 1920, 1080); r.ph = {}; r.render(f"{out}/short.mp4", short, 1080, 1920)
+    r.thumb(f"{out}/thumbnail.jpg"); total = r.render(f"{out}/video.mp4", sc, 1920, 1080); p["desc"] = with_chapters(p["desc"], r.marks); r.ph = {}; r.render(f"{out}/short.mp4", short, 1080, 1920)
     return total
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and "--thumb" in sys.argv:  # only the thumbnail; sys.argv[2] is the picture's path
+    d = json.load(open(sys.argv[1], encoding="utf-8")); Review(d.get("project", d)).thumb(sys.argv[2])
+elif __name__ == "__main__":
     p = json.load(open(sys.argv[1], encoding="utf-8")); out = sys.argv[2]; total = build(p, out, "--stills" in sys.argv)
     if "--stills" not in sys.argv:
         json.dump({"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "review", "episode": p["id"], "title": p["title"][:100], "desc": p["desc"], "tags": p["tags"],
