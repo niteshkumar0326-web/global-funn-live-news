@@ -235,6 +235,10 @@ def resolve(job):
     if job.startswith("fc:"):  # FunnCut 16 Ultra project from the browser editor
         fid = job[3:]
         d = json.load(open(f"{FC_DIR}/{fid}.json", encoding="utf-8"))
+        import funncut
+        if funncut.is_roman(d["project"]):  # Hindi in English letters: the voice would read nonsense
+            if not funncut.devanagari(d["project"]): raise RuntimeError("script English letters mein hai, Hindi lipi mein nahi badli: " + fid)
+            json.dump(d, open(f"{FC_DIR}/{fid}.json", "w", encoding="utf-8"), ensure_ascii=False); log("script rewritten in Devanagari", fid)
         return {"type": "funncut", "job": job, "id": fid, "project": d["project"], "slots": d.get("slots") or ["gf"], "hold": d.get("hold")}
     if job.startswith("bgm:"): return {"type": "bgm", "job": job, "slot": job.split(":")[1]}
     if job.startswith("show:"): return resolve_show(job)
@@ -280,6 +284,14 @@ def new_channel_music(name, today):
     return NEW_MUSIC.get(name.strip().lower(), "")
 
 
+# GLOBAL FUNN product and safety videos (owner 30 Dec: more phone comparisons, budget phones, phone safety). They are written
+# from today's web pages, not from the AI's memory, and never pretend that we held the phone.
+GF_RULES = ("We have NOT bought, unboxed, held or tested any product: never say or suggest unboxing, hands-on, 'हमने टेस्ट किया', 'हमने इस्तेमाल किया' or 'live test', not in the title, thumbnail or description. "
+            "Say openly that it is a comparison from published specs and prices. Every spec, price and date must be in the source facts; when sources disagree or a value is missing, say so or leave it out. "
+            "Say that prices change and should be checked before buying. Say clearly who each phone suits and one weak point of each. No brand is paid for. "
+            "For safety topics give official steps only (1930, cybercrime.gov.in, Sanchar Saathi) when the sources name them. No brand logos or real people in the art.")
+
+
 def fc_line(kind, mins, style, t):
     """one topic-list line; a comedy topic's trailing [cast] becomes its style (comedy-school, comedy-family...)"""
     m = re.search(r"\[(\w+)\]\s*$", t)
@@ -294,7 +306,7 @@ def fc_refill(kind):
     if not key: return
     have = [t["topic"] for t in fc_topics()]
     if kind in NEW_KINDS: about = {kind: NEW_KINDS[kind]["about"] + ("; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'" if NEW_KINDS[kind]["wiki"] else "")}[kind]
-    else: about = {"gf": "GLOBAL FUNN: mobile phones, gadgets, AI tools explained simply, online safety and scams (evergreen how-to and why videos for India)",
+    else: about = {"gf": "GLOBAL FUNN (India). What viewers watch most here: phone A vs phone B comparisons, best phones under a price (10k, 15k, 20k, 30k), and phone safety (settings, UPI and call scams). Give 3 comparisons of phones on sale in India now, 3 budget guides and 2 safety topics. Never the words unboxing, hands-on or test",
              "bhakti": "Indian temples, tirth, pilgrimages and their history, legends and traditions (research documentaries, respectful, beliefs marked as beliefs)",
              "movie": "how films are made, cinema history, film craft (VFX, music, editing, acting) — no gossip, no unverifiable box office numbers",
              "ajab": "true, well-documented, surprising real events (science, animals, governments, engineering, history) told as Hindi stickman documentaries; each topic MUST end with ' || wiki:<exact English Wikipedia article title>'",
@@ -373,8 +385,9 @@ def fc_autopilot(today, only_new=False):
     n = int(str(pulse.settings().get("fc_per_day") or "3") or 3)
     if n <= 0 and not only_new: return
     done = STATE.setdefault("fc_topics_done", [])
-    turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "gf", "comedy", "movie"]; picks = []
+    turn = STATE.get("fc_turn", 0); kinds = ["comedy", "bhakti", "ajab", "comedy", "movie"]; picks = []
     allt = [t for t in fc_topics() if t["id"] not in done]
+    if not only_new and fc_slot("gf"): picks = [t for t in allt if t["ch"] == "gf"][:1]  # GLOBAL FUNN: one phone / safety video every day
     for i in range(0 if only_new else len(kinds)):
         if len(picks) >= n: break
         k = kinds[(turn + i) % len(kinds)]
@@ -399,12 +412,23 @@ def fc_autopilot(today, only_new=False):
                 try: facts = funncut.wiki_facts(t["wiki"])
                 except Exception as e: log("wiki facts", t["wiki"], e)
                 if len(facts) < 800: log("funncut: too few facts for", t["topic"]); return  # a true story needs a real source
+            urls = []
+            if t["ch"] == "gf":
+                facts, urls = funncut.web_facts(t["topic"]); log("web facts", t["topic"][:60], len(facts), "chars", len(urls), "sources")
+                if len(facts) < 1500 or len(urls) < 2:  # no sources today: not written from memory, tried again another day
+                    if t["id"] in done: done.remove(t["id"])
+                    save_state(STATE); return
             nk = NEW_KINDS.get(t["ch"], {})
             proj = (funncut.comedy_plan(t["topic"], t["mins"], ch, cast=(t["style"].split("-", 1)[1] if "-" in t["style"] else "family")) if t["ch"] == "comedy" else
-                    funncut.plan(t["topic"], t["mins"], t["style"], nk.get("voice") or ("female" if t["ch"] == "bhakti" else "male"), ch, facts=facts, rules=nk.get("rules", "")))
+                    funncut.plan(t["topic"], t["mins"], t["style"], nk.get("voice") or ("female" if t["ch"] == "bhakti" else "male"), ch, facts=facts, rules=GF_RULES if t["ch"] == "gf" else nk.get("rules", "")))
+            if urls: proj["desc"] = proj["desc"][:3300] + "\n\nयह वीडियो छपी हुई जानकारी (specs और कीमत) की तुलना है, हमने फ़ोन इस्तेमाल नहीं किया। कीमतें बदलती हैं, ख़रीदने से पहले जाँच लें।\nस्रोत:\n" + "\n".join(u[:180] for u in urls[:5])
             if nk.get("note"): proj["desc"] = proj["desc"][:4200] + "\n\n" + nk["note"]
             if proj.get("note"): 
                 log("funncut autopilot: AI could not write", t["topic"], proj["note"])
+                if t["id"] in done: done.remove(t["id"])
+                save_state(STATE); return
+            if not funncut.devanagari(proj):
+                log("funncut: script not in Hindi script, not used", t["topic"][:60])
                 if t["id"] in done: done.remove(t["id"])
                 save_state(STATE); return
             proj["id"] = "auto" + t["id"]
@@ -671,6 +695,42 @@ def right_slots(src):
         return fc_slot(t["ch"]) if t else None
     t = next((t for t in topics() if t["id"] == name), None)
     return [t.get("slot") or os.environ.get("TOPIC_SLOT", "gf")] if t else None
+
+
+def roman_scripts():
+    """30 Dec: some FunnCut scripts were Hindi in English letters, which the Hindi voice reads as nonsense. Runs once, before the
+    first upload: such videos leave the plan, get a Devanagari script and are rendered again. Uploaded ones are only listed in the log."""
+    if STATE.get("roman") == 1: return
+    import funncut
+    bad = {}
+    for f in glob.glob(FC_DIR + "/*.json"):
+        try:
+            d = json.load(open(f, encoding="utf-8"))
+            if funncut.is_roman(d["project"]): bad[os.path.basename(f)[:-5]] = d["project"].get("title", "")
+        except Exception as e: log("roman check", f, e)
+    top = lambda p: p.get("src", "").split("/")[0][3:] if p.get("src", "").startswith("fc-") else ""
+    with pulse.LOCK:
+        ps = pulse.posts(); wait = {top(p) for p in ps if p["status"] in ("scheduled", "due") and top(p) in bad}
+        for p in ps:
+            if p["status"] == "uploaded" and top(p) in bad: log("ROMAN uploaded", p["slot"], p.get("kind"), p.get("yt_id"), top(p), (p.get("uploaded_at") or "")[:16], p["title"][:50])
+        pulse._save("posts.json", [p for p in ps if not (p["status"] in ("scheduled", "due") and top(p) in bad)])
+    ok = sum(1 for _ in glob.glob(FC_DIR + "/*.json")) - len(bad)
+    STATE["roman"] = 1; STATE["roman_todo"] = sorted(wait); save_state(STATE); log("ROMAN scripts:", len(bad), "fine:", ok, "- taken off the plan to render again:", len(wait))
+
+
+def roman_redo():
+    """one script at a time: rewrite, then render again; the uploads are planned again after the render"""
+    while STATE.get("roman_todo"):
+        fid = STATE["roman_todo"][0]
+        try:
+            if resolve("fc:" + fid):
+                shutil.rmtree(f"{OUT}/fc-{fid}", ignore_errors=True)
+                with LOCK:
+                    if "fc:" + fid not in STATE["queue"]: STATE["queue"].append("fc:" + fid)
+                    STATE["roman_todo"].remove(fid); save_state(STATE)
+        except Exception as e:
+            log("roman redo", fid, e); STATE["roman_todo"].append(STATE["roman_todo"].pop(0)); time.sleep(600)
+        time.sleep(20)
 
 
 LINEUP = "2026-12-29"  # change to run line_up() once more
@@ -1496,6 +1556,9 @@ class H(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     sys.stdout = _Tee(sys.stdout)
+    try: roman_scripts()
+    except Exception as e: log("roman scripts", e)
+    threading.Thread(target=roman_redo, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     pulse.start()
     log("studio up on", PORT, "topics", len(topics()))

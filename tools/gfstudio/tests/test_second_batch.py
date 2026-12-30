@@ -60,3 +60,23 @@ def test_music_only_on_two_new_channels_and_after_the_strike(env):
     assert not any(m(n) for n in ("julie travel", "julie kitchen", "julie health", "julie lifestyle", "GLOBAL FUNN"))
     for p in r.NEW_MUSIC.values():
         assert p in bgm.PALETTES and len({t[0] for t in bgm.THEMES[p]}) >= 7 and all(len(t[0]) < 95 and "#Shorts" in t[4] for t in bgm.THEMES[p])
+
+
+def test_phone_videos_need_web_sources(env, monkeypatch):
+    import funncut, json as J
+    r, P = env; got = {}
+    monkeypatch.setattr(r.threading, "Thread", lambda target=None, args=(), daemon=None: type("T", (), {"start": lambda self: target(*args) if args else None})())
+    monkeypatch.setattr(funncut, "plan", lambda topic, *a, **k: got.update(k, topic=topic) or {"title": "t", "desc": "d", "scenes": [{}]})
+    monkeypatch.setattr(P, "settings", lambda: {"fc_per_day": "1"})
+    rows = {"results": [{"title": "Spec page", "url": f"https://x{i}.in/a", "excerpts": ["5000 mAh " * 200]} for i in range(3)]}
+    monkeypatch.setattr(funncut, "_mcp", lambda *a: (_ for _ in ()).throw(RuntimeError("429")))
+    r.fc_autopilot("2026-12-30"); first = [t for t in r.fc_topics() if t["ch"] == "gf"][0]
+    assert not got and first["id"] not in r.STATE["fc_topics_done"]  # no source, no video; the topic stays for another day
+    monkeypatch.setattr(funncut, "_mcp", lambda *a: J.dumps(rows)); r.fc_autopilot("2026-12-31")
+    assert got["topic"] == first["topic"] and "5000 mAh" in got["facts"] and "NOT bought" in got["rules"]
+    d = J.load(open(f"{r.FC_DIR}/auto{first['id']}.json"))["project"]["desc"]; assert "https://x0.in/a" in d and "इस्तेमाल नहीं किया" in d
+
+
+def test_new_phone_topics_do_not_claim_unboxing(env):
+    r, _ = env; gf = [t["topic"].lower() for t in r.fc_topics() if t["ch"] == "gf"][2:]
+    assert len(gf) >= 12 and not any(w in t for t in gf for w in ("unboxing", "hands-on", "test", "review"))

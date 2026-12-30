@@ -4,16 +4,18 @@
 # renders it (GitHub first, so the VPS stays light) and plans the upload. The daily writer adds new lines.
 gf | 6 | tech | Nothing Phone 4c 5G India Launch Unboxing & Deep Review — ₹25,000 ke niche Buy or Skip?
 gf | 6 | tech | POCO M8x 5G (7900mAh Beast) Unboxing & Deep Review — 2-Day Battery & Gaming Truth
-gf | 6 | tech | Top 5 Best 5G Smartphones Under ₹20,000 in India (Dec 2026) — Honest Ranking
-gf | 6 | tech | Samsung Galaxy M17 5G vs OPPO K14x 5G Deep Comparison — Camera King vs Gaming Beast
-gf | 6 | tech | Motorola Moto G77 Power 5G Unboxing & Review — Clean Android Under ₹19,000
-gf | 6 | tech | Best Tablets Under ₹25,000 for Students & Trading — Redmi Pad 2 Pro vs Moto Pad 60 Neo vs OnePlus Pad Lite
-gf | 6 | tech | Best Laptops Under ₹50,000 for Coding & College — Acer Aspire 15 Ryzen 7 vs Lenovo IdeaPad Slim 3x
-gf | 5 | tech | 5 Crazy Useful Tech Gadgets Under ₹999 on Amazon — Desk & Mobile Upgrade
-gf | 5 | tech | Top 5 Best 5G Phones Under ₹15,000 in India (2026-27) — Budget King Guide
-gf | 5 | tech | Best TWS Earbuds & Smartwatches Under ₹2,500 — Real Mic & ANC Test
-gf | 5 | tech | Flagship Phone vs ₹25,000 Mid-Range Phone in 2026 — Kya ₹1 Lakh Kharch Karna Zaroori Hai?
-gf | 5 | tech | AI Smartphones Explained — Galaxy AI vs Apple Intelligence vs Free AI Apps Hindi Review
+gf | 5 | tech | Samsung Galaxy M17 5G vs OPPO K14x 5G — ₹20,000 ke andar kaun sa sahi?
+gf | 5 | tech | Best 5G Phones Under ₹15,000 — kis zaroorat ke liye kaun sa phone
+gf | 5 | tech | Phone chori ho jaye to pehle 30 minute mein kya karein — Sanchar Saathi, SIM block, UPI band
+gf | 5 | tech | Best 5G Phones Under ₹20,000 — camera, battery aur gaming ke hisaab se
+gf | 5 | tech | Motorola Moto G77 Power 5G vs POCO M8x 5G — clean Android ya badi battery?
+gf | 5 | tech | UPI se galat khate mein paisa chala gaya? Wapas paane ke official steps
+gf | 5 | tech | ₹1 lakh wala phone vs ₹25,000 wala phone — farak kahan dikhta hai, kahan nahi
+gf | 5 | tech | Best Phones Under ₹10,000 — kin cheezon par samjhauta karna padega
+gf | 5 | tech | Naya phone lete hi ye 8 security settings on karein — Android guide
+gf | 5 | tech | Best Tablets Under ₹25,000 for Students — Redmi Pad 2 Pro vs Moto Pad 60 Neo vs OnePlus Pad Lite
+gf | 5 | tech | Best Laptops Under ₹50,000 for College — kaun sa processor, kitni RAM
+gf | 5 | tech | Galaxy AI vs Apple Intelligence vs free AI apps — aapko kiski zaroorat hai?
 bhakti | 12 | bhakti | Somnath Mandir ka sampoorn itihas — baar baar toota, har baar khada hua
 bhakti | 12 | bhakti | Kashi Vishwanath — Mahadev ki nagri ka itihas aur anokhi manyataen
 bhakti | 12 | bhakti | Ram Setu ka rahasya — katha, itihas aur vigyan ki nazar se
