@@ -60,7 +60,7 @@ def test_reel_waiting_for_facebook_keeps_its_file(env):
 
 def test_listed_videos_become_private_a_few_at_a_time(env, monkeypatch):
     r, P = env; puts = []; ok = {"on": False}; [P._save(f"tokens/{c}.json", {"refresh_token": "x", "channel_id": c}) for c in ("gf", "c0cba58", "c6db5a4", "cc2bbfc", "c5da7df", "cf2b45e")]
-    lst = P.hide_list(); assert len(lst) == len(set(lst)) == 186 and lst[0][0] == "c0cba58" and all(len(v) == 11 for _, v in lst)
+    lst = P.hide_list(); assert len(lst) == len(set(lst)) == 187 and lst[0][0] == "c0cba58" and all(len(v) == 11 for _, v in lst)
     own = {v: s for s, v in lst}; own[lst[1][1]] = "someone else"
     def req(url, method="GET", data=None, headers=None, **k):
         if not ok["on"]: raise RuntimeError("quotaExceeded")
