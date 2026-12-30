@@ -361,7 +361,7 @@ def render_scene(job):
         head = text_img(sc.get("title") or "ज़रूरी बातें", (74 if vert else 84) * U, acc, W * .8, align="left"); items = [text_img(x, (52 if vert else 56) * U, (255, 255, 255), W * (.76 if vert else .72), "Mukta-Bold.ttf", "left", 1.25) for x in (sc.get("items") or phrases_only(sc.get("say") or ""))[:5]]
     brand = text_img(meta["channel"], 24 * U, (255, 255, 255), W, "Mukta-Bold.ttf", shadow=.5); hook = text_img(meta["head"], 84 * U, (255, 255, 255), wide) if vert and e["i"] == 0 else None
     cta = text_img("पूरा वीडियो चैनल पर देखिए", 58 * U, acc, wide) if vert and e.get("last") else None; bar = 0 if vert else int(H * .045)
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", os.environ.get("FILM_PRESET", "veryfast"), "-crf", "21" if vert else "22", "-maxrate", "26M", "-bufsize", "52M",
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", os.environ.get("FILM_PRESET", "veryfast"), "-crf", "23" if vert else "24", "-maxrate", "18M", "-bufsize", "36M",
                           "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-g", str(FPS * 2), "-threads", "2", path], stdin=subprocess.PIPE)
     for f in range(n) if not meta.get("still") else [int(n * .55)]:
         lt = f / FPS; t = T0 + lt; k = next((j for j, s in enumerate(e["shots"]) if s[0] <= lt < s[1]), len(e["shots"]) - 1); a, b, mv = e["shots"][k]
