@@ -614,25 +614,35 @@ def fix_video(slot, vid, title=None, desc=None, tags=None):
     log("doctor fixed", slot, vid); return {"ok": True, "title": r.get("snippet", {}).get("title")}
 
 
-# Second copies of a video the owner asked to hide (30 Dec, Julie Comedy umbrella cartoon). Private, never deleted: he can make them public again.
-HIDE_COPIES = [("jc", "1TIh826k1po"), ("jc", "4BfJIRoXIxA")]
+HIDE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "series", "hide_videos.txt")
+HIDE_ROUND, HIDE_DAY = 20, 60  # one video costs 51 of the 10,000 daily units; thumbnails of new videos need the rest
+
+
+def hide_list():
+    try: return [tuple(l.split()[:2]) for l in open(HIDE_FILE) if l.strip() and not l.startswith("#")]
+    except OSError: return []
 
 
 def hide_copies():
-    """once per listed video: public -> private, every other status field stays. A refused try (daily limit) is repeated later"""
-    done = _load("hidden_copies.json", [])
-    for slot, vid in HIDE_COPIES:
+    """videos in series/hide_videos.txt: public -> private, once each; every other status field stays. What the owner makes
+    public again later stays public. A refused try (daily limit) is repeated the next hour"""
+    st = _load("hidden_videos.json", {}); done = st.setdefault("done", []); day = quota_reset().strftime("%Y-%m-%d")
+    if st.get("day") != day: st.update(day=day, n=0)
+    left = min(HIDE_ROUND, HIDE_DAY - st["n"]); new = 0
+    for slot, vid in hide_list():
+        if left <= new: break
         if vid in done or not token(slot): continue
         try:
             h = {"Authorization": "Bearer " + access(slot)}
             it = req("https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id=" + vid, headers=h).get("items") or []
-            if not it or it[0]["snippet"]["channelId"] != token(slot).get("channel_id"): log("hide copy: not on this channel, left alone", slot, vid); done.append(vid); continue
-            st = {k: v for k, v in it[0]["status"].items() if k in ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")}
+            if not it or it[0]["snippet"]["channelId"] != token(slot).get("channel_id"): log("hide: not on this channel, left alone", slot, vid); done.append(vid); continue
+            keep = {k: v for k, v in it[0]["status"].items() if k in ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")}
             if it[0]["status"].get("privacyStatus") == "public":
-                req("https://www.googleapis.com/youtube/v3/videos?part=status", "PUT", {"id": vid, "status": {**st, "privacyStatus": "private"}}, headers=h)
-            done.append(vid); log("second copy made private", slot, vid)
-        except Exception as e: log("hide copy: later", vid, str(e)[:160]); break
-    _save("hidden_copies.json", done)
+                req("https://www.googleapis.com/youtube/v3/videos?part=status", "PUT", {"id": vid, "status": {**keep, "privacyStatus": "private"}}, headers=h); new += 1
+            done.append(vid)
+        except Exception as e: log("hide: later", vid, str(e)[:160]); break
+    st["n"] += new; _save("hidden_videos.json", st)
+    if new: log("made private:", new, "- still to do:", sum(v not in done for _, v in hide_list()))
 
 
 def start():

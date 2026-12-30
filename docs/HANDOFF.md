@@ -2,6 +2,12 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-30 11:35 IST - Claude - GLOBAL FUNN rebranded as tech; 128 old news videos go private
+- Owner left the choice to us ("decide what is best for channel growth"). Public view counts on 30 Dec: 128 news videos 588 views together (best 24); the other 172 had 5,359 (best 1,400). So news goes private, tech stays.
+- `series/hide_videos.txt` lists them (plus Julie Comedy's two second copies). `pulse.hide_copies()` makes up to 20 an hour, 60 a day private; never deletes. A video the owner makes public again is not touched twice.
+- Done in YouTube Studio with his yes: new logo, banner and description on GLOBAL FUNN.
+- What gets views there: phone unboxing and comparison, phone safety. Worth more topics of that kind.
+
 ### 2026-12-30 10:50 IST - Claude - Full check of the 12 channels; upload limits, thumbnails, duplicates
 - YouTube quota (docs, June 2026): uploads have their own bucket (100 a day); everything else shares 10,000 units, a thumbnail try costs 50. The hourly tries on 9 unverified channels used about 10,800 units a day.
 - Done: a refused thumbnail makes that channel wait 6 h, a quota refusal makes all thumbnails wait for 13:40 IST. `uploadLimitExceeded` now holds only that channel (3 h); before, one channel's limit stopped all 12. `quotaExceeded` still holds all.

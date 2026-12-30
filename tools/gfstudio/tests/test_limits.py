@@ -58,12 +58,17 @@ def test_reel_waiting_for_facebook_keeps_its_file(env):
     assert os.path.exists(f"{r.OUT}/fc-w/short.mp4") and not os.path.exists(f"{r.OUT}/fc-d")
 
 
-def test_only_the_second_copy_becomes_private(env, monkeypatch):
-    r, P = env; calls = []; ok = {"on": False}
+def test_listed_videos_become_private_a_few_at_a_time(env, monkeypatch):
+    r, P = env; puts = []; ok = {"on": False}; P._save("tokens/gf.json", {"refresh_token": "x", "channel_id": "gf"})
+    lst = P.hide_list(); assert len(lst) == len(set(lst)) == 130 and lst[0][0] == "jc" and all(len(v) == 11 for _, v in lst)
+    own = {v: s for s, v in lst}; own[lst[1][1]] = "someone else"
     def req(url, method="GET", data=None, headers=None, **k):
         if not ok["on"]: raise RuntimeError("quotaExceeded")
-        calls.append((method, data)); return {"items": [{"snippet": {"channelId": "jc"}, "status": {"privacyStatus": "public", "license": "youtube", "uploadStatus": "processed"}}]}
+        if method == "PUT": puts.append(data); return {}
+        return {"items": [{"snippet": {"channelId": own[url[-11:]]}, "status": {"privacyStatus": "public", "license": "youtube", "uploadStatus": "processed"}}]}
     monkeypatch.setattr(P, "req", req); monkeypatch.setattr(P, "access", lambda s: "t")
-    P.hide_copies(); assert not calls
-    ok["on"] = True; P.hide_copies(); P.hide_copies()
-    assert [c[1] for c in calls if c[0] == "PUT"] == [{"id": v, "status": {"license": "youtube", "privacyStatus": "private"}} for _, v in P.HIDE_COPIES]
+    P.hide_copies(); assert not puts
+    ok["on"] = True; P.hide_copies(); assert len(puts) == 20
+    for _ in range(5): P.hide_copies()
+    assert len(puts) == 60 and lst[1][1] not in {p["id"] for p in puts} and len({p["id"] for p in puts}) == 60
+    assert puts[0] == {"id": lst[0][1], "status": {"license": "youtube", "privacyStatus": "private"}}
