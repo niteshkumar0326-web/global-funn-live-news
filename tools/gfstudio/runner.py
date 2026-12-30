@@ -280,12 +280,13 @@ NEW_KINDS = {
 
 
 # Music on the newer channels (owner 29 Dec): one BGM and its Short a day, only on these two, after the YouTube strike ends (4 Jan 2027).
+# Owner 30 Dec (channels put in order, music off where it is not the topic): off, until the setting new_music says "on".
 NEW_MUSIC = {"global funn tech ai": "focus", "global gaming": "gaming"}
 
 
 def new_channel_music(name, today):
     st = pulse.settings()
-    if str(st.get("new_music") or "on").lower() == "off" or today < str(st.get("new_music_from") or "2027-01-05"): return ""
+    if str(st.get("new_music") or "off").lower() != "on" or today < str(st.get("new_music_from") or "2027-01-05"): return ""
     return NEW_MUSIC.get(name.strip().lower(), "")
 
 

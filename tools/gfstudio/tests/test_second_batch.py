@@ -54,7 +54,9 @@ def test_low_disk_removes_only_uploaded_videos_and_keeps_refused_thumbnails(env,
 
 def test_music_only_on_two_new_channels_and_after_the_strike(env):
     import bgm
-    r, _ = env; m = lambda n, d="2027-01-05": r.new_channel_music(n, d)
+    r, P = env; m = lambda n, d="2027-01-05": r.new_channel_music(n, d)
+    assert not m("GLOBAL FUNN Tech AI") and not m("Global Gaming")  # owner 30 Dec: off unless switched on
+    P._save("settings.json", {**P._load("settings.json", {}), "new_music": "on"})
     assert m("GLOBAL FUNN Tech AI") == "focus" and m("Global Gaming") == "gaming"
     assert not m("GLOBAL FUNN Tech AI", "2027-01-04")
     assert not any(m(n) for n in ("julie travel", "julie kitchen", "julie health", "julie lifestyle", "GLOBAL FUNN"))

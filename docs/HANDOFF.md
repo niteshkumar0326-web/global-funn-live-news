@@ -171,3 +171,10 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Done: GEMINI.md and this log added; OnePlus Nord 6 review spec (tools/video_factory/explainers/oneplus_nord_6.json) rendering.
 - Next: upload Vivo X500 + Nord 6 videos manually (UPLOAD_PACKAGE.txt in each out/ folder); decide upload automation (Google OAuth or VPS uploader).
 - Blocked / needs user: YouTube login for channel creation and uploads. 1 active strike (expires 4 Jan 2027): avoid mass/duplicate AI content.
+
+## 30 Dec 2026 (evening): all other channels put in order
+- `tools/gfstudio/dress.py`: banner, description, keywords and (both Bhakti channels) playlists, once per channel, only when the YouTube id matches. State `dress.json`, public status `dress`.
+- Edit permission: all of Nitesh's 10 channels have it now (GLOBAL FUNN, Bhakti and Global Movie Studio were connected again on 30 Dec). Julie Bhakti Sagar (`jb`) and Julie Comedy (`jc`) are on another Google account and still have upload permission only: "Permission dobara dein" on the Channels page, signed in to that account.
+- Music on Tech AI and Global Gaming (planned from 5 Jan) is off by default: setting `new_music` = "on" starts it.
+- YouTube refused the name "Global Gaming"; the channel is called "Global Gaming India".
+- GLOBAL FUNN: 133 old news / off-topic videos become private, 60 a day.

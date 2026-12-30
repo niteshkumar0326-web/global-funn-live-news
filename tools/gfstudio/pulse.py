@@ -148,7 +148,7 @@ def oauth_callback(qs):
     _save(f"tokens/{slot}.json", t); log("connected", slot, t["title"], "edit permission:", "force-ssl" in t["scope"])
     if slot in movie_slots() and reviews_only(): threading.Thread(target=_after_connect, daemon=True).start()
     else:
-        import dress; dress.start(slot)
+        import dress; dress.start(slot); threading.Thread(target=hide_copies, daemon=True).start()
     return t["title"] or "channel"
 
 
