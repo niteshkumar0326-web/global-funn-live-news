@@ -121,7 +121,9 @@ def bgra_surface(im):
 
 class Review:
     def __init__(self, p):
-        self.p = p; self.film = p["film"]; self.scenes = p["scenes"]
+        self.p = p; self.film = p["film"]; full = str(p.get("review_of") or "")
+        if len(full) > len(self.film["title"]) >= 38 and full.lower().startswith(self.film["title"].lower()): self.film["title"] = full[:70]  # older scripts cut long names at 40 letters
+        self.scenes = p["scenes"]
         h = int(hashlib.md5(self.film["title"].encode()).hexdigest()[:4], 16) / 65535  # every film gets its own accent colour
         self.acc = tuple(int(255 * c) for c in colorsys.hsv_to_rgb(h, .72, .98)); self.dark = tuple(int(255 * c) for c in colorsys.hsv_to_rgb(h, .55, .20))
         kit = p.get("kit") or {}; self.clip = None; self.photos = {}; self.poster = None
@@ -388,7 +390,7 @@ class Review:
         for j in range(5): star(cr, 110 + j * 118, H - 96, 52, max(0, min(1, v - j)), GOLD)
         if v and not lead:  # our rating large on the right, readable on a phone
             n_ = text(f"{v:g}", 112, (20, 14, 12), 400, "Inter-Black.otf"); o = text("/5", 48, (90, 50, 6), 200, "Inter-Black.otf"); bw = n_.get_width() + o.get_width() + 76
-            rgb(cr, GOLD); rr(cr, W - bw - 50, H - 160, bw, 124, 22); cr.fill(); put(cr, n_, W - bw - 14, H - 98 - n_.get_height() / 2); put(cr, o, W - 50 - 28 - o.get_width(), H - 98 + n_.get_height() / 2 - o.get_height())
+            rgb(cr, GOLD); rr(cr, W - bw - 170, H - 160, bw, 124, 22); cr.fill(); put(cr, n_, W - bw - 134, H - 98 - n_.get_height() / 2); put(cr, o, W - 170 - 28 - o.get_width(), H - 98 + n_.get_height() / 2 - o.get_height())
         sfc.flush(); cv2.imwrite(path, np.ndarray((H, W, 4), np.uint8, sfc.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 92])
 
 

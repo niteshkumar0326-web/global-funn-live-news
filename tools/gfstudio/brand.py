@@ -34,7 +34,7 @@ OLD = {"king": "bollywood", "adhure hum adhure tum": "bollywood", "avengers: doo
 
 def log(*a): pulse.log("[brand]", *a)
 def st(): return pulse._load(STATE_F, {})
-def info(): s = st(); return {"done": s.get("done", []), "playlists": s.get("lists", {}), "listed": len(s.get("in", {})), "thumbs": len(s.get("thumbs", [])), "note": s.get("note", "")}
+def info(): s = st(); return {"done": s.get("done", []), "playlists": s.get("lists", {}), "listed": len(s.get("in", {})), "thumbs": len(s.get("thumbs2", [])), "note": s.get("note", "")}
 
 
 def send(url, tok, body, ctype):
@@ -96,7 +96,7 @@ def tick():
         if (ch.get("snippet") or {}).get("customUrl", "").lower() != HANDLE: log("another channel is connected here, nothing changed:", (ch.get("snippet") or {}).get("customUrl")); return
         once(s, "look", look, slot, tok, ch); once(s, "watermark", mark, slot, tok, ch)
         rv = reviews(slot)
-        done = s.setdefault("thumbs", [])
+        done = s.setdefault("thumbs2", [])
         if "thumb_round" not in s: s["thumb_round"] = [vid for _, vid, _, pr in rv if pr.get("scenes") and int(pr.get("rev") or 1) >= 3]; pulse._save(STATE_F, s)  # reviews made before the new thumbnail
         for fid, vid, _, pr in rv:
             if vid not in s["thumb_round"] or vid in done: continue

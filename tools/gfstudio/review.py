@@ -185,7 +185,7 @@ def plan(title, kind="bollywood", channel="Global Movie", minutes=8, hint=""):
         if pn == 0: d0 = best[1]
     d = d0; fm = d.get("film") if isinstance(d.get("film"), dict) else {}; c = lambda x, n: re.sub(r"\s+", " ", str(x or "")).strip()[:n]
     return {"id": "rv" + zlib.crc32(title.lower().encode()).to_bytes(4, "big").hex() + "b", "rev": 3, "review_of": title, "kind": kind, "series": ser, "style": "review", "channel": channel, "voice": "male", "speed": 1.0, "kit": {},
-            "film": {"title": c(fm.get("title") or title, 40), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sorted(scenes, key=lambda o: KINDS.index(o["kind"])), "words": words(scenes),
+            "film": {"title": c(fm.get("title") or title, 70), "director": c(fm.get("director"), 50), "release": c(fm.get("release"), 30)}, "scenes": sorted(scenes, key=lambda o: KINDS.index(o["kind"])), "words": words(scenes),
             "title": c(d.get("title") or f"{title} {'Web Series' if ser else 'Movie'} Review in Hindi | Honest Review", 95), "short_title": c(d.get("short_title") or f"{title} देखें या छोड़ें? #Shorts", 95), "thumb_text": c(d.get("thumb_text"), 30),
             "tags": [c(t, 40) for t in d.get("tags") or []][:15],
             "desc": c(d.get("desc"), 1500) + "\n\nरोज़ नई फ़िल्म और वेब सीरीज़ का हिंदी रिव्यू: बॉलीवुड, साउथ, हॉलीवुड और OTT। चैनल को सब्सक्राइब करें: https://www.youtube.com/@GlobalFunnMovies?sub_confirmation=1\n\nयह रिव्यू कई रिपोर्ट्स और क्रिटिक्स के रिव्यू की रिसर्च और हमारी अपनी राय पर आधारित है। आवाज़ AI की मदद से बनी है।"}
