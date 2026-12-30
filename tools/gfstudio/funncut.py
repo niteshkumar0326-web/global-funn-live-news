@@ -11,10 +11,10 @@ KEYFRAMES = {"ken-in": (1.0, 1.25), "ken-out": (1.25, 1.0), "slow-in": (1.0, 1.1
 SETS = ("temple", "hills", "river", "village", "town", "night", "dawn", "forest", "ashram", "palace")
 VOICES = {"female": "hf_alpha", "female2": "hf_beta", "male": "hm_omega", "male2": "hm_psi"}
 STYLES = {
-    "cinematic": "photorealistic cinematic film still, epic composition, volumetric light, rich colour grade, ultra detailed, 35mm, no text, no watermark",
+    "cinematic": "photorealistic film still from a big budget movie, real location, people fully dressed in modest everyday clothes, clear well lit faces, believable detail, motivated practical light, volumetric air, 35mm film, no text, no watermark",
     "news": "photojournalism style, sharp, realistic, natural light, high detail, no text, no watermark",
-    "tech": "sleek futuristic product photography, neon cyan and purple rim light, dark studio, ultra detailed, no text, no watermark",
-    "bhakti": "divine devotional painting realism, golden light, rich saffron and gold tones, ultra detailed, no text, no watermark",
+    "tech": "photorealistic film still, real people and unbranded devices in believable modern Indian places, people fully dressed in modest everyday clothes, clear well lit faces, practical light with a cool accent, 35mm film, no logos, no text, no watermark",
+    "bhakti": "photorealistic film still from an epic Indian mythological movie, divine golden light, everyone fully clothed in rich traditional costume, detailed sets, saffron and gold tones, 35mm film, respectful, no text, no watermark",
     "comedy": ("expressive 3D Pixar-style Indian animated sitcom frame, exaggerated hilarious facial expressions, "
                "vibrant colourful Indian middle-class setting, cinematic rim lighting, crisp studio 3D render, no text, no watermark"),
     "review": ("original cinematic concept art, moody dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
@@ -282,11 +282,17 @@ if __name__ == "__main__":
     proj = clean_project(json.load(open(sys.argv[1], encoding="utf-8")))
     ep = to_episode(proj); out = sys.argv[2]
     katha.TEMPLES = devotional(proj)
-    total = katha.build(ep, out)
+    total = None
+    try:
+        import film
+        if film.wanted(proj): total = film.build(proj, out)
+    except Exception as e: print("film engine failed, old renderer takes over:", repr(e)[:300], flush=True); total = None
+    is_film = total is not None
+    if not is_film: total = katha.build(ep, out)
     meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "funncut", "episode": ep.ID, "title": ep.TITLE[:100],
             "desc": ep.DESC + "\n\nआवाज़ और चित्र AI की मदद से बनाए गए हैं (FunnCut 16 Ultra, GLOBAL FUNN AI).", "tags": ep.TAGS,
             "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts", "short_tags": ep.TAGS,
-            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(total, 1),
+            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "film": is_film, "duration": round(total, 1),
             "made_at": datetime.datetime.now(katha.IST).isoformat(timespec="minutes"), "note": "AI voice: 'Altered or synthetic content' = Yes."}
     json.dump(meta, open(os.path.join(out, "meta.json"), "w"), ensure_ascii=False, indent=1)
     for f in ("mix_m.wav", "_s_m.wav"):

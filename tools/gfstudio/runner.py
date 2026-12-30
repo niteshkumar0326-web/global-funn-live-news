@@ -86,12 +86,17 @@ def run(cmd, tag):
     p = subprocess.run(["nice", "-n", NICE] + cmd, cwd=APP, capture_output=True, text=True, timeout=3 * 3600)
     if p.returncode != 0:
         raise RuntimeError(f"{tag} failed: {(p.stderr or p.stdout)[-600:]}")
+    for l in p.stdout.splitlines():
+        if l.startswith("film"): log(l[:200])  # how the film engine did, or why the old renderer took over
     return p.stdout
 
 
 def cine(out):
     """cinematic finishing pass (camera moves, cut punches, film look, SFX) on a finished output folder"""
     if os.environ.get("CINE", "1") != "1": return
+    try:
+        if json.load(open(f"{out}/meta.json", encoding="utf-8")).get("film"): return  # film.py already did camera, grade and sound; a second pass would only soften it
+    except (OSError, ValueError): pass
     try: run([sys.executable, "cine.py", out], "cine " + os.path.basename(out))
     except Exception as e: log("cine skipped", e)
 

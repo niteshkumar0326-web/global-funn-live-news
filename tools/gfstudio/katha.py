@@ -441,13 +441,20 @@ if __name__ == "__main__":
     ep = importlib.import_module(os.path.basename(sys.argv[1]).replace(".py", ""))
     args = [a for a in sys.argv[3:] if not a.startswith("--")]
     if args: ep.CHANNEL = args[0]
-    total = build(ep, sys.argv[2], "--stills" in sys.argv)
+    total = None
+    try:
+        import film
+        fp = film.from_episode(ep)
+        if "--stills" not in sys.argv and film.wanted(fp): total = film.build(fp, sys.argv[2])
+    except Exception as e: print("film engine failed, old renderer takes over:", repr(e)[:300], flush=True); total = None
+    is_film = total is not None
+    if not is_film: total = build(ep, sys.argv[2], "--stills" in sys.argv)
     if "--stills" not in sys.argv:
         meta = {"id": os.path.basename(sys.argv[2].rstrip("/")), "kind": "show", "show": "katha", "episode": os.path.basename(sys.argv[1]),
                 "title": ep.TITLE[:100], "desc": ep.DESC + f"\n\n{ep.CHANNEL} की भक्ति श्रृंखला। आवाज़ AI से बनी है; चित्र और संगीत हमारे अपने हैं।",
                 "tags": ep.TAGS + [ep.CHANNEL], "short_title": getattr(ep, "SHORT_TITLE", ep.TITLE.split("|")[0].strip() + " #Shorts")[:100],
                 "short_desc": ep.DESC.split("\n")[0][:200] + "\nपूरा एपिसोड चैनल पर।\n#Shorts #Bhakti", "short_tags": ep.TAGS,
-                "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(total, 1),
+                "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "film": is_film, "duration": round(total, 1),
                 "made_at": datetime.datetime.now(IST).isoformat(timespec="minutes"), "note": "AI voice: 'Altered or synthetic content' = Yes."}
         json.dump(meta, open(f"{sys.argv[2]}/meta.json", "w"), ensure_ascii=False, indent=1)
     print("total", total)

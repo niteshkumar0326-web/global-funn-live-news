@@ -7,4 +7,5 @@ mkdir -p /data/models
 R=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
 [ -s /data/models/kokoro.onnx ] || curl -sL -o /data/models/kokoro.onnx $R/kokoro-v1.0.int8.onnx
 [ -s /data/models/voices.bin ] || curl -sL -o /data/models/voices.bin $R/voices-v1.0.bin
+[ -s /data/models/midas_small.onnx ] || curl -sL -o /data/models/midas_small.onnx https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx
 cd /app && exec python -u runner.py

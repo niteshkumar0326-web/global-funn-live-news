@@ -2,6 +2,14 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-30 (14:15) Film engine: videos that look like film, native 4K
+- Owner: "clear 4K picture, full cinematic VFX, SFX, graphics, like a real film". Cause of the soft look: katha.py drew at 1280x720 and everything was stretched later, three encodes in a row.
+- New `tools/gfstudio/film.py` renders all FunnCut projects and the bhakti series (katha) on the GitHub worker: AI pictures rebuilt 4x (Real-ESRGAN, `models/sr_x4.onnx`, converted from realesr-general-x4v3), depth from MiDaS (downloaded to GF_MODELS/midas_small.onnx), frames drawn at 3840x2160 / 2160x3840, 24 fps, camera moves with parallax, focus, grade, haze, dust, grain, one encode. Own score and place ambience per mood instead of a devotional bed everywhere. Short is full-frame vertical.
+- Used when the machine has 4+ CPUs (`film.wanted`; FILM=0 off, FILM=1 force). Any error, too few pictures or `video:` art -> old katha.py + cine.py renderer. meta.json has `"film": true`; cine.py is skipped then.
+- STYLES say people are fully dressed: "natural skin texture" had made shirtless men. Keep the word skin out of prompts (test checks).
+- Tested on a GitHub runner: 44 s film + Short in 9-14 min (half of it waiting for free pictures).
+- Not converted: phone-screen tech topics (phone_ui), Julie Comedy toon, movie reviews, music beds.
+
 ### 2026-12-30 11:55 IST - Claude - Wrong-sounding Hindi voice (owner's report on julie health); phone videos from real sources
 - Cause: 14 of 57 FunnCut scripts were Hindi in English letters; Kokoro's Hindi voice reads that as nonsense. Now `funncut.devanagari()` rewrites them, and no script with more than 15% English letters is rendered.
 - 6 planned videos were taken off the plan and rendered again. 6 uploaded ones are rendered again too, their old uploads are in series/hide_videos.txt. Julie Comedy's Sherkhan and Bholu videos (auto8f8e7ad0, autoaf1d8f1b) still have the bad voice: the channel must be connected again with all permissions first.
