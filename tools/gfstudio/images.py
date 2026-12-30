@@ -125,7 +125,8 @@ def tick():
         s["weak_out"] = True; save(s)
     for slug, j in list(s["jobs"].items()):
         if j["state"] in ("done", "failed"): continue
-        k = movie.status(slug)
+        k = movie.status(slug); j["kaggle"] = k
+        if k not in ("complete", "error", "cancel") and (slug == "gf-img-20261230-14" or time.time() - j["at"] > 4 * 3600): j["state"] = "failed"; log("image job given up", slug, k); continue  # stuck, or sent with the old kernel
         if k == "complete":
             d = f"/tmp/imgfetch/{slug}"; shutil.rmtree(d, ignore_errors=True); movie.fetch(slug, d, r"\.(jpg|json|txt)$")
             n = 0; info = {}
