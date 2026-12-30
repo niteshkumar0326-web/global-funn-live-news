@@ -11,13 +11,13 @@ KEYFRAMES = {"ken-in": (1.0, 1.25), "ken-out": (1.25, 1.0), "slow-in": (1.0, 1.1
 SETS = ("temple", "hills", "river", "village", "town", "night", "dawn", "forest", "ashram", "palace")
 VOICES = {"female": "hf_alpha", "female2": "hf_beta", "male": "hm_omega", "male2": "hm_psi"}
 STYLES = {
-    "cinematic": "photorealistic film still from a big budget movie, real location, people fully dressed in modest everyday clothes, clear well lit faces, believable detail, motivated practical light, volumetric air, 35mm film, no text, no watermark",
+    "cinematic": "photorealistic film still from a big budget movie, real location, people fully dressed in modest everyday clothes, clear well lit faces, believable detail, clean bright natural light, clear air, sharp focus from front to back, no text, no watermark",
     "news": "photojournalism style, sharp, realistic, natural light, high detail, no text, no watermark",
-    "tech": "photorealistic film still, real people and unbranded devices in believable modern Indian places, people fully dressed in modest everyday clothes, clear well lit faces, practical light with a cool accent, 35mm film, no logos, no text, no watermark",
-    "bhakti": "photorealistic film still from an epic Indian mythological movie, divine golden light, everyone fully clothed in rich traditional costume, detailed sets, saffron and gold tones, 35mm film, respectful, no text, no watermark",
+    "tech": "photorealistic film still, real people and unbranded devices in believable modern Indian places, people fully dressed in modest everyday clothes, clear well lit faces, clean bright light with a cool accent, sharp focus from front to back, no logos, no text, no watermark",
+    "bhakti": "photorealistic film still from an epic Indian mythological movie, bright clean daylight, everyone fully clothed in rich traditional costume, detailed sets, saffron and gold tones, sharp focus from front to back, respectful, no text, no watermark",
     "comedy": ("expressive 3D Pixar-style Indian animated sitcom frame, exaggerated hilarious facial expressions, "
                "vibrant colourful Indian middle-class setting, cinematic rim lighting, crisp studio 3D render, no text, no watermark"),
-    "review": ("original cinematic concept art, moody dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
+    "review": ("original cinematic concept art, clear dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
                "no real people's faces, no celebrity likeness, no movie poster, no logos, no text, no watermark"),
     "stickman": ("minimal 2D stick figure explainer illustration, thick black marker lines on clean off-white paper, simple round-head "
                  "stick figures with expressive poses, flat pastel colour accents, simple props and icons, lots of empty space, "
@@ -127,7 +127,7 @@ def to_episode(p):
     """FunnCut project -> episode object that katha.build understands"""
     S = []
     for s in p["scenes"]:
-        if s["kind"] == "title": S.append(dict(kind="title", set=s["set"], title=s["title"] or p["title"][:40], sub=s["sub"], dur=s["dur"], sfx=[("sting", 0)]))
+        if s["kind"] == "title": S.append(dict(kind="title", set=s["set"], title=s["title"] or p["title"][:40], sub=s["sub"], dur=s["dur"]))
         elif s["kind"] == "card":
             S.append(dict(kind="card", title=s["title"] or "ज़रूरी बातें", items=[("star", i) for i in s["items"]] or [("star", s["say"][:80])], say=s["say"]))
         elif s["kind"] == "quote": S.append(dict(kind="quote", set="night", shloka=s["title"] or s["say"][:80], say=s["say"]))
@@ -140,7 +140,7 @@ def to_episode(p):
     seed = int(hashlib.md5(p["id"].encode()).hexdigest()[:6], 16) % 997 + 1
     first_art = next((s["art"] for s in p["scenes"] if s.get("art")), "")
     return types.SimpleNamespace(
-        ID="fc_" + p["id"], SERIES="FunnCut", CHANNEL=p["channel"], SEED=seed, VOICE=VOICES[p["voice"]], SPEED=p["speed"],
+        ID="fc_" + p["id"], SERIES="", CHANNEL=p["channel"], SEED=seed, VOICE=VOICES[p["voice"]], SPEED=p["speed"],
         TITLE=p["title"], DESC=p["desc"] or p["title"], TAGS=p["tags"] or ["global funn"], ART_STYLE=STYLES[p["style"]],
         SHORT_HEAD=(p["thumb_text"] or p["title"])[:40], SHORT_TITLE=p["short_title"] or (p["title"][:80] + " #Shorts"),
         THUMB={"text": (p["thumb_text"] or p["title"])[:28], "sub": p["channel"], "set": p["scenes"][0]["set"], "symbol": "lotus", "art": first_art},

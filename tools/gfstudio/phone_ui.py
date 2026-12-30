@@ -437,8 +437,6 @@ class Scene:
                 blit(img, s_, W / 2, y, a_)
         # tiny brand bug
         blit(img, ctx["bug"], W - 150, 60 if not VERT else 90, .85)
-        if t < .12 and self.i > 0:  # white flash cut
-            img = cv2.addWeighted(img, t / .12, np.full_like(img, 255), 1 - t / .12, 0)
         return img
 
 
@@ -450,14 +448,9 @@ def main(stills=False):
     durs[-1] += 2.0
     scenes = [Scene(i, v, k, d, du) for i, ((v, k, d), du) in enumerate(zip(m.S, durs))]
     total = sum(durs)
-    n = int((total + 1) * SR); mix = M.music(total + 1)[:n] * .30; t0 = 0.0
+    n = int((total + 1) * SR); mix = M.music(total + 1)[:n]; t0 = 0.0
     for i, (a, du) in enumerate(zip(voices, durs)):
         s0 = int((t0 + .4) * SR); mix[s0:s0 + len(a)] += a[:max(0, n - s0)] * 1.25
-        w = M.whoosh(); ws = max(0, int((t0 - .3) * SR)); mix[ws:ws + len(w)] += w[:max(0, n - ws)] * .25
-        if m.S[i][1] == "tip":  # stamp thud
-            ln = int(.25 * SR); tt = np.arange(ln) / SR
-            hit = (np.sin(2 * np.pi * 85 * tt) * np.exp(-tt * 22) * .5 + rng.normal(0, 1, ln) * np.exp(-tt * 60) * .15).astype(np.float32)
-            s1 = int((t0 + du * .55) * SR); mix[s1:s1 + ln] += hit[:max(0, n - s1)]
         t0 += du
     mix /= np.abs(mix).max() / .9
     wav = f"{m.WORK}/mix.wav"; sf.write(wav, mix, SR)

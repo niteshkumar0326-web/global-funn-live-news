@@ -38,7 +38,7 @@ def wanted():
             prs = [f"{sc['art']}, {style}" for sc in m.SCENES if isinstance(sc, dict) and sc.get("art")]
         elif hasattr(m, "ART"): prs = [f"{p}, {m.ART_STYLE}" for p in m.ART]
         else: continue
-        for p in prs:
+        for p in map(aiart.clear, prs):
             k = aiart.pkey(p, 1344, 768)
             if k in seen or os.path.exists(f"{aiart.CACHE}/{k}.jpg"): continue
             seen.add(k); out.append({"id": k, "prompt": p, "w": 1344, "h": 768, "seed": int(k[2:8], 16) % 99991})

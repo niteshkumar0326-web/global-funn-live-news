@@ -178,3 +178,9 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Music on Tech AI and Global Gaming (planned from 5 Jan) is off by default: setting `new_music` = "on" starts it.
 - YouTube refused the name "Global Gaming"; the channel is called "Global Gaming India".
 - GLOBAL FUNN: 133 old news / off-topic videos become private, 60 a day.
+
+## 30 Dec 2026 (night): clean sound, silent cuts, clear pictures (all channels)
+- Owner: a "tan tan" bell in every video, a sound on each picture change and a sunshine haze over the picture. Causes: plucked tanpura/piano/tabla beds, whoosh/boom/riser on cuts, god-rays/haze/light leaks/grain/flash/blurred backgrounds, 1280x720 drawings enlarged.
+- Now: `bgm.soft_bed()` (slow swelling voices, nothing struck) under every voice, 26 dB below it; no sound on cuts, titles or cards; `cine.py` only sets loudness and copies the picture; `film.py` keeps everything in focus; katha, toon, songs and music loops are drawn in real 1920x1080; `aiart.clear()` takes haze/ray words out of every picture prompt; mantra videos show temple pictures instead of the bare mandala.
+- `redo.py`: planned uploads made before this (no `"clean": 1` in meta.json) are held, rendered again (GitHub first) and get a new time. Public status: `redo`. Movie reviews and news are not touched. Bump `CLEAN` to make the plan again after the next big change.
+- Bhajans keep their song (the music is the video); new songs are asked for without bells.

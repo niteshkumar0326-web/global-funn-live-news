@@ -2,7 +2,7 @@
 series/bhajan_NN.py holds the original lyrics + style + art prompts (SLOT = channel). Once a day the engine sends the
 songs without audio to Kaggle (songs/song_kernel.py), fetches the mp3s, renders the song video (songvid.py) and plans
 the long video + Short in CreatorPulse."""
-import os, sys, json, glob, time, threading, subprocess, importlib.util, traceback, datetime
+import os, re, sys, json, glob, time, threading, subprocess, importlib.util, traceback, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie
 SV = 2  # song video renderer version: older renders are made again before upload
@@ -23,12 +23,17 @@ DEITIES = [("श्री कृष्ण", "Krishna", "bansuri, Vrindavan, Radh
            ("माँ दुर्गा", "Durga", "sherawali, navratri, jyot"), ("श्री गणेश", "Ganesh", "modak, vighnaharta, Riddhi Siddhi"),
            ("साईं बाबा", "Sai", "Shirdi, shraddha saburi"), ("माँ लक्ष्मी", "Lakshmi", "kamal, sukh samriddhi, Diwali"),
            ("खाटू श्याम", "Khatu Shyam", "haare ka sahara, Khatu dham"), ("माँ सरस्वती", "Saraswati", "veena, vidya, Basant")]
+def quiet(c):
+    """owner 30 Dec 2026: no bells or other "tan tan" sounds in the songs we ask for"""
+    return ", ".join(x.strip() for x in c.split(",") if not re.search(r"\bbells?\b|ghanti|manjira|tanpura|ghungroo|chimes?", x, re.I))
+
+
 STYLES = [  # owner: "superb filmy style" bhajans — Bollywood devotional song sound, clear natural playback singing
     "Bollywood filmy devotional song, sweet female playback singer, lush string section, dholak and tabla groove, bansuri fills, big chorus on the hook, cinematic build, 92 bpm",
     "90s Hindi film bhajan style, melodious female playback vocal, harmonium, santoor, strings, soft dholak, male chorus answers, emotional, 84 bpm",
     "modern Bollywood devotional anthem, female lead with group chorus, dhol, tabla, orchestral strings and brass swells, energetic, 104 bpm",
     "romantic-filmy Krishna-leela style, female playback, flute and sitar hooks, strings, light percussion, dreamy reverb, 88 bpm",
-    "emotional filmy aarti finale style, female vocal with chorus, shankh, ghanti, strings crescendo, tabla, 80 bpm",
+    "emotional filmy aarti finale style, female vocal with chorus, strings crescendo, tabla, 80 bpm",
 ]
 
 
@@ -138,7 +143,7 @@ def tick():
     todo = [m for f, m in bhajans() if m.ID not in s["audio"] and sum(1 for j in s["jobs"].values() if m.ID in j["ids"] and j["state"] == "failed" and j.get("v", 1) >= KV) < 2][:4]
     if not todo: return
     slug = f"gf-song-{today.replace('-', '')}-{len(s['jobs']) % 10}"
-    cfg = {"songs": [{"id": m.ID, "caption": m.CAPTION, "lyrics": m.LYRICS, "duration": getattr(m, "DURATION", 180), "lang": getattr(m, "LANG", "hi"), "takes": 1} for m in todo]}
+    cfg = {"songs": [{"id": m.ID, "caption": quiet(m.CAPTION), "lyrics": m.LYRICS, "duration": getattr(m, "DURATION", 180), "lang": getattr(m, "LANG", "hi"), "takes": 1} for m in todo]}
     movie.push(slug, cfg, gpu=True, kernel="songs/song_kernel.py", marker="CFG = {}  # <-- filled by songs.py")
     s["jobs"][slug] = {"ids": [m.ID for m in todo], "state": "pushed", "day": today, "at": time.time(), "v": KV}; save(s); log("songs pushed", slug, s["jobs"][slug]["ids"])
 

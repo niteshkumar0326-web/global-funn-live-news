@@ -46,9 +46,25 @@ def test_series_episode():
     p = film.from_episode(ep); assert [s["kind"] for s in p["scenes"]] == ["card", "scene", "scene"] and p["scenes"][0]["items"] == ["बस"] and film.mood_of(p) == "bhakti"
 
 
-def test_score_and_places():
-    x = film.score("tech", 20, 3); assert len(x) == 20 * film.SR and np.isfinite(x).all() and np.abs(x).max() > .05
-    for k, _ in film.PLACES: assert np.isfinite(film.ambience(k, film.SR * 3, 1)).all()
+def test_beds_have_no_struck_notes():
+    """owner 30 Dec: no "tan tan" under any video; a struck note makes the spectrum jump, a swelling one does not"""
+    import bgm, motion3d
+    def jump(x, sr):
+        w, h = int(.085 * sr), int(.01 * sr); x = x[8 * sr:18 * sr]; S = np.stack([np.abs(np.fft.rfft(x[i:i + w] * np.hanning(w))) for i in range(0, len(x) - w, h)]); return (np.maximum(0, S[4:] - S[:-4]).sum(1) / S.sum(1).mean()).max()
+    for m in film.MOODS: assert jump(film.score(m, 26, 3), film.SR) < .6, m
+    bed = bgm.compose("bed", .5, np.random.default_rng(1), {"scale": [0, 2, 4, 7, 9], "sa": 146.8, "bpm": 60, "rain": False}).mean(1); assert jump(bed, bgm.SR) < .3 and jump(motion3d.music(26), motion3d.SR) < .5
+
+
+def test_cuts_are_silent_and_pictures_untouched():
+    src = lambda f: open(os.path.join(os.path.dirname(film.__file__), f), encoding="utf-8").read()
+    for f in ("film.py", "katha.py", "paper_ui.py", "phone_ui.py", "studio_ui.py", "motion3d.py", "cine.py", "bhakti_short.py"):
+        for w in ("whoosh(", "riser(", "boom(", "bell(", "tanpura", "god-ray"): assert w not in src(f), (f, w)
+    assert '"-c:v", "copy"' in src("cine.py")
+
+
+def test_picture_prompts_ask_for_clear_air():
+    import aiart
+    p = aiart.clear("king in court, volumetric god rays, misty hills, film grain"); assert "ray" not in p and "mist" not in p and "grain" not in p and "crystal clear" in p and aiart.clear(p) == p and aiart.clear("media:m_1") == "media:m_1"
 
 
 def test_styles_keep_people_dressed_and_faces_visible():

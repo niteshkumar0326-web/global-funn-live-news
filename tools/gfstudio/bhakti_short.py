@@ -1,5 +1,5 @@
-"""Bhakti 9:16 Shorts engine (1080x1920): golden mandala, light rays, diyas, marigold petals,
-tanpura drone + temple bells. Usage: python3 bhakti_short.py <content_module> [--stills]"""
+"""Bhakti 9:16 Shorts engine (1080x1920): golden mandala, diyas, marigold petals,
+a calm bed under the voice. Usage: python3 bhakti_short.py <content_module> [--stills]"""
 import os, sys, math, importlib, subprocess
 import numpy as np, cv2, soundfile as sf
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -115,17 +115,6 @@ def make_mandala(S=1000, col=(230, 160, 50)):
     rgb = np.zeros((S, S, 3), np.float32); rgb[:] = (40, 150, 230)  # BGR-ish order handled later -> we keep RGB
     rgb[:] = col
     return (rgb * a[:, :, None] * 0.55).astype(np.uint8)
-
-
-def make_rays(col=(255, 190, 90)):
-    im = Image.new("L", (W, H), 0); d = ImageDraw.Draw(im); cx, cy = W // 2, 700
-    for i in range(18):
-        a = 2 * math.pi * i / 18
-        d.polygon([(cx, cy), (cx + math.cos(a - 0.06) * 2200, cy + math.sin(a - 0.06) * 2200),
-                   (cx + math.cos(a + 0.06) * 2200, cy + math.sin(a + 0.06) * 2200)], fill=40)
-    im = im.filter(ImageFilter.GaussianBlur(30))
-    a = np.array(im).astype(np.float32) / 255
-    return (np.array(col, np.float32) * a[:, :, None]).astype(np.uint8)
 
 
 def make_diya(scale=1.0):
@@ -261,27 +250,6 @@ def card(w, h, fill=(80, 12, 22, 225), border=(255, 206, 84, 255), r=40, bw=6):
 
 
 # ---------------- audio ----------------
-def tanpura(dur, base=130.81):
-    n = int(dur * SR); out = np.zeros(n, np.float32)
-    notes = [base * 1.5 / 2 * 2, base * 2, base * 2, base]  # Pa, Sa', Sa', Sa
-    period = 3.2
-    t = 0.0; i = 0
-    while t < dur:
-        f = notes[i % 4]; L = int(min(4.0, dur - t) * SR); s = np.arange(L) / SR
-        env = np.exp(-s * 0.9) * (1 - np.exp(-s * 40))
-        sig = sum((0.6 / k) * np.sin(2 * np.pi * f * k * s + 0.3 * np.sin(2 * np.pi * 0.5 * s)) for k in range(1, 9))
-        st = int(t * SR); out[st:st + L] += (sig * env * 0.18).astype(np.float32)[:len(out) - st]
-        t += period / 4; i += 1
-    return out
-
-
-def bell(f0=880, dur=3.0):
-    s = np.arange(int(dur * SR)) / SR
-    parts = [(1, 1), (2.76, .5), (5.4, .3), (8.93, .15)]
-    sig = sum(a * np.sin(2 * np.pi * f0 * r * s) * np.exp(-s * (1.2 + r * .4)) for r, a in parts)
-    return (sig * 0.25).astype(np.float32)
-
-
 # ---------------- scene ----------------
 class Scene:
     def __init__(self, kind, d, dur, voice):
@@ -413,7 +381,7 @@ def main(modname, stills=False):
     rng = np.random.default_rng(7)
     bg = make_bg(TH.get("tint", (150, 40, 20)), TH.get("glow", (85, 45, 10)), TH.get("top", (25, 4, 12)), TH.get("bot", (18, 3, 8)))
     kites = [(rng.uniform(80, W - 80), rng.uniform(120, 1300), rng.uniform(0, 6), c) for c in ((230, 40, 60), (40, 120, 230), (250, 190, 20), (40, 170, 90), (200, 60, 200), (250, 110, 30))] if TH.get("kites") else []
-    mand = make_mandala(1000, TH.get("mandala", (230, 160, 50))); rays = make_rays(TH.get("rays", (255, 190, 90)))
+    mand = make_mandala(1000, TH.get("mandala", (230, 160, 50)))
     night = TH.get("night", False)
     if night:
         mw = np.zeros((H, W, 3), np.uint8); cv2.circle(mw, (W // 2, 760), 330, (200, 210, 255), -1, cv2.LINE_AA)
@@ -431,13 +399,12 @@ def main(modname, stills=False):
     total = sum(durs)
     # audio
     n = int(total * SR) + SR; mix = np.zeros(n, np.float32)
-    mix += tanpura(total + 1)[:n] * 0.55
+    import bgm
+    mix += bgm.soft_bed(n, 146.8, np.random.default_rng(3)) * 0.10  # calm bed; no bells, no plucks
     t0 = 0.3
     for i, (a, dur) in enumerate(zip(voices, durs)):
         st = int((t0 + 0.15) * SR) if i == 0 else int(t0 * SR)
         mix[st:st + len(a)] += a * 1.0
-        b = bell(880 if i % 2 == 0 else 1046, 3.0) * (0.9 if i in (0, len(voices) - 1) else 0.45)
-        bs = int(max(0, t0 - 0.05) * SR); mix[bs:bs + len(b)] += b[:max(0, n - bs)]
         t0 += dur
     mix /= max(1e-6, np.abs(mix).max()) / 0.9
     wav = f"{m.WORK}/mix.wav"; sf.write(wav, mix, SR)
@@ -455,8 +422,6 @@ def main(modname, stills=False):
         for f in frames:
             T = (gf + f) / FPS
             img = bg.copy()
-            R = cv2.getRotationMatrix2D((W / 2, 1100), T * 4, 1.0)
-            add(img, cv2.warpAffine(rays, R, (W, H)), 0.9)
             M = cv2.getRotationMatrix2D((MS / 2, MS / 2), T * 6, 1.0 + 0.02 * math.sin(T))
             mr = cv2.warpAffine(mand, M, (MS, MS))
             y0 = 760 - MS // 2 + 0; x0 = (W - MS) // 2

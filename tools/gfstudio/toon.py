@@ -382,15 +382,16 @@ def build(ep, out, stills=False):
         i = int(e["t0"] * SR)
         if e["audio"] is not None: voice[i:i + len(e["audio"])] += e["audio"]
         for k, at in e["beat"].get("sfx", []):
+            if k not in ("boing", "thud"): continue  # owner 30 Dec: no bell, whoosh or drum sounds; only what a character really does
             s = sfx(k); j = int((e["t0"] + at) * SR); fxa[j:j + len(s)] += s[:n - j]
     import bgm
     rng = np.random.default_rng(ep.SEED)
     cfg = {"scale": [0, 2, 4, 7, 9], "sa": 146.8, "bpm": 112, "tabla": False, "rain": False, "pal": bgm.PALETTES["comedy"][0], "petals": 8, "vstyle": "bounce"}
-    bed = bgm.compose("comedy", total / 60 + .05, rng, cfg).astype(np.float32)
+    bed = bgm.compose("bed", total / 60 + .05, rng, cfg).astype(np.float32)
     if bed.ndim > 1: bed = bed.mean(1)
     bed = np.pad(bed, (0, max(0, n - len(bed))))[:n]
     import voicefx; voice = voicefx.clean(voice, SR)  # clear dialogue
-    mix = voice + fxa * .7 + voicefx.mix_bed(voice, bed, SR, 18, 10)
+    mix = voice + fxa * .7 + voicefx.mix_bed(voice, bed, SR, 26, 22)
     mix = (mix / max(1e-6, np.abs(mix).max()) * .92).astype(np.float32)
     sf.write(f"{out}/mix.wav", mix, SR)
     venv = np.abs(voice)
@@ -453,20 +454,18 @@ def build(ep, out, stills=False):
         cr.set_source_surface(brand, (W if not vert else 720) - brand.get_width() - 14, 10); cr.paint_with_alpha(.85)
         # vignette (cinematic)
         g = cairo.RadialGradient((W if not vert else 720) / 2, (H if not vert else 1280) / 2, 200, (W if not vert else 720) / 2, (H if not vert else 1280) / 2, 900 if not vert else 1000)
-        g.add_color_stop_rgba(0, 0, 0, 0, 0); g.add_color_stop_rgba(1, 0, 0, 0, .38); cr.set_source(g); cr.paint()
+        g.add_color_stop_rgba(0, 0, 0, 0, 0); g.add_color_stop_rgba(1, 0, 0, 0, .10); cr.set_source(g); cr.paint()
 
     def render(path, t0, t1, vert=False):
         w, h = (720, 1280) if vert else (W, H)
-        surf = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h); cr = cairo.Context(surf)
+        surf = cairo.ImageSurface(cairo.FORMAT_RGB24, w * 3 // 2, h * 3 // 2); cr = cairo.Context(surf); cr.scale(1.5, 1.5); w, h = w * 3 // 2, h * 3 // 2  # drawn in real Full HD
         wav = f"{out}/_a.wav"; sf.write(wav, mix[int(t0 * SR):int(t1 * SR)], SR)
         if stills:
             for k, tt in enumerate(np.linspace(t0 + .2, t1 - .2, 12)):
                 frame(tt, surf, cr, vert); surf.flush()
                 a = np.ndarray((h, w, 4), np.uint8, surf.get_data()); cv2.imwrite(f"{out}/still_{'v' if vert else 'h'}{k:02d}.jpg", a[..., :3])
             return
-        out_w, out_h = (1080, 1920) if vert else (1920, 1080)
         p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav,
-                              "-vf", f"scale={out_w}:{out_h}:flags=lanczos,unsharp=3:3:0.35",
                               "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
                               "-movflags", "+faststart", path], stdin=subprocess.PIPE)
         for f in range(int((t1 - t0) * FPS)):

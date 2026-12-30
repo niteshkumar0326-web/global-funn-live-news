@@ -67,6 +67,16 @@ def _gemini(prompt):
     except Exception: return None
 
 
+HAZE = re.compile(r"\b(?:(?:soft|golden|warm|gentle|dramatic|heavy|light|thick|morning|dusty|faint|cinematic)\s+)*(?:volumetric (?:god rays|rays|light(?:ing)?|air|fog|mist|haze)|god ?rays|sun ?rays|light rays|lens flares?|film grain|shallow depth of field|bokeh|atmospheric haze|haz[ey]|mist[y]?|fog(?:gy)?)\b", re.I)
+
+
+def clear(prompt):
+    """owner 30 Dec 2026: no sunshine haze over the pictures. Words that ask for it go, a clear picture is asked for"""
+    if not prompt or prompt.startswith(("media:", "video:")): return prompt
+    p = re.sub(r"\s*,(?:\s*(?:and|with|in)?\s*,)+", ",", HAZE.sub("", prompt)); p = re.sub(r"\s{2,}", " ", p).strip(" ,")
+    return p if "crystal clear" in p else p + ", crystal clear, sharp focus everywhere, clean air, clear natural light"
+
+
 def pkey(prompt, w, h):
     """key of an image made by our own Kaggle image factory (images.py): prompt + size, no seed"""
     return "f_" + hashlib.sha1(f"{prompt}|{w}x{h}".encode()).hexdigest()[:18]
@@ -108,7 +118,7 @@ def video(ref):
 
 def fetch(prompt, w=1280, h=720, seed=1, retries=3):
     """returns path of a cached JPEG, or None (caller falls back to drawn sets)"""
-    own = _factory(prompt, w, h)
+    prompt = clear(prompt); own = _factory(prompt, w, h)
     if own: return own
     hid = hashlib.sha1(f"{prompt}|{w}x{h}|{seed}".encode()).hexdigest()[:16]; path = f"{CACHE}/{hid}.jpg"
     if os.path.exists(path): return path

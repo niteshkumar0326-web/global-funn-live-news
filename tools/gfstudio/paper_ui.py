@@ -356,14 +356,9 @@ def main(stills=False):
     durs[-1] += 2.0
     scenes = [Scene(i, v, k, d, du) for i, ((v, k, d), du) in enumerate(zip(m.S, durs))]
     total = sum(durs)
-    n = int((total + 1) * SR); mix = M.music(total + 1)[:n] * .38; t0 = 0.0
+    n = int((total + 1) * SR); mix = M.music(total + 1)[:n]; t0 = 0.0
     for i, (a, du) in enumerate(zip(voices, durs)):
         s0 = int((t0 + .4) * SR); mix[s0:s0 + len(a)] += a[:max(0, n - s0)] * 1.25
-        w = M.whoosh(); ws = max(0, int((t0 - .3) * SR)); mix[ws:ws + len(w)] += w[:max(0, n - ws)] * .3
-        if m.S[i][1] in ("hook", "chapter"):  # paper slap / stamp thud
-            ln = int(.5 * SR); tt = np.arange(ln) / SR
-            thud = (np.sin(2 * np.pi * 70 * tt) * np.exp(-tt * 14) * .7 + rng.normal(0, 1, ln) * np.exp(-tt * 40) * .25).astype(np.float32)
-            s1 = int((t0 + (1.0 if m.S[i][1] == "hook" else .1)) * SR); mix[s1:s1 + ln] += thud[:max(0, n - s1)]
         t0 += du
     mix /= np.abs(mix).max() / .9
     wav = f"{m.WORK}/mix.wav"; sf.write(wav, mix, SR)

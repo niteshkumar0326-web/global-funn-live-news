@@ -378,6 +378,7 @@ def already_up(p, ps):
 
 
 def publisher():
+    import redo
     while True:
         try:
             due = None
@@ -390,6 +391,7 @@ def publisher():
                     if p["status"] == "scheduled" and datetime.datetime.fromisoformat(p["publish_at"]).replace(tzinfo=IST) <= t:
                         if settings().get("mode") == "api" and token(p["slot"]):
                             if t < QUOTA["until"] or t < QUOTA["slots"].get(p["slot"], t): continue  # a YouTube limit: wait, keep order
+                            if redo.waits(p): p["redo"] = True; continue  # an old render: made again first (redo.py)
                             dup = already_up(p, ps)
                             if dup: p.update(status="failed", error=f"yahi video pehle ja chuka hai (youtu.be/{dup.get('yt_id')}), dobara nahi bheja"); log("duplicate, not uploaded", p["id"], p["title"][:60]); continue
                             p["status"] = "uploading"; due = dict(p)

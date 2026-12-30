@@ -1,0 +1,106 @@
+"""Owner 30 Dec 2026: no plucked/bell-like music, silent picture changes, crystal clear pictures.
+Every render made since then carries "clean" in its meta.json (runner.render). A planned video without it is not uploaded:
+it stays on the plan, is rendered again (GitHub first, earliest upload first) and then gets a new upload time.
+Movie reviews (voice only), news and files put in by hand are left alone."""
+import os, re, json, time, datetime
+import pulse
+
+CLEAN = 1; TRIES = 3
+
+
+def folder(p): return (p.get("src") or "").split("/")[0]
+
+
+def meta(d):
+    try: return json.load(open(f"{pulse.OUT}/{d}/meta.json", encoding="utf-8"))
+    except (OSError, ValueError): return None
+
+
+def topic_ids():
+    import runner
+    if time.time() - _T["t"] > 600: _T.update(t=time.time(), v={t["id"]: t for t in runner.topics()})
+    return _T["v"]
+
+
+_T = {"t": 0, "v": {}}
+
+
+def ours(d): return bool(re.match(r"(show|bgm|fc)-", d)) and not d.startswith("fc-rv") or d in topic_ids()
+
+
+def waits(p):
+    """is this planned upload an old render that has to be made again first?"""
+    d = folder(p)
+    if not d or not ours(d): return False
+    m = meta(d); return m is not None and int(m.get("clean") or 0) < CLEAN
+
+
+def stamp(d):
+    m = meta(d)
+    if m is not None:
+        m["clean"] = CLEAN; json.dump(m, open(f"{pulse.OUT}/{d}/meta.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def spec_of(d, m, st):
+    """the render job that makes this folder again, with the same script or episode: (job, spec) or None"""
+    import runner
+    if d.startswith("fc-"): return "fc:" + d[3:], runner.resolve("fc:" + d[3:])
+    x = re.fullmatch(r"(show|bgm)-([a-z0-9]+)-(\d{4}-\d\d-\d\d)-(\d+)", d)
+    if x and x[1] == "bgm":
+        j = f"bgm:{x[2]}:{x[3]}:{x[4]}:{m.get('preset') or 'bhakti'}"; return j, {"type": "bgm", "job": j, "slot": x[2]}
+    if x:
+        c = next((c for c in pulse.slots() if c["slot"] == x[2]), None)
+        if not c: return None
+        ep = (st.get("katha_used") or {}).get(d) or (st.get("toon_used") or {}).get(d) or m.get("episode"); kind = m.get("show")
+        if kind in ("katha", "toon") and not ep: return None
+        j = f"show:{x[2]}:{x[3]}:{x[4]}:{kind}"
+        return j, {"type": "show", "job": j, "slot": x[2], "day": x[3], "k": x[4], "kind": kind, "name": c["name"], "ep": ep if kind in ("katha", "toon") else None}
+    if d in topic_ids(): return d, runner.resolve(d)
+    return None
+
+
+def songs_again(ids):
+    """bhajans: same song, new picture; the song worker renders what is not in "made" """
+    import songs
+    s = songs.st(); n = 0
+    for i in ids:
+        if i in s.get("made", []): s["made"].remove(i); n += 1
+    if n: songs.save(s); pulse.log("bhajan pictures to make again:", n)
+
+
+def tick():
+    """every few minutes: ask for missing renders, give finished ones a new upload time"""
+    import runner
+    st = runner.STATE; tries = st.setdefault("redo_tries", {}); todo = {}
+    with pulse.LOCK:
+        ps = pulse.posts(); late = pulse.now().isoformat(timespec="minutes"); changed = False
+        for p in sorted(ps, key=lambda p: (p.get("publish_at") or "", p.get("kind") != "long")):
+            if p["status"] != "scheduled": continue
+            if waits(p): todo.setdefault(folder(p), p.get("publish_at") or ""); p["redo"] = True; changed = True
+            elif p.pop("redo", None):
+                changed = True
+                if (p.get("publish_at") or "") < late:  # its time passed while it was made again
+                    p["publish_at"] = "2000-01-01T00:00"; pulse._save("posts.json", ps); p["publish_at"] = pulse.next_slot_time(p["slot"], p["kind"]).isoformat(timespec="minutes")
+                    pulse.log("clean version ready, new time", p["publish_at"], p["title"][:50])
+        if changed: pulse._save("posts.json", ps)
+    song = [d[5:] for d in todo if re.match(r"show-", d) and not re.fullmatch(r"show-[a-z0-9]+-\d{4}-\d\d-\d\d-\d+", d)]
+    if song: songs_again(song)
+    with runner.LOCK: busy = set(st.get("queue", [])) | set(st.get("remote", {})) | {st.get("running")}
+    n = 0
+    for i, d in enumerate(sorted(todo, key=todo.get)):  # i * 15 min: earliest upload first, and this small server takes over late ones one by one
+        if d[5:] in song or tries.get(d, 0) >= TRIES: continue
+        try: r = spec_of(d, meta(d) or {}, st)
+        except Exception as e: tries[d] = tries.get(d, 0) + 1; pulse.log("redo", d, str(e)[:160]); continue
+        if not r or not r[1] or r[0] in busy: continue
+        with runner.LOCK:
+            st.setdefault("remote", {})[r[0]] = {"spec": r[1], "status": "waiting", "t": time.time() + i * 900, "tries": 0}; tries[d] = tries.get(d, 0) + 1; n += 1
+    if n:
+        with runner.LOCK: runner.save_state(st)
+        pulse.log("made again with clean sound and picture:", n, "of", len(todo))
+
+
+def public():
+    import runner
+    ps = [p for p in pulse.posts() if p["status"] == "scheduled"]; w = {folder(p) for p in ps if waits(p)}
+    return {"clean": CLEAN, "videos_waiting": len(w), "posts_waiting": sum(waits(p) for p in ps), "posts_ready": sum(not waits(p) for p in ps),
+            "gave_up": [d for d in w if runner.STATE.get("redo_tries", {}).get(d, 0) >= TRIES and not any(d.split("-", 1)[-1] in j for j in runner.STATE.get("remote", {}))][:20]}

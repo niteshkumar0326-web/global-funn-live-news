@@ -1,5 +1,5 @@
 """Song video: original devotional song (audio from songs/song_kernel.py) + photoreal AI art with slow camera, crossfades,
-title card and a lower-third, then the cinematic pass. python songvid.py <bhajan.py> <song.mp3> <out_dir>
+title card and a lower-third. python songvid.py <bhajan.py> <song.mp3> <out_dir>
 -> video.mp4, short.mp4, thumbnail.jpg, meta.json (picked up by CreatorPulse autoplan)."""
 import hashlib
 import os, sys, json, math, importlib, subprocess, datetime
@@ -44,30 +44,39 @@ def frame_of(img, W, H, u, k):
     h0, w0 = img.shape[:2]; s = max(W / w0, H / h0) * (1.06 + .08 * u)
     dx = (w0 * s - W) * (.5 + .35 * (u - .5) * (1 if k % 2 else -1)); dy = (h0 * s - H) * (.5 + .2 * (u - .5))
     M = np.float32([[s, 0, -dx], [0, s, -dy]])
-    return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+
+
+def lay(fr, rgb, al, a):
+    """text over the picture, only where there is text"""
+    if a <= .01: return
+    ys, xs = np.where(al[::4, ::4, 0] > 0)
+    if not len(ys): return
+    y0, y1, x0, x1 = max(0, ys.min() * 4 - 4), ys.max() * 4 + 8, max(0, xs.min() * 4 - 4), xs.max() * 4 + 8; q = al[y0:y1, x0:x1] * min(1, a); r = fr[y0:y1, x0:x1]
+    r[:] = (r * (1 - q) + rgb[y0:y1, x0:x1] * q).astype(np.uint8)
 
 
 def render(ep, arts, audio, path, W, H, t0, t1, title_secs=7.0, up=None):
     L = t1 - t0; n = int(L * FPS); per = L / len(arts); xf = 1.2
-    t_rgb, t_a = text_rgba((W, H), [(ep.TITLE.split("|")[0].strip(), int(H * .085), (255, 255, 255, 255), int(H * .38), False),
-                                    ("॥ " + ep.CHANNEL + " ॥", int(H * .045), (255, 210, 80, 255), int(H * .52), False)])
-    l_rgb, l_a = text_rgba((W, H), [("॥ " + ep.TITLE.split("|")[0].strip() + "  •  " + ep.CHANNEL, int(H * .034), (255, 255, 255, 255), -int(H * .085), True)])
-    vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos,unsharp=5:5:0.5"] if up else []
+    arts = [cv2.addWeighted(a, 1.35, cv2.GaussianBlur(a, (0, 0), 1.1), -.35, 0) for a in arts]  # crisp after the enlargement
+    title = ep.TITLE.split("|")[0].strip(); big, mid, low = (.085, .045, .034) if W > H else (.05, .028, .022)
+    t_rgb, t_a = text_rgba((W, H), [(title, int(H * big), (255, 255, 255, 255), int(H * .38), False), ("॥ " + ep.CHANNEL + " ॥", int(H * mid), (255, 210, 80, 255), int(H * .52), False)])
+    l_rgb, l_a = text_rgba((W, H), [("॥ " + title + "  •  " + ep.CHANNEL, int(H * low), (255, 255, 255, 255), -int(H * .085), True)])
+    vf = ["-vf", f"scale={up[0]}:{up[1]}:flags=lanczos"] if up and tuple(up) != (W, H) else []
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                          "-ss", str(t0), "-t", str(L), "-i", audio, *vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if up else "20", "-pix_fmt", "yuv420p",
-                          "-c:a", "aac", "-b:a", "256k" if up else "192k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],
+                          "-ss", str(t0), "-t", str(L), "-i", audio, *vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                          "-c:a", "aac", "-b:a", "256k", "-af", f"afade=t=in:d=1,afade=t=out:st={max(0, L - 2.5):.2f}:d=2.5", "-shortest", "-movflags", "+faststart", path],
                          stdin=subprocess.PIPE)
     for i in range(n):
-        t = i / FPS; k = min(len(arts) - 1, int(t / per)); u = (t - k * per) / per
-        fr = frame_of(arts[k], W, H, u, k).astype(np.float32)
+        t = i / FPS; k = min(len(arts) - 1, int(t / per)); q = (t - k * per) / per
+        fr = frame_of(arts[k], W, H, q, k)
         if k + 1 < len(arts) and t > (k + 1) * per - xf:  # crossfade into the next image
-            a = (t - ((k + 1) * per - xf)) / xf; fr = fr * (1 - a) + frame_of(arts[k + 1], W, H, 0, k + 1).astype(np.float32) * a
-        if t < title_secs:
-            a = min(1, t / .8, (title_secs - t) / .8) * t_a; fr = fr * (1 - a * .35) + t_rgb * a
-        elif t < L - 3:
-            a = min(1, (t - title_secs) / 1.0) * l_a; fr = fr * (1 - a) + l_rgb * a
-        fr *= min(1, t / .8, (L - t) / 1.2)  # fade from/to black
-        p.stdin.write(np.clip(fr, 0, 255).astype(np.uint8).tobytes())
+            a = (t - ((k + 1) * per - xf)) / xf; fr = cv2.addWeighted(fr, 1 - a, frame_of(arts[k + 1], W, H, 0, k + 1), a, 0)
+        if t < title_secs: lay(fr, t_rgb, t_a, min(1, t / .8, (title_secs - t) / .8))
+        elif t < L - 3: lay(fr, l_rgb, l_a, min(1, (t - title_secs) / 1.0))
+        g = min(1, t / .8, (L - t) / 1.2)  # fade from/to black
+        if g < 1: fr = cv2.convertScaleAbs(fr, alpha=max(0, g))
+        p.stdin.write(fr.tobytes())
     p.stdin.close(); p.wait()
     return p.returncode == 0
 
@@ -94,15 +103,15 @@ def main(ep_path, audio, out):
         subprocess.run(["ffmpeg", "-y", "-v", "error"] + ins + ["-filter_complex", fc + f"{last}afade=t=in:d=3,afade=t=out:st={T - 6:.1f}:d=6[a]",
                         "-map", "[a]", "-t", f"{T:.1f}", "-c:a", "aac", "-b:a", "256k", long_a], check=True)
         cyc = min(T, max(len(arts) * 45.0, 240.0))
-        render(ep, arts, long_a, f"{out}/cycle.mp4", 1280, 720, 0, cyc, up=up_long)
+        render(ep, arts, long_a, f"{out}/cycle.mp4", 1920, 1080, 0, cyc, up=up_long)
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-stream_loop", "-1", "-i", f"{out}/cycle.mp4", "-i", long_a, "-map", "0:v", "-map", "1:a",
                         "-c:v", "copy", "-c:a", "copy", "-t", f"{T:.1f}", "-movflags", "+faststart", f"{out}/video.mp4"], check=True)
         for f in (body, f"{out}/cycle.mp4"): os.remove(f)
         audio, D = long_a, T
     else:
-        render(ep, arts, audio, f"{out}/video.mp4", 1280, 720, 0, D, up=up_long)
-    s0 = min(max(0, D * .28), max(0, D - 55)); vert = [cv2.resize(a[:, max(0, (a.shape[1] - int(a.shape[0] * 9 / 16)) // 2):][:, :int(a.shape[0] * 9 / 16)], (720, 1280)) for a in arts]
-    render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 720, 1280, s0, min(D, s0 + 52), title_secs=4.0, up=(1080, 1920))
+        render(ep, arts, audio, f"{out}/video.mp4", 1920, 1080, 0, D, up=up_long)
+    s0 = min(max(0, D * .28), max(0, D - 55)); vert = [cv2.resize(a[:, max(0, (a.shape[1] - int(a.shape[0] * 9 / 16)) // 2):][:, :int(a.shape[0] * 9 / 16)], (1080, 1920), interpolation=cv2.INTER_CUBIC) for a in arts]
+    render(ep, vert[:3] or vert, audio, f"{out}/short.mp4", 1080, 1920, s0, min(D, s0 + 52), title_secs=4.0, up=(1080, 1920))
     th = frame_of(arts[min(1, len(arts) - 1)], 1280, 720, .5, 0)
     thumb_done = False
     if is_julie:
@@ -124,7 +133,7 @@ def main(ep_path, audio, out):
         cv2.imwrite(f"{out}/thumbnail.jpg", np.clip(th_f * (1 - a) + rgb * a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 94])
     meta = {"id": os.path.basename(out.rstrip("/")), "kind": "show", "show": "bhajan", "episode": ep.ID, "title": ep.TITLE[:100], "desc": ep.DESC,
             "tags": ep.TAGS, "short_title": ep.SHORT_TITLE[:100], "short_desc": ep.DESC.split("\n")[0][:200] + "\n#Shorts #Bhajan", "short_tags": ep.TAGS,
-            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "duration": round(D, 1),
+            "files": {"video": "video.mp4", "short": "short.mp4", "thumb": "thumbnail.jpg"}, "ai": True, "clean": 1, "duration": round(D, 1),
             "note": "AI music + voice: YouTube par 'Altered or synthetic content' = Yes."}
     json.dump(meta, open(f"{out}/meta.json", "w"), ensure_ascii=False, indent=1)
     if os.path.exists(f"{out}/long.m4a"): os.remove(f"{out}/long.m4a")

@@ -3,9 +3,9 @@
 What makes it look like film and not like a slideshow:
   * every AI picture is rebuilt at 4x detail (Real-ESRGAN, models/sr_x4.onnx) and the frame is drawn at 3840x2160, never stretched
   * depth is estimated (MiDaS), so near things move more than far things when the camera tracks, cranes or pushes in
-  * lens: focus falls off with distance and racks inside a shot; soft halation on lights; light handheld motion; 24 fps
-  * film grade per mood, thin cinema bars, dust and drifting haze that sit in the depth of the picture
-  * sound: a score per mood (not one devotional bed for all), place ambience, hits, risers and whooshes on the cuts
+  * everything stays in focus and clear: no haze, light rays, dust, grain, glow or blur (owner 30 Dec 2026); light handheld motion; 24 fps
+  * colour grade per mood, thin cinema bars, plain cuts
+  * sound: the voice and a quiet bed without any struck or plucked note; a picture change makes no sound
   * a real vertical Short (reframed from the picture, not a small video inside a frame)
 python film.py <project.json> <out_dir> [--stills]
 """
@@ -93,20 +93,17 @@ def grade(im, m):
     t = np.arange(256, dtype=np.float32) / 255; lut = np.zeros((256, 1, 3), np.uint8)
     for c in range(3):  # BGR
         k = 2 - c; y = (t ** ex - .5) * M["con"] + .5; y = y + .035 * np.sin(2 * math.pi * (t - .5)) * -1
-        y = np.where(y > .82, .82 + (y - .82) * .62, y) * M["gain"][k] + M["lift"][k] / 255 * (1 - t) ** 2 + .012
+        y = np.where(y > .82, .82 + (y - .82) * .62, y) * M["gain"][k]
         lut[:, 0, c] = np.clip(y * 255, 0, 255)
     im = cv2.LUT(im, lut)
     g = cv2.cvtColor(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR); im = cv2.addWeighted(im, M["sat"], g, 1 - M["sat"], 0)
-    s = cv2.resize(im, (im.shape[1] // 8, im.shape[0] // 8), interpolation=cv2.INTER_AREA).astype(np.float32)
-    hot = np.clip(s - 186, 0, None); hot = hot * min(1.0, .05 / max(.01, float((s.max(2) > 200).mean())));  # small lights glow, a bright wall does not
-    glow = cv2.GaussianBlur(hot, (0, 0), 9) * (.55, .75, 1.15) + cv2.GaussianBlur(hot, (0, 0), 28) * .5
-    return cv2.add(im, cv2.resize(np.clip(glow, 0, 255).astype(np.uint8), (im.shape[1], im.shape[0]), interpolation=cv2.INTER_LINEAR))
+    return im
 
 
 class Plate:
     """one picture ready for the camera: sharp and out-of-focus versions at about 1.12x the frame, plus depth"""
     def __init__(s, im, W, H, mood, big=None):
-        flat = mood == "comedy"; big = big if big is not None else sharpen4x(im); PW, PH = int(W * 1.12), int(H * 1.12); h, w = big.shape[:2]
+        big = big if big is not None else sharpen4x(im); PW, PH = int(W * 1.12), int(H * 1.12); h, w = big.shape[:2]
         k = max(PW / w, PH / h); d = depth_of(im)
         if W < H:  # vertical Short: keep the most important third of the wide picture in frame (nearest + most detailed)
             e = np.abs(cv2.Laplacian(cv2.resize(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (480, 270)), cv2.CV_32F)); col = (cv2.GaussianBlur(e, (0, 0), 6) * (.3 + d)).sum(0)
@@ -115,17 +112,13 @@ class Plate:
         big = cv2.resize(big, (max(PW, int(big.shape[1] * PH / big.shape[0])), PH) if W < H else (int(w * k + .5), int(h * k + .5)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
         y0, x0 = (big.shape[0] - PH) // 4, (big.shape[1] - PW) // 2; big = grade(big[y0:y0 + PH, x0:x0 + PW], mood)
         s.d = cv2.resize(d, (max(8, W // 8), max(8, H // 8)), interpolation=cv2.INTER_LINEAR); s.W, s.H, s.PW, s.PH = W, H, PW, PH
-        small = cv2.resize(big, (PW // 4, PH // 4), interpolation=cv2.INTER_AREA); r = 2.6 * H / 2160
-        soft = cv2.resize(cv2.GaussianBlur(small, (0, 0), max(.8, r)), (PW, PH), interpolation=cv2.INTER_CUBIC); D = cv2.resize(d, (PW, PH), interpolation=cv2.INTER_LINEAR)
-        def mix(mask):
-            a = (np.clip(mask, 0, 1) * 255).astype(np.uint8); a = cv2.merge([a, a, a]); return cv2.add(cv2.multiply(big, 255 - a, scale=1 / 255), cv2.multiply(soft, a, scale=1 / 255))
-        s.near = big if flat else mix((.45 - D) * 1.9)   # focus on the subject, background soft
-        s.far = big if flat else mix((D - .62) * 2.2)    # focus on the distance, foreground soft
+        k = PH / 2160; big = cv2.addWeighted(big, 1.35, cv2.GaussianBlur(big, (0, 0), max(.8, 2.0 * k)), -.35, 0)  # crisp edges after the enlargement
+        s.near = s.far = big  # everything in focus, near and far (owner 30 Dec: crystal clear)
         s.flat = float(d.std()) < .05
 
 
-LENS = ["wide establishing shot, 24mm lens, volumetric light", "medium shot, 50mm lens, natural window light, film still", "close-up, 85mm lens, shallow depth of field, film still",
-        "low angle shot, 35mm lens, dramatic side light", "over the shoulder view, foreground out of focus, 50mm lens", "high angle wide shot, golden rim light, atmospheric haze"]
+LENS = ["wide establishing shot, 24mm lens, clear air", "medium shot, 50mm lens, clean natural light", "close-up, 85mm lens, every detail in focus",
+        "low angle shot, 35mm lens, clear daylight", "over the shoulder view, 50mm lens, everything in focus", "high angle wide shot, bright clear light"]
 MOVES = [  # name, zoom from-to, track x from-to, crane y from-to (share of the spare picture), depth push, focus from-to (0 near, 1 far)
     ("push",   1.00, 1.09, 0, 0, 0, 0, .9, 0, 0), ("track_r", 1.05, 1.06, -.8, .8, 0, 0, .1, 0, 0), ("reveal", 1.10, 1.01, 0, 0, .5, -.2, -.7, 1, 0),
     ("crane",  1.04, 1.07, .1, -.1, .9, -.7, .2, 0, 0), ("track_l", 1.06, 1.05, .8, -.8, .1, -.1, .1, 0, 0), ("close", 1.24, 1.34, .3, -.1, -.2, .1, .5, 0, 0),
@@ -159,12 +152,12 @@ def noise_tile(seed=3, n=512):
     return _G[("n", seed)]
 
 
-def camera(pl, mv, u, t, whip=0.0):
+def camera(pl, mv, u, t):
     """one frame through the virtual camera"""
     _, z0, z1, x0, x1, y0, y1, push, f0, f1 = mv; e = .5 * u + .5 * ease(u); W, H = pl.W, pl.H
     z = z0 + (z1 - z0) * e; sx, sy = (pl.PW - W / z) / 2 * .72, (pl.PH - H / z) / 2 * .72
     hx = (math.sin(t * .9) + .5 * math.sin(t * 2.3 + 1)) * W * .0011; hy = (math.cos(t * .7) + .5 * math.sin(t * 1.9)) * H * .0014  # a human hand holds the camera
-    tx = sx * (x0 + (x1 - x0) * e) + hx + whip * W * .5; ty = sy * (y0 + (y1 - y0) * e) * .7 - (pl.PH - H / z) / 2 * .42 + hy  # head room: when the camera is close, crop from below, not through the head
+    tx = sx * (x0 + (x1 - x0) * e) + hx; ty = sy * (y0 + (y1 - y0) * e) * .7 - (pl.PH - H / z) / 2 * .42 + hy  # head room: when the camera is close, crop from below, not through the head
     gx, gy = grid(W // 8, H // 8); d = pl.d - .45; par = 0 if pl.flat else 1
     zz = z * (1 + par * .05 * push * (e - .5) * d)
     k = par * W * .013
@@ -173,33 +166,9 @@ def camera(pl, mv, u, t, whip=0.0):
     mx = cv2.resize(mx.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR); my = cv2.resize(my.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
     fo = f0 + (f1 - f0) * ease((u - .25) / .3)
     src = pl.near if fo <= .01 else pl.far if fo >= .99 else None
-    if src is not None: fr = cv2.remap(src, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+    if src is not None: fr = cv2.remap(src, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
     else: fr = cv2.addWeighted(cv2.remap(pl.near, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101), 1 - fo, cv2.remap(pl.far, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101), fo, 0)
-    if abs(whip) > .01:
-        q = cv2.resize(fr, (W // 4, H // 4), interpolation=cv2.INTER_AREA); q = cv2.blur(q, (max(3, int(W / 4 * min(.25, abs(whip)))), 1)); fr = cv2.resize(q, (W, H), interpolation=cv2.INTER_LINEAR)
     return fr
-
-
-def air(fr, pl, mood, t, seed, leak=0.0):
-    """dust, haze that thickens with distance, a slow light shaft and a light leak: drawn small, laid over the frame like light"""
-    W, H = pl.W, pl.H; w, h = W // 8, H // 8
-    if mood == "comedy": return fr  # cartoons stay clean
-    col = np.array(MOODS[mood]["dust"][::-1], np.float32) / 255; L = np.zeros((h, w), np.float32)
-    n = noise_tile(); ox, oy = int(t * 7 + seed * 31) % 512, int(t * 2.2 + seed * 17) % 512
-    hz = np.roll(np.roll(n, -ox, 1), -oy, 0); hz = cv2.resize(hz[:256, :], (w, h), interpolation=cv2.INTER_LINEAR); L += np.clip(hz - .42, 0, 1) * (1 - pl.d) * 34
-    gx, gy = grid(w, h); ray = np.exp(-((gx * .8 + gy * .55 + .55 + .06 * math.sin(t * .3)) / .16) ** 2) * np.clip(1 - (gy + 1) / 2.4, 0, 1); L += ray * 13
-    r = np.random.default_rng(seed); q = r.random((46, 5))
-    for a, b, c, s, f in q:
-        x = (a + t * .012 * (c - .35) + .012 * math.sin(t * .6 + f * 9)) % 1.1 - .05; y = (b - t * .018 * (.3 + c)) % 1.1 - .05; R = (.6 + 2.6 * s * s) * max(w, h) / 480
-        cv2.circle(L, (int(x * w * 8), int(y * h * 8)), int(R * 8), float(14 + 60 * c * (.55 + .45 * math.sin(t * (1 + f) + f * 20))) / (1 + s * 2.2), -1, cv2.LINE_AA, 3)
-    L = cv2.GaussianBlur(L, (0, 0), .9)[..., None] * col
-    if leak > 0: L = L + (np.exp(-((gx - 1.25 + leak) / .5) ** 2) * math.sin(math.pi * min(1, leak)) * 95)[..., None] * np.array([.25, .55, 1], np.float32)
-    fr = cv2.add(fr, cv2.resize(np.clip(L, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR))
-    if ("v", w, h) not in _G: _G[("v", w, h)] = cv2.cvtColor(cv2.resize((np.clip((gx ** 2 * .8 + gy ** 2 * .7) - .55, 0, 1) * 44).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR), cv2.COLOR_GRAY2BGR)
-    fr = cv2.subtract(fr, _G[("v", w, h)])
-    if ("g", W, H) not in _G:  # soft film grain, eight patterns in turn
-        rr = np.random.default_rng(5); _G[("g", W, H)] = [cv2.cvtColor(np.clip(cv2.GaussianBlur(rr.normal(0, 5.5 if W > 2000 else 4, (H, W)).astype(np.float32), (0, 0), .9 if W > 2000 else .6) + 6, 0, 12).astype(np.uint8), cv2.COLOR_GRAY2BGR) for _ in range(4)]
-    g = _G[("g", W, H)][int(t * FPS) % 4]; return cv2.subtract(cv2.add(fr, g), (6, 6, 6, 0))
 
 
 # ---------------- words on screen ----------------
@@ -243,97 +212,22 @@ def phrases(say, dur, per=38):
 
 
 # ---------------- sound ----------------
-def _lp(x, hz):
-    k = max(1, int(SR / hz / 2.2)); y = np.convolve(x, np.ones(k, np.float32) / k, "same"); return np.convolve(y, np.ones(k, np.float32) / k, "same").astype(np.float32)
-
-
-def _loop(x, n):
-    k = SR // 2; f = np.linspace(0, 1, k, dtype=np.float32); x = x.copy(); x[:k] = x[:k] * f + x[-k:] * (1 - f); x = x[:-k]; return np.tile(x, n // len(x) + 1)[:n]
-
-
-PLACES = [("rain", ("rain", "monsoon", "storm", "umbrella")), ("water", ("river", "sea", "ocean", "waterfall", "lake", "ghat", "beach", "water")), ("fire", ("fire", "stove", "kitchen", "cooking", "pan ", "tawa", "diya", "flame")),
-          ("city", ("city", "street", "traffic", "market", "bazaar", "station", "shop", "crowd", "road")), ("birds", ("forest", "garden", "morning", "village", "field", "park", "jungle", "sunrise", "tree")),
-          ("night", ("night", "moon", "bedroom", "dark")), ("wind", ("mountain", "desert", "ruin", "fort", "temple", "sky", "cliff", "snow", "hill")), ("room", ("",))]
-
-
-def ambience(kind, n, seed):
-    r = np.random.default_rng(seed); N = SR * 9; w = r.standard_normal(N).astype(np.float32); t = np.arange(N) / SR
-    if kind == "rain": x = w - _lp(w, 2500); x *= .5; x += _lp(w, 400) * .8
-    elif kind == "water": x = _lp(w, 900) * (1 + .5 * np.sin(2 * np.pi * t / 4.5)) + (w - _lp(w, 3000)) * .06
-    elif kind == "fire":
-        x = _lp(w, 250) * .6; c = np.zeros(N, np.float32); c[r.integers(0, N, 260)] = r.uniform(-1, 1, 260); x += np.convolve(c, np.exp(-np.arange(400) / 45).astype(np.float32), "same") * .5
-    elif kind == "city": x = _lp(w, 180) * 2.2 + _lp(w, 700) * .3 * (1 + .6 * np.sin(2 * np.pi * t / 3.1))
-    elif kind in ("birds", "night"):
-        x = _lp(w, 500) * .35
-        for _ in range(16 if kind == "birds" else 0):
-            i = int(r.integers(0, N - SR)); m = int(SR * r.uniform(.06, .16)); f0 = r.uniform(2400, 4600); s = np.arange(m) / SR
-            for k in range(int(r.integers(2, 5))): j = i + int(k * m * 1.35); x[j:j + m] += (np.sin(2 * np.pi * (f0 * s + 5200 * s * s * r.choice([-1, 1]))) * np.sin(np.pi * s / s[-1]) ** 2 * .10).astype(np.float32)[:max(0, N - j)]
-        if kind == "night": x += (np.sin(2 * np.pi * 4300 * t) * (np.sin(2 * np.pi * 17 * t) > .2) * (np.sin(2 * np.pi * .9 * t) > -.2) * .022).astype(np.float32)
-    elif kind == "wind": x = _lp(w, 420) * (1 + .7 * np.sin(2 * np.pi * t / 9 * 2)) + _lp(w, 1200) * .15
-    else: x = _lp(w, 240)
-    x = x / (np.sqrt(np.mean(x ** 2)) + 1e-9); return _loop(x.astype(np.float32), n)
-
-
 def score(mood, dur, seed):
-    """original film score: warm string-like pads over a low drone, sparse piano, a pulse that comes and goes"""
-    n = int(dur * SR); M = MOODS[mood]
-    if not M["chords"]:
-        import bgm
-        rng = np.random.default_rng(seed); names = list(bgm.RAGAS); cfg = {"scale": [0, 2, 4, 7, 9] if mood == "comedy" else list(bgm.RAGAS[names[seed % len(names)]][0]), "sa": 146.8, "bpm": 108 if mood == "comedy" else 60, "tabla": True, "rain": False}
-        b = bgm.compose(mood, dur / 60 + .05, rng, cfg).mean(1); return np.interp(np.arange(n) / SR, np.arange(len(b)) / bgm.SR, b).astype(np.float32)
-    r = np.random.default_rng(seed); x = np.zeros(n + SR * 12, np.float32); L = 7.2; cache = {}
-    def tone(f, d, br):
-        m = int(d * SR); t = np.arange(m) / SR; y = np.zeros(m, np.float32)
-        for det in (-.35, 0, .4):
-            for h in range(1, 9):
-                if f * h < 5200: y += (np.sin(2 * np.pi * (f * h + det * h) * t + h * det * 3) / h ** (1.9 - br)).astype(np.float32)
-        a = int(1.9 * SR); e = np.ones(m, np.float32); e[:a] = np.sin(np.linspace(0, np.pi / 2, a)) ** 2; b = int(2.8 * SR); e[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2; return y * e * .1
-    def key(f, d=3.2):
-        t = np.arange(int(d * SR)) / SR; return sum(np.sin(2 * np.pi * f * h * t * (1 + .0004 * h * h)) * np.exp(-t * (1.3 + .8 * h)) / h ** 1.4 for h in range(1, 7)).astype(np.float32) * .3
-    def drum(f, d):
-        t = np.arange(int(d * SR)) / SR; return (np.sin(2 * np.pi * np.cumsum(f * (1 + 1.6 * np.exp(-t * 26))) / SR) * np.exp(-t * 7)).astype(np.float32)
-    def lay(y, at, g):
-        j = max(0, int(at * SR)); m = min(len(y), len(x) - j)
-        if m > 0: x[j:j + m] += y[:m] * g
-    i = 0; at = 0.0
-    while at < dur:
-        ch = M["chords"][i % 4]; inten = .55 + .45 * math.sin(math.pi * min(1, at / max(1, dur)) ** .8) + (.25 if at > dur * .82 else 0)
-        for k, s in enumerate(ch):
-            f = M["root"] * 2 ** (s / 12) * (2 if k else 1); kk = (round(f, 2), k > 1)
-            if kk not in cache: cache[kk] = tone(f, L + 2.4, .25 + .25 * (k > 1))
-            lay(cache[kk], at, (.8 if k == 0 else .5) * inten)
-        for b in range(8):
-            if r.random() < .5 * M["piano"]: lay(key(M["root"] * 4 * 2 ** (ch[int(r.integers(0, 4))] / 12) * (2 if r.random() < .25 else 1)), at + b * L / 8 + r.normal(0, .012), .34 * r.uniform(.6, 1))
-            if M["pulse"] and i % 8 >= 2 and (b % 2 == 0 or M["pulse"] > 1): lay(drum(M["root"], .7), at + b * L / 8, .55 * inten * (1 if b % 4 == 0 else .55))
-        i += 1; at += L
-    x = x[:n]; d1, d2 = int(.061 * SR), int(.113 * SR); wet = _lp(np.pad(x, (d1, 0))[:n] * .5 + np.pad(x, (d2, 0))[:n] * .38, 2600); return x + wet * .7
+    """calm bed under the voice. Owner 30 Dec 2026: nothing struck, plucked or bell-like, so only slow swelling voices (root, fifth, octave: nothing that beats or clashes)"""
+    import bgm
+    n = int(dur * SR); M = MOODS[mood]; ch = tuple((c[0], c[0] + 7, c[0] + 12) for c in M["chords"]) or ((0, 7, 12), (0, 5, 12)); sa = (M["root"] or 73.4) * 2
+    b = bgm.soft_bed(int(dur * bgm.SR) + bgm.SR, sa, np.random.default_rng(seed), ch); return np.interp(np.arange(n) / SR, np.arange(len(b)) / bgm.SR, b).astype(np.float32)
 
 
 def soundtrack(tl, total, mood, seed, out):
-    """voice + score + place sound + effects -> one mastered wav"""
-    import cine, voicefx, katha
-    n = int(total * SR) + SR; v = np.zeros(n, np.float32); amb = np.zeros(n, np.float32); fx = np.zeros(n, np.float32); hit = lambda s, at, g: _add(fx, np.asarray(s, np.float32) * g, at)
-    def _add(b, s, at): i = max(0, int(at * SR)); m = min(len(s), len(b) - i); b[i:i + m] += s[:m]
-    last = None
-    for i, e in enumerate(tl):
-        if e["a"] is not None: _add(v, e["a"], e["t0"])
-        k = next(p for p, w in PLACES if any(q in (e["sc"].get("art") or "").lower() for q in w)); m = int(e["dur"] * SR)
-        a = ambience(k, m + SR // 2, 11 + len(k)); f = min(len(a) // 3, int(.35 * SR)); a[:f] *= np.linspace(0, 1, f); a[-f:] *= np.linspace(1, 0, f); _add(amb, a * (.013 if k != "room" else .006), e["t0"] - .2)
-        if e["kind"] == "title": hit(cine.riser(1.5), e["t0"] - 1.5, .10); hit(cine.boom(1.6), e["t0"], .55)
-        elif e["whip"]: hit(cine.whoosh(.5, i), e["t0"] - .26, .20)
-        elif i and i % 5 == 0: hit(cine.boom(1.0), e["t0"], .22)
-        for s0, _, _ in e["shots"][1:]: hit(cine.whoosh(.32, i + 9), e["t0"] + s0 - .16, .045)
-        if e["kind"] == "card":
-            for j in range(len(e["sc"].get("items") or [])): hit(_tick(), e["t0"] + e["dur"] * (.08 + .8 * j / max(1, len(e["sc"]["items"]))), .10)
-    hit(cine.boom(1.8), .05, .6)
-    v = voicefx.clean(v, SR); bed = score(mood, total + 1, seed)[:n]; bed = np.pad(bed, (0, n - len(bed))); f = int(2.5 * SR); bed[int(total * SR) - f:int(total * SR)] *= np.linspace(1, 0, f); bed[int(total * SR):] = 0
-    peak = max(1e-6, np.abs(v).max()); v = v / peak * .8; mid = v + fx + amb + voicefx.mix_bed(v, bed, SR, 17 if mood != "comedy" else 21, 9)
-    side = voicefx.mix_bed(v, np.pad(bed, (int(.017 * SR), 0))[:n] - bed, SR, 25, 17) + (np.roll(amb, 900) - amb) * .5 + (np.roll(fx, 500) - fx) * .25
-    st = np.stack([mid + side, mid - side], 1); st = (st / max(1e-6, np.abs(st).max()) * .92).astype(np.float32); p = f"{out}/mix.wav"; sf.write(p, st, SR); return katha.master(p), st
-
-
-def _tick():
-    t = np.arange(int(.35 * SR)) / SR; return (np.sin(2 * np.pi * 1320 * t) * np.exp(-t * 22) + .5 * np.sin(2 * np.pi * 1980 * t) * np.exp(-t * 30)).astype(np.float32)
+    """voice + a quiet bed -> one mastered wav. No sound on a cut, a title or a card: the picture changes silently"""
+    import voicefx, katha
+    n = int(total * SR) + SR; v = np.zeros(n, np.float32)
+    for e in tl:
+        if e["a"] is not None: i = max(0, int(e["t0"] * SR)); m = min(len(e["a"]), n - i); v[i:i + m] += e["a"][:m]
+    v = voicefx.clean(v, SR); bed = score(mood, total + 1, seed)[:n]; bed = np.pad(bed, (0, n - len(bed))); f = int(2.5 * SR); bed[int(total * SR) - f:int(total * SR)] *= np.linspace(1, 0, f); bed[int(total * SR):] = 0; bed[:f] *= np.linspace(0, 1, f)
+    v = v / max(1e-6, np.abs(v).max()) * .8; bed = voicefx.mix_bed(v, bed, SR, 26, 23); side = np.pad(bed, (int(.017 * SR), 0))[:n] * .35 - bed * .35
+    st = np.stack([v + bed + side, v + bed - side], 1); st = (st / max(1e-6, np.abs(st).max()) * .92).astype(np.float32); p = f"{out}/mix.wav"; sf.write(p, st, SR); return katha.master(p), st
 
 
 # ---------------- the film ----------------
@@ -350,9 +244,7 @@ def render_scene(job):
     n = e["n"]; sc = e["sc"]; acc = MOODS[mood]["accent"]; wide = W * (.86 if vert else .78); T0 = e["t0"]
     dim = e["kind"] in ("title", "card", "quote")
     if dim:
-        for k in ("near", "far"):
-            x = cv2.resize(cv2.GaussianBlur(cv2.resize(getattr(pl, k), (pl.PW // 8, pl.PH // 8), interpolation=cv2.INTER_AREA), (0, 0), 1.2 if e["kind"] == "title" else 4), (pl.PW, pl.PH), interpolation=cv2.INTER_CUBIC)
-            setattr(pl, k, cv2.convertScaleAbs(x, alpha=.55 if e["kind"] == "title" else .5))
+        pl.near = pl.far = cv2.convertScaleAbs(pl.near, alpha=.55 if e["kind"] == "title" else .38)  # darker behind words, still sharp
     subs = [(a, b, text_img(x, (62 if vert else 46) * U, (255, 255, 255), wide, "Mukta-Bold.ttf" if not vert else "Mukta-ExtraBold.ttf")) for a, b, x in phrases(sc.get("say") or "", e["voice"], 24 if vert else 40)] if e["kind"] == "scene" else []
     head = items = sub = None
     if e["kind"] == "title":
@@ -361,14 +253,11 @@ def render_scene(job):
         head = text_img(sc.get("title") or "ज़रूरी बातें", (74 if vert else 84) * U, acc, W * .8, align="left"); items = [text_img(x, (52 if vert else 56) * U, (255, 255, 255), W * (.76 if vert else .72), "Mukta-Bold.ttf", "left", 1.25) for x in (sc.get("items") or phrases_only(sc.get("say") or ""))[:5]]
     brand = text_img(meta["channel"], 24 * U, (255, 255, 255), W, "Mukta-Bold.ttf", shadow=.5); hook = text_img(meta["head"], 84 * U, (255, 255, 255), wide) if vert and e["i"] == 0 else None
     cta = text_img("पूरा वीडियो चैनल पर देखिए", 58 * U, acc, wide) if vert and e.get("last") else None; bar = 0 if vert else int(H * .045)
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", os.environ.get("FILM_PRESET", "veryfast"), "-crf", "22" if vert else "23", "-maxrate", "16M", "-bufsize", "32M",
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", os.environ.get("FILM_PRESET", "veryfast"), "-crf", "20" if vert else "21", "-maxrate", "20M", "-bufsize", "40M",
                           "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-g", str(FPS * 2), "-threads", "2", path], stdin=subprocess.PIPE)
     for f in range(n) if not meta.get("still") else [int(n * .55)]:
         lt = f / FPS; t = T0 + lt; k = next((j for j, s in enumerate(e["shots"]) if s[0] <= lt < s[1]), len(e["shots"]) - 1); a, b, mv = e["shots"][k]
-        w = 0.0
-        if e["whip"] and lt < .17: w = -((1 - lt / .17) ** 2) * .7
-        if e["whip_out"] and lt > n / FPS - .17: w = ((lt - (n / FPS - .17)) / .17) ** 2 * .7
-        fr = camera(pl, mv, (lt - a) / max(.1, b - a), t, w); lk = min(1.6, lt / 1.1) if e["leak"] and lt < 1.7 else 0; fr = air(fr, pl, mood, t, e["i"] % 7 + 1, lk)
+        fr = camera(pl, mv, (lt - a) / max(.1, b - a), t)
         o = 1.0
         if e["kind"] == "title":
             q = ease(lt / .7); s = 1.05 - .05 * ease(lt / max(1, n / FPS)); hh = head[1].shape[0]; y = H * .47 - hh / 2; put(fr, head, (W - head[1].shape[1]) / 2, y + (1 - q) * 26 * U, q)
@@ -430,10 +319,7 @@ def timeline(p, speak):
     for i, s in enumerate(order):
         a = speak(s["say"], s.get("voice") or p["voice"]) if s["say"] and s["kind"] != "title" else None; v = len(a) / SR if a is not None else 0
         d = v + (.38 if i % 4 else .7) if a is not None else min(4.5, max(2.6, s["dur"])); nf = max(FPS, round(d * FPS)); seed = zlib.crc32((p["title"] + str(i)).encode()) % 997
-        tl.append(dict(i=i, sc=s, kind=s["kind"], a=a, voice=max(.5, v), t0=t, dur=nf / FPS, n=nf, shots=shots_of(nf / FPS, seed) if s["kind"] == "scene" else [(0, nf / FPS, MOVES[0])], whip=False, whip_out=False, leak=False)); t += nf / FPS
-    for i in range(1, len(tl)):
-        if i % 6 == 3 and tl[i]["kind"] == tl[i - 1]["kind"] == "scene": tl[i]["whip"] = tl[i - 1]["whip_out"] = True
-        if i % 7 == 5: tl[i]["leak"] = True
+        tl.append(dict(i=i, sc=s, kind=s["kind"], a=a, voice=max(.5, v), t0=t, dur=nf / FPS, n=nf, shots=shots_of(nf / FPS, seed) if s["kind"] == "scene" else [(0, nf / FPS, MOVES[0])])); t += nf / FPS
     if tl: tl[-1]["last"] = True
     return tl, t
 
@@ -470,7 +356,7 @@ def build(p, out, speak=None, fetch=None, stills=False, longres=(3840, 2160), sh
     for e in tl:
         if cut and s1 + e["dur"] > 56: break
         if e["kind"] == "title": continue  # a Short starts with the story, not with a name card
-        c = dict(e, last=False, whip=False, whip_out=False); cut.append(c); s1 += e["dur"]
+        c = dict(e, last=False); cut.append(c); s1 += e["dur"]
     cut[0]["i"] = 0; cut[-1]["last"] = True; parts = [st[int(c["t0"] * SR):int((c["t0"] + c["dur"]) * SR)] for c in cut]; idx = [e["i"] for e in tl if e["kind"] != "title"][:len(cut)]
     simg = [imgs[i] for i in idx]
     for k, c in enumerate(cut): c["i"] = k

@@ -1,7 +1,7 @@
 """Daily long video + Short for the bhakti and comedy channels (free, CPU, no AI keys).
 
 python show.py <bhakti|comedy> <out_dir> <seed> <day_index> "<channel name>"
-bhakti: long = mantra jaap (108/54/27/11 times) over original bansuri+tanpura, live jaap counter;
+bhakti: long = mantra jaap (108/54/27/11 times) over a calm original bansuri bed, live jaap counter;
         Short = 'aaj ka mantra' card video (bhakti_short engine).
 comedy: long = 8 original jokes acted by two cartoon characters with two AI voices; Short = first 2 jokes, vertical.
 Writes out_dir/{video.mp4, short.mp4, thumbnail.jpg, meta.json}. Every day picks new content, palette and layout."""
@@ -77,7 +77,7 @@ def pop(t): t = min(1, max(0, t)); return 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1)
 def music(preset, secs, rng):
     sc = [0, 2, 4, 7, 9] if preset == "comedy" else list(bgm.RAGAS[rng.choice(list(bgm.RAGAS))][0])
     cfg = {"scale": sc, "sa": float(rng.choice([138.6, 146.8, 155.6])), "bpm": int(rng.integers(104, 118) if preset == "comedy" else rng.integers(56, 66)),
-           "tabla": preset == "bhakti" and bool(rng.random() < .5), "rain": False,
+           "tabla": False, "voice": True, "rain": False,
            "pal": bgm.PALETTES[preset][int(rng.integers(len(bgm.PALETTES[preset])))], "petals": int(rng.choice([8, 12, 16])),
            "vstyle": "mandala" if preset == "bhakti" else "bounce"}
     a = bgm.compose(preset, secs / 60 + .05, rng, cfg)
@@ -155,17 +155,6 @@ def bubble(txt, maxw, size, col=(255, 255, 255), tail=0):
     im = np.array(im2); blit(im, t, w / 2, h / 2); return im
 
 
-def badumtss():
-    n = int(SR * 1.3); t = np.arange(n) / SR; out = np.zeros(n, np.float32)
-    def hit(at, f0, dec, noise=0.0, amp=1.0):
-        i = int(at * SR); k = n - i; tt = t[:k]
-        tone = np.sin(2 * np.pi * f0 * tt * (1 - .3 * tt)) * np.exp(-tt * dec)
-        if noise: tone = tone * (1 - noise) + np.random.default_rng(i).uniform(-1, 1, k) * np.exp(-tt * dec * .6) * noise
-        out[i:] += tone.astype(np.float32) * amp
-    hit(0, 180, 14, .5, .8); hit(.16, 140, 10, .6, .8); hit(.34, 6000, 3.5, .95, .55)
-    return norm(out, .7)
-
-
 def comedy(out, seed, day, chname):
     rng = np.random.default_rng(seed); off = zlib.crc32(chname.encode()) % 997
     perm = np.random.default_rng(off).permutation(len(JB.JOKES)); N = 10
@@ -202,14 +191,12 @@ def comedy(out, seed, day, chname):
     tl, t0 = [], .6
     for c in clips: tl.append((t0,) + c); t0 += c[4]
     total = t0 + .8
-    voice = np.zeros(int(total * SR) + SR, np.float32); bd = badumtss()
+    voice = np.zeros(int(total * SR) + SR, np.float32)
     for st, kind, ji, payload, a, dur in tl:
         i = int(st * SR); voice[i:i + len(a)] += a
-        if kind == "line" and payload[2]:
-            j = int((st + len(a) / SR + .15) * SR); voice[j:j + len(bd)] += bd[:len(voice) - j]
     bed, _ = music("comedy", total + 1, rng); bed = np.pad(bed, (0, max(0, len(voice) - len(bed))))[:len(voice)]
     import voicefx; voice = voicefx.clean(voice, SR)
-    mix = norm(voice + voicefx.mix_bed(voice, bed, SR, 20, 12), .92); os.makedirs(out, exist_ok=True)
+    mix = norm(voice + voicefx.mix_bed(voice, bed, SR, 26, 22), .92); os.makedirs(out, exist_ok=True)
     sf.write(f"{out}/mix.wav", mix, SR)
     venv = np.abs(voice)
 
@@ -326,6 +313,41 @@ def comedy(out, seed, day, chname):
 
 
 # ======================= BHAKTI =======================
+JAAP_ART = ["ornate marble idol of {d} in an Indian temple sanctum, fresh marigold garlands, brass lamps, front view",
+            "ancient carved stone temple of {d} on a clear bright morning, blue sky, clean courtyard, wide view",
+            "brass diya with a steady flame, marigold flowers and a rudraksha mala before a small idol of {d}, close view",
+            "wide view of a Himalayan temple of {d}, clear blue sky, snow peaks, prayer flags"]
+
+
+def jaap_pictures(deity, seed):
+    """four clear pictures for a mantra video; fewer than two -> [] and the drawn mandala is used"""
+    if os.environ.get("GF_NO_AIART") == "1": return []
+    out = []
+    try:
+        import aiart
+        for i, a in enumerate(JAAP_ART):
+            p = aiart.fetch(a.format(d=deity) + ", photorealistic, respectful, rich natural colours, no people, no text, no watermark", 1344, 768, seed=seed % 9973 + i)
+            im = cv2.imread(p) if p else None
+            if im is not None: out.append(cv2.addWeighted(im, 1.35, cv2.GaussianBlur(im, (0, 0), 1.1), -.35, 0))
+    except Exception as e: print("jaap pictures:", str(e)[:160], flush=True)
+    return out if len(out) >= 2 else []
+
+
+def picture_loop(path, arts, text, per=20, fps=24, W=1920, H=1080):
+    """slow camera over each picture, soft silent change to the next, last one melts into the first: no visible seam. -> seconds"""
+    import songvid
+    n = per * fps; xf = 2 * fps; k = len(arts); tl = bgm.text_layer(W, H, [(t, f, int(z * 1.5), int(y * 1.5), c) for t, f, z, y, c in text])
+    ys = np.arange(H, dtype=np.float32); sh = 1 - .72 * np.clip((ys - H * .60) / (H * .22), 0, 1); al = tl[..., 3:4].astype(np.float32) / 255; tx = tl[..., 2::-1].astype(np.float32) * al
+    y0 = int(H * .60); band = sh[y0:, None, None]; p = ffpipe(path, W, H, fps, crf=18)
+    for i in range(k * n):
+        j, f = divmod(i, n); u = lambda q: (q + xf) / (n + xf)  # a picture is already moving while it fades in
+        fr = songvid.frame_of(arts[j], W, H, u(f), j)
+        if f >= n - xf: a = (f - (n - xf)) / xf; fr = cv2.addWeighted(fr, 1 - a, songvid.frame_of(arts[(j + 1) % k], W, H, u(f - n), j + 1 if j + 1 < k else 0), a, 0)
+        fr[y0:] = (fr[y0:] * band * (1 - al[y0:]) + tx[y0:]).astype(np.uint8); fr[:80] = (fr[:80] * (1 - al[:80]) + tx[:80]).astype(np.uint8)  # words only stand below and on the top line
+        p.stdin.write(fr.tobytes())
+    p.stdin.close(); p.wait(); return k * per
+
+
 def bhakti(out, seed, day, chname):
     rng = np.random.default_rng(seed); off = zlib.crc32(chname.encode()) % 997
     female = "julie" in chname.lower() or off % 2 == 0
@@ -351,18 +373,20 @@ def bhakti(out, seed, day, chname):
         i = int((T0 + r * P) * SR); v[i:i + len(clip)] += clip * (.95 + .05 * math.sin(r))
     i = int((T0 + reps * P + 1) * SR); v[i:i + len(outro)] += outro
     bed, cfg = music("bhakti", total + 1, rng); bed = np.pad(bed, (0, max(0, len(v) - len(bed))))[:len(v)]
-    sf.write(f"{out}/mix.wav", norm(v + norm(bed, .9) * .32, .92), SR)
+    sf.write(f"{out}/mix.wav", norm(v + norm(bed, .9) * .16, .92), SR)
     W, H = 1280, 720; loop = f"{out}/loop.mp4"
     txt = [(mdisp, "RozhaOne-Regular.ttf", 64 if len(mdisp) < 22 else 52, 470, (255, 230, 150)),
            (f"{deity} मंत्र जाप • {reps} बार", "Mukta-Bold.ttf", 34, 565, (255, 255, 255)),
            (chname, "Mukta-Bold.ttf", 26, 22, (255, 255, 255))]
-    bgm.render_loop(loop, W, H, "bhakti", cfg, rng, txt)
-    cnt = (f"drawtext=fontfile={FD}Inter-Bold.otf:fontsize=34:fontcolor=white@0.95:box=1:boxcolor=black@0.35:boxborderw=14:"
-           f"x=(w-text_w)/2:y=640:enable='between(t,{T0:.2f},{T0 + reps * P:.2f})':"
+    arts = jaap_pictures(en, seed); lsec = 20
+    if arts: lsec = picture_loop(loop, arts, txt)
+    else: bgm.render_loop(loop, W, H, "bhakti", cfg, rng, txt)
+    cnt = (f"drawtext=fontfile={FD}Inter-Bold.otf:fontsize=51:fontcolor=white@0.95:box=1:boxcolor=black@0.35:boxborderw=21:"
+           f"x=(w-text_w)/2:y=960:enable='between(t,{T0:.2f},{T0 + reps * P:.2f})':"
            f"text='JAAP  %{{eif\\:min({reps}\\,floor((t-{T0:.3f})/{P:.4f})+1)\\:d}} / {reps}'")
     is_julie = "julie" in chname.lower()
-    vf_bhakti = (f"{cnt},scale=3840:2160:flags=lanczos,unsharp=5:5:0.5" if is_julie else f"{cnt},scale=1920:1080:flags=lanczos")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-stream_loop", str(int(total // 20) + 1), "-i", loop, "-i", f"{out}/mix.wav", "-map", "0:v", "-map", "1:a",
+    vf_bhakti = (f"{cnt},scale=3840:2160:flags=lanczos" if is_julie else cnt)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-stream_loop", str(int(total // lsec) + 1), "-i", loop, "-i", f"{out}/mix.wav", "-map", "0:v", "-map", "1:a",
                     "-vf", vf_bhakti, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if is_julie else "20", "-r", "24", "-c:a", "aac", "-b:a", "256k" if is_julie else "192k", "-t", f"{total:.2f}",
                     "-movflags", "+faststart", f"{out}/video.mp4"], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "6", "-i", loop, "-frames:v", "1", f"{out}/_t.png"], check=True)

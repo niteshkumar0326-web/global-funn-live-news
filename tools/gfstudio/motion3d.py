@@ -1,6 +1,6 @@
 """GLOBAL FUNN 3D motion-graphics engine (16:9). Real perspective projection: orbit/dolly camera,
 rotating globe with lat/lon markers, icosphere orbs, 3D boxes, textured 3D cards (warpPerspective),
-extruded 3D text, perspective grid floor, depth particles, bloom, light sweeps, tech score + whooshes.
+extruded 3D text, perspective grid floor, depth particles, bloom, light sweeps, a calm bed under the voice.
 Renders at 1920x1080; final is upscaled to 3840x2160.  Usage: python3 motion3d.py <content> [--stills]"""
 import os, sys, math, importlib, subprocess
 import numpy as np, cv2, soundfile as sf
@@ -494,26 +494,12 @@ def make_bg():
 
 def post(img, f, ctx):
     img[:] = (img.astype(np.uint16) * ctx["vig"] >> 8).astype(np.uint8)
-    # subtle chromatic aberration on edges
-    if f % 2 == 0:
-        img[:, 2:, 0] = img[:, :-2, 0]
 
 
 def music(T):
-    s = np.arange(int(T * SR)) / SR; bpm = 100; beat = (s * bpm / 60)
-    kick = np.sin(2 * np.pi * 50 * (beat % 1) / (bpm / 60)) * np.exp(-(beat % 1) * 14) * .55
-    hat = np.random.default_rng(2).normal(0, 1, len(s)) * np.exp(-((beat * 2) % 1) * 40) * .05
-    prog = [55, 55, 65.4, 49]; bar = (beat / 4).astype(int) % 4
-    root = np.array(prog)[bar]
-    bass = np.sin(2 * np.pi * root * s) * .22 * (0.6 + 0.4 * np.exp(-(beat % 1) * 4))
-    pad = sum(np.sin(2 * np.pi * root * 4 * r * s + r) for r in (1, 1.26, 1.5)) * .05 * (0.7 + 0.3 * np.sin(2 * np.pi * s / 8))
-    arp_n = (beat * 2).astype(int) % 4; arp = np.sin(2 * np.pi * root * 8 * np.array([1, 1.5, 2, 1.26])[arp_n] * s) * np.exp(-((beat * 2) % 1) * 9) * .06
-    return (kick + hat + bass + pad + arp).astype(np.float32)
-
-
-def whoosh(d=1.0):
-    n = int(d * SR); x = np.random.default_rng(5).normal(0, 1, n).astype(np.float32)
-    x = np.convolve(x, np.ones(25) / 25, "same"); return (x * np.sin(np.linspace(0, np.pi, n)) ** 2 * .9).astype(np.float32)
+    """calm bed under the voice: nothing struck or plucked (owner 30 Dec)"""
+    import bgm
+    x = bgm.soft_bed(int(T * SR * bgm.SR / SR) + 1, 110.0, np.random.default_rng(2), ((0, 7, 12), (-4, 3, 8), (3, 7, 10), (-2, 5, 10))); return (np.interp(np.arange(int(T * SR)) * bgm.SR / SR, np.arange(len(x)), x) * .10).astype(np.float32)
 
 
 def main(modname, stills=False, only=None):
@@ -528,11 +514,10 @@ def main(modname, stills=False, only=None):
     ctx = {"bg": make_bg()}
     yy, xx = np.mgrid[0:H, 0:W]; v = np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2)
     ctx["vig"] = (np.clip(1.2 - v * 1.1, .35, 1) * 256).astype(np.uint16)[:, :, None]
-    n = int((total + 1) * SR); mix = music(total + 1)[:n] * .5
+    n = int((total + 1) * SR); mix = music(total + 1)[:n]
     t0 = 0.0
     for i, (a, dur) in enumerate(zip(voices, durs)):
         st = int((t0 + (.6 if i == 0 else .3)) * SR); mix[st:st + len(a)] += a * 1.25
-        w = whoosh(); ws = max(0, int((t0 - .35) * SR)); mix[ws:ws + len(w)] += w[:max(0, n - ws)] * .35
         t0 += dur
     mix /= np.abs(mix).max() / .9
     wav = f"{m.WORK}/mix.wav"; sf.write(wav, mix, SR)

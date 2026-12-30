@@ -1,7 +1,7 @@
 """GLOBAL FUNN BGM studio: original instrumental music videos, made by code (no samples, no copyright claims).
 
 python bgm.py <preset> <out_dir> [seed] [minutes]
-presets: bhakti (tanpura + bansuri + tabla, raga based), focus (lofi study beats), comedy (bouncy cheerful BGM), gaming (synthwave / chiptune beats)
+presets: bhakti (slow bansuri over a calm bed, raga based), focus (lofi study beats), comedy (light flute tune), gaming (synthwave / chiptune beats)
 Writes out_dir/{video.mp4, short.mp4, thumbnail.jpg, meta.json, music.wav}
 Every run picks a new raga/scale, tempo, instruments, palette and visual style from the seed, so videos differ.
 """
@@ -61,12 +61,34 @@ def pluck(f, dur, bright=1.0, decay=1.6):
     return x * env(n, .004, .05)
 
 
-def tanpura_note(f, dur=4.0):
-    n = int(dur * SR); t = np.arange(n) / SR; x = np.zeros(n, np.float32)
-    for h in range(1, 16):  # jawari: upper harmonics swell and fade slowly
-        a = (1 / h ** .7) * (1 + .6 * np.sin(np.pi * np.clip(t / (1.2 + .1 * h), 0, 1)))
-        x += (np.sin(2 * np.pi * f * h * t + .3 * h) * a * np.exp(-t * .55)).astype(np.float32)
-    return x * env(n, .01, .4) * .25
+def soft_bed(n, sa, rng, chords=((0, 7, 12), (0, 5, 12)), length=11.0):
+    """calm bed without a single struck or plucked note (owner 30 Dec: no "tan tan"): low voices that swell in and out over seconds,
+    each chord melting into the next. One minute is made and repeated with a long crossfade, so it is cheap for any length"""
+    L = int(length * SR); hop = L // 2; k = 2 * max(3, len(chords)); m = hop * k; x = np.zeros(m + L, np.float32); t = np.arange(L) / SR
+    win = np.sin(np.pi * np.arange(L) / L) ** 2  # equal overlap: the level never jumps
+    for i in range(k + 1):
+        y = np.zeros(L, np.float32)
+        for st in chords[i % len(chords)]:
+            f = sa * 2 ** (st / 12)
+            while f > 330: f /= 2
+            for det in (-.17, .19):
+                for h, g in ((1, 1), (2, .34), (3, .12), (4, .04)): y += (np.sin(2 * np.pi * (f * h + det * h) * t + rng.uniform(0, 6.28)) * g).astype(np.float32)
+        x[i * hop:i * hop + L] += (y * win)[:max(0, len(x) - i * hop)]
+    x = x[hop:hop + (k - 1) * hop]; f = min(len(x) // 3, 3 * SR); r = np.linspace(0, 1, f, dtype=np.float32)
+    seg = x[:-f].copy(); seg[:f] = seg[:f] * r + x[-f:] * (1 - r); seg = lp(seg, 5)
+    y = np.tile(seg, n // len(seg) + 1)[:n]; return y / max(1e-6, float(np.abs(y).max()))
+
+
+def flute(add_to, scale, sa, rng, t, end, beat, up=2.0, gain=.34, rest=(3, 8)):
+    """slow bansuri phrases with air between them; every note swells in"""
+    degs = [s + 12 * o for o in (-1, 0, 1) for s in scale if -5 <= s + 12 * o <= 14]; cur = len(degs) // 3; prev = None
+    while t < end - 6:
+        for _ in range(int(rng.integers(3, 7))):
+            cur = int(np.clip(cur + rng.choice([-2, -1, -1, 1, 1, 2, 0]), 0, len(degs) - 1)); d = beat * float(rng.choice([2, 3, 4, 5]))
+            f = sa * 2 ** (degs[cur] / 12) * up; y = bansuri(f, d + .5, prev, rng); a = min(len(y) // 2, int(.35 * SR)); y[:a] *= np.sin(np.linspace(0, np.pi / 2, a)) ** 2
+            add(add_to, y * gain, t); prev = f; t += d
+            if t > end - 6: return
+        t += float(rng.uniform(*rest)); prev = None
 
 
 def ep(f, dur):  # soft electric piano
@@ -129,30 +151,12 @@ def compose(preset, minutes, rng, cfg):
     sa = cfg["sa"]; sc = cfg["scale"]; bpm = cfg["bpm"]; beat = 60 / bpm
     degs = [s + 12 * o for o in (-1, 0, 1) for s in sc if -5 <= s + 12 * o <= 19]
     hz = lambda st: sa * 2 ** (st / 12)
-    if preset == "bhakti":
-        notes = {"Sa": tanpura_note(sa), "Pa": tanpura_note(sa * 1.5), "sa": tanpura_note(sa / 2), "Ma": tanpura_note(sa * 4 / 3)}
-        first = "Ma" if 7 not in sc else "Pa"
-        t = 0.0
-        while t < minutes * 60:
-            for k, g in ((first, 1), ("Sa", .9), ("Sa", .9), ("sa", 1.1)):
-                add(acc, notes[k] * g * (.9 + .2 * rng.random()), t); t += 1.05
-        alap = min(90.0, minutes * 60 * .1)
-        t = 4.0; prev = None; cur = 0
-        while t < minutes * 60 - 6:
-            slow = t < alap
-            for _ in range(rng.integers(3, 8)):
-                cur = int(np.clip(cur + rng.choice([-2, -1, -1, 1, 1, 2, 0]), 0, len(degs) - 1))
-                d = beat * rng.choice([1, 1, 2, 2, 3, 4] if not slow else [3, 4, 6, 8])
-                f = hz(degs[cur]) * 2
-                add(mel, bansuri(f, d * 1.05 + .2, prev, rng) * .5, t); prev = f; t += d
-            home = min(range(len(degs)), key=lambda i: abs(degs[i] - rng.choice([0, 7, 12])))
-            f = hz(degs[home]) * 2; d = beat * rng.choice([3, 4, 6])
-            add(mel, bansuri(f, d + .3, prev, rng) * .5, t); prev = f; cur = home; t += d + rng.uniform(1.5, 4)
-        if cfg["tabla"]:
-            bank = drum_bank(rng, sa); theka = ["dha", "ge", "na", "tin", "na", "ka", "dha", "na"]
-            t = alap; i = 0
-            while t < minutes * 60 - 4:
-                s = theka[i % 8]; add(dr, bank[s] * (.55 if s != "ka" else .4) * (.85 + .3 * rng.random()), t + rng.normal(0, .006)); t += beat / 2; i += 1
+    if preset in ("bhakti", "comedy", "bed"):  # owner 30 Dec: no tanpura, tabla, plucks or drums anywhere; "bed" = under a voice, no melody
+        ch = ((0, 7, 12), (0, 5, 12)) if preset != "comedy" else ((0, 4, 7), (5, 9, 12), (7, 11, 14), (0, 4, 7))
+        if 7 not in sc: ch = ((0, 5, 12), (0, 12, 17))
+        mix += soft_bed(N, sa, rng, ch) * (.5 if preset == "bhakti" else .6)
+        if preset == "bhakti": flute(mel, sc, sa, rng, 5.0, minutes * 60, beat)
+        elif preset == "comedy" and not cfg.get("voice"): flute(mel, sc, sa, rng, 2.0, minutes * 60, beat * .8, rest=(1, 3))
     elif preset == "focus":
         prog = [[0, 3, 7, 10], [8, 12, 15, 19], [3, 7, 10, 14], [10, 14, 17, 21]]
         t = 0.0; bar = beat * 4
@@ -201,24 +205,6 @@ def compose(preset, minutes, rng, cfg):
             if part >= 2:
                 for q, dg, ln in phrase:
                     if q // 16 == b % 2: add(mel, tone(sc[dg] + 12, beat * ln + .15, 9, 2.2) * .24, t0 + (q % 16) * beat / 4)
-    else:  # comedy
-        t = 0.0; bar = beat * 4
-        bass = [0, 0, 5, 7]
-        while t < minutes * 60:
-            for b in bass:
-                for k in range(4):
-                    add(acc, pluck(hz(b - 12 + (0 if k % 2 == 0 else 7)), beat * .9, .8, 4) * .35, t); t += beat
-        bank = drum_bank(rng, sa); t = 0.0; i = 0
-        while t < minutes * 60 - 2:
-            if i % 4 == 0: add(dr, bank["kick"] * .7, t)
-            if i % 4 == 2: add(dr, bank["snare"] * .35, t)
-            add(dr, bank["hat"] * .4, t); t += beat / 2; i += 1
-        t = bar * 2; cur = 4
-        while t < minutes * 60 - bar:
-            for _ in range(rng.integers(4, 9)):
-                cur = int(np.clip(cur + rng.choice([-2, -1, 1, 2, 3, -3]), 0, len(degs) - 1))
-                d = beat * rng.choice([.5, .5, 1, .25]); add(mel, pluck(hz(degs[cur]) * 2, d + .3, 1.2, 5) * .45, t); t += d
-            t += beat * rng.choice([1, 2, 2])
     L = reverb(mix, np.random.default_rng(rng.integers(1 << 30))); R = reverb(mix, np.random.default_rng(rng.integers(1 << 30)))
     del mix
     pk = max(np.abs(L).max(), np.abs(R).max()) + 1e-9; f = int(5 * SR)
@@ -276,22 +262,24 @@ def blend_rgba(img, rgba):
     img[:] = (img * (1 - a) + rgba[..., :3][..., ::-1] * a).astype(np.uint8)
 
 
-def render_loop(path, w, h, preset, cfg, rng, text, secs=20, fps=24):
+def render_loop(path, w, h, preset, cfg, rng, text, secs=20, fps=24, big=1.5):
+    """text places and sizes are written for a 720-line picture; big=1.5 draws it in real Full HD, so nothing is stretched later"""
+    w, h = int(w * big) // 2 * 2, int(h * big) // 2 * 2; text = [(t, f, int(z * big), int(y * big), c) for t, f, z, y, c in text]
     c1, c2 = cfg["pal"]; n = secs * fps; style = cfg["vstyle"]
     yy = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
     base = (np.array(c1[::-1], np.float32) * (1 - yy) * 1.0 + np.array(c1[::-1], np.float32) * .35 * yy)
     base = np.broadcast_to(base, (h, w, 3)).astype(np.float32)
-    K = 70; px = rng.uniform(0, w, K); py = rng.uniform(0, h, K); ps = rng.uniform(1.5, 4.5, K); pk = rng.integers(1, 3, K); pph = rng.uniform(0, 6.28, K)
+    K = 70; px = rng.uniform(0, w, K); py = rng.uniform(0, h, K); ps = rng.uniform(1.2, 2.6, K) * big; pk = rng.integers(1, 3, K); pph = rng.uniform(0, 6.28, K)
     petals = cfg["petals"]; tl = text_layer(w, h, text)
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
-                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-g", str(fps * secs), path], stdin=subprocess.PIPE)
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-g", str(fps * secs), path], stdin=subprocess.PIPE)
     acc = np.array(c2[::-1], np.float32); cx, cy = w / 2, h * (.42 if h > w else .45); R = min(w, h) * (.30 if h > w else .36)
     for i in range(n):
         u = i / n; img = base.copy()
         glow = np.zeros((h // 4, w // 4, 3), np.float32)
         br = .75 + .25 * math.sin(2 * math.pi * u)
         cv2.circle(glow, (int(cx / 4), int(cy / 4)), int(R / 4 * 1.2), acc.tolist(), -1)
-        glow = cv2.GaussianBlur(glow, (0, 0), 18) * .55 * br
+        glow = cv2.GaussianBlur(glow, (0, 0), 18) * .22 * br
         img += cv2.resize(glow, (w, h))
         lay = np.zeros((h, w, 3), np.uint8)
         if style == "mandala":
@@ -302,21 +290,21 @@ def render_loop(path, w, h, preset, cfg, rng, text, secs=20, fps=24):
                 for j in range(k):
                     a = rot + 2 * math.pi * j / k
                     x = int(cx + rr * math.cos(a)); y = int(cy + rr * math.sin(a))
-                    cv2.ellipse(lay, (x, y), (int(R * .16 / (ring * .4 + 1)), int(R * .06)), math.degrees(a), 0, 360, (int(acc[0]), int(acc[1]), int(acc[2])), 2, cv2.LINE_AA)
+                    cv2.ellipse(lay, (x, y), (int(R * .16 / (ring * .4 + 1)), int(R * .06)), math.degrees(a), 0, 360, (int(acc[0]), int(acc[1]), int(acc[2])), 3, cv2.LINE_AA)
             cv2.circle(lay, (int(cx), int(cy)), int(R * .18 * (1 + .05 * math.sin(4 * math.pi * u))), acc.tolist(), -1, cv2.LINE_AA)
         elif style == "rings":
             for j in range(6):
                 q = (u + j / 6) % 1; rr = R * .25 + q * R * 1.1
                 col = acc * (1 - q)
-                cv2.circle(lay, (int(cx), int(cy)), int(rr), col.tolist(), 2, cv2.LINE_AA)
+                cv2.circle(lay, (int(cx), int(cy)), int(rr), col.tolist(), 3, cv2.LINE_AA)
             for j in range(48):  # equaliser petals breathing
                 a = 2 * math.pi * j / 48; l = R * .2 * (1 + .6 * abs(math.sin(2 * math.pi * (u * 2 + j / 12))))
                 p0 = (int(cx + R * .3 * math.cos(a)), int(cy + R * .3 * math.sin(a))); p1 = (int(cx + (R * .3 + l) * math.cos(a)), int(cy + (R * .3 + l) * math.sin(a)))
                 cv2.line(lay, p0, p1, acc.tolist(), 3, cv2.LINE_AA)
         elif style == "neon":  # equaliser bars over a moving floor grid; every speed is a whole number, so the loop has no jump
             hy = int(cy + R * .5)
-            for j in range(10): cv2.line(lay, (0, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (w, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (acc * .45).tolist(), 2, cv2.LINE_AA)
-            for j in range(-8, 9): cv2.line(lay, (int(cx + j * w * .06), hy), (int(cx + j * w * .22), h), (acc * .35).tolist(), 2, cv2.LINE_AA)
+            for j in range(10): cv2.line(lay, (0, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (w, int(hy + (h - hy) * ((u * 4 + j) % 10 / 10) ** 2)), (acc * .45).tolist(), 3, cv2.LINE_AA)
+            for j in range(-8, 9): cv2.line(lay, (int(cx + j * w * .06), hy), (int(cx + j * w * .22), h), (acc * .35).tolist(), 3, cv2.LINE_AA)
             for j in range(24):
                 bh = int(R * (.15 + .75 * abs(math.sin(2 * math.pi * (u * (3 + j % 4) + j * .13))))); x = int(cx + (j - 11.5) * w * .034); bw = int(w * .011)
                 cv2.rectangle(lay, (x - bw, hy - bh), (x + bw, hy), (acc * (.55 + .45 * (j % 3) / 2)).tolist(), -1)
@@ -346,7 +334,7 @@ def build(preset, out, seed, minutes):
     theme = THEMES[preset][turn % len(THEMES[preset])] if preset in THEMES else None
     cfg = {"scale": sc, "sa": float(rng.choice([138.6, 146.8, 155.6, 164.8])),
            "bpm": int(rng.integers(58, 72) if preset == "bhakti" else rng.integers(72, 86) if preset == "focus" else rng.integers(112, 132) if preset == "gaming" else rng.integers(104, 120)),
-           "tabla": bool(rng.random() < .75), "rain": bool(rng.random() < .5),
+           "tabla": False, "rain": bool(rng.random() < .5),
            "pal": PALETTES[preset][turn % len(PALETTES[preset])], "petals": int(rng.choice([8, 10, 12, 16])),
            "vstyle": {"bhakti": "mandala", "focus": "rings", "comedy": "bounce", "gaming": "neon"}[preset]}
     deity_hi, deity_en = DEITY[int(rng.integers(len(DEITY)))]
@@ -354,7 +342,7 @@ def build(preset, out, seed, minutes):
     if preset == "bhakti":
         title = f"शांत बांसुरी | राग {raga_hi} | {deity_hi} भक्ति ध्यान संगीत {hrs} | Flute Meditation Music"
         l1, l2 = f"राग {raga_hi} • बांसुरी", f"{deity_hi} भक्ति • ध्यान • पूजा"
-        desc = (f"राग {raga_hi} पर आधारित शांत बांसुरी, तानपुरा{' और तबला' if cfg['tabla'] else ''}। पूजा, ध्यान, योग, पढ़ाई या नींद के समय चलाइए।\n"
+        desc = (f"राग {raga_hi} पर आधारित शांत बांसुरी। पूजा, ध्यान, योग, पढ़ाई या नींद के समय चलाइए।\n"
                 f"Raag {raga} ({when} का राग) • {cfg['bpm']} BPM\n\nयह संगीत GLOBAL FUNN स्टूडियो में कंप्यूटर से नया रचा गया है (original composition)।\n#BhaktiMusic #Bansuri #MeditationMusic")
         tags = f"bansuri music, flute meditation music, raag {raga.lower()}, {deity_en.lower()} bhakti music, dhyan music, puja music, shanti music, indian flute, relaxing music"
         thumb = (f"राग {raga_hi}", "शांत बांसुरी")

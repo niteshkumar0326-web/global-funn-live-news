@@ -92,7 +92,7 @@ def run(cmd, tag):
 
 
 def cine(out):
-    """cinematic finishing pass (camera moves, cut punches, film look, SFX) on a finished output folder"""
+    """finishing pass (loudness only, the picture is not touched) on a finished output folder"""
     if os.environ.get("CINE", "1") != "1": return
     try:
         if json.load(open(f"{out}/meta.json", encoding="utf-8")).get("film"): return  # film.py already did camera, grade and sound; a second pass would only soften it
@@ -493,6 +493,13 @@ def render_funncut(spec):
 
 
 def render(spec):
+    """one finished folder, marked as made with the clean sound and picture (redo.py)"""
+    name = _render(spec)
+    if name: import redo; redo.stamp(name)
+    return name
+
+
+def _render(spec):
     if spec["type"] == "funncut": return render_funncut(spec)
     if spec["type"] == "bgm":
         sl = spec["job"].split(":")[1]; nm = next(((c.get("name", "") + " " + c.get("niche", "")).lower() for c in pulse.slots() if c["slot"] == sl), "")
@@ -806,6 +813,15 @@ def drop_jb_raag():
     if n: log("julie channels: BGM music removed from the plan:", n)
 
 
+def redo_loop():
+    """old renders on the plan are made again with the clean sound and picture (redo.py)"""
+    time.sleep(20)
+    while True:
+        try: import redo; redo.tick()
+        except Exception: traceback.print_exc()
+        time.sleep(240)
+
+
 def reviews_only_start():
     """owner 30 Dec: the movie channel becomes a review channel. Once: nothing else of it stays in the render queue, and the
     round that makes its cartoons private starts now instead of within the hour"""
@@ -968,7 +984,7 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "dress": _dress_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "dress": _dress_public(), "redo": _redo_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
 
 
 def _live():
@@ -1103,6 +1119,12 @@ def _dress_public():
         import dress; h = pulse._load("hidden_videos.json", {}).get("done", []); left = {}
         for s, v in pulse.hide_list(): left[s] = left.get(s, 0) + (v not in h)
         return {"channels": dress.info(), "still_to_make_private": left}
+    except Exception as e: return {"error": str(e)[:200]}
+
+
+def _redo_public():
+    """planned videos that are made again with clean sound and picture"""
+    try: import redo; return redo.public()
     except Exception as e: return {"error": str(e)[:200]}
 
 
@@ -1628,7 +1650,9 @@ if __name__ == "__main__":
     sys.stdout = _Tee(sys.stdout)
     try: roman_scripts(); roman_uploaded()
     except Exception as e: log("roman scripts", e)
+    sys.modules["runner"] = sys.modules["__main__"]  # redo.py works with this very process, not with a second copy
     threading.Thread(target=roman_redo, daemon=True).start()
+    threading.Thread(target=redo_loop, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     pulse.start()
     log("studio up on", PORT, "topics", len(topics()))

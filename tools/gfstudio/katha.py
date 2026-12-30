@@ -1,15 +1,15 @@
 """GLOBAL FUNN Katha: devotional series engine (Ramayan / Gita / Aao Mandir Ghumein ...). CPU, free.
 Painted cairo sets (palace, forest, river, ashram, temple, battlefield, hills, town, station) with slow cinematic camera,
 golden-rim silhouettes of characters, sacred symbols, diya/petal particles, info cards with icons (travel, stay, food,
-timings), route cards, shloka cards, AI narration with subtitles and original bansuri/tanpura bed.
+timings), route cards, shloka cards, AI narration with subtitles and a quiet bed.
 python katha.py <episode.py> <out_dir> [channel] [--stills]  -> video.mp4, short.mp4, thumbnail.jpg, meta.json"""
 import os, sys, math, json, importlib, subprocess, datetime
 import numpy as np, cv2, soundfile as sf
 import cairocffi as cairo
 APP = os.environ.get("GF_APP", os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, APP)
 import toon
-from toon import text_surface, tts, sfx, rrect, fill_ink, ellipse, ease, pop, hexc, INK
-SR = 24000; W, H = 1280, 720; FPS = 30
+from toon import text_surface, tts, rrect, fill_ink, ellipse, ease, pop, hexc, INK
+SR = 24000; W, H = 1280, 720; FPS = 30; K = 1.5  # scenes are laid out on 1280x720 and drawn at K times that: real 1920x1080
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 GOLD = (1, .78, .25)
 
@@ -255,25 +255,23 @@ def build(ep, out, stills=False):
         tl.append(dict(t0=t, dur=dur, sc=sc, a=a)); t += dur
     import gc; toon._K = None; gc.collect()  # all lines are spoken: give the voice model's memory back before the encode
     total = t + .5; n = int(total * SR) + SR
-    v = np.zeros(n, np.float32); fx = np.zeros(n, np.float32)
+    v = np.zeros(n, np.float32)
     for e in tl:
         i = int(e["t0"] * SR)
         if e["a"] is not None: v[i:i + len(e["a"])] += e["a"]
-        for k, at in e["sc"].get("sfx", []):
-            s = sfx(k); j = int((e["t0"] + at) * SR); fx[j:j + len(s)] += s[:n - j]
     import bgm
     rng = np.random.default_rng(getattr(ep, "SEED", 1))
     cfg = {"scale": list(bgm.RAGAS[list(bgm.RAGAS)[getattr(ep, "SEED", 1) % len(bgm.RAGAS)]][0]), "sa": 146.8, "bpm": 60, "tabla": False, "rain": False,
            "pal": bgm.PALETTES["bhakti"][0], "petals": 12, "vstyle": "mandala"}
-    bed = bgm.compose("bhakti", total / 60 + .05, rng, cfg).astype(np.float32)
+    bed = bgm.compose("bed", total / 60 + .05, rng, cfg).astype(np.float32)
     if bed.ndim > 1: bed = bed.mean(1)
     bed = np.pad(bed, (0, max(0, n - len(bed))))[:n]
     import voicefx; v = voicefx.clean(v, SR)  # clear documentary narration
-    mix = v + fx * .5 + voicefx.mix_bed(v, bed, SR, 20, 12)
+    mix = v + voicefx.mix_bed(v, bed, SR, 26, 22)
     mix = (mix / max(1e-6, np.abs(mix).max()) * .92).astype(np.float32); sf.write(f"{out}/mix.wav", mix, SR)
     series = getattr(ep, "SERIES", ""); subs = {}
     # Nano Banana bridge: AI scene art for scenes that carry an 'art' prompt (falls back to drawn sets)
-    style = getattr(ep, "ART_STYLE", "cinematic, rich colors, volumetric light, highly detailed, no text, no watermark")
+    style = getattr(ep, "ART_STYLE", "cinematic, rich colors, clear bright light, highly detailed, no text, no watermark")
     arts = {}; vids = {}
     if os.environ.get("GF_NO_AIART") != "1":
         import aiart
@@ -286,10 +284,10 @@ def build(ep, out, stills=False):
             if pr and pr not in arts:
                 p = aiart.fetch(f"{pr}, {style}", 1344, 768, seed=getattr(ep, "SEED", 1) * 100 + i)
                 if p:
-                    im = cv2.resize(cv2.imread(p), (1440, 810), interpolation=cv2.INTER_LANCZOS4)
+                    im = cv2.resize(cv2.imread(p), (2160, 1215), interpolation=cv2.INTER_LANCZOS4); im = cv2.addWeighted(im, 1.35, cv2.GaussianBlur(im, (0, 0), 1.4), -.35, 0)
                     im = cv2.convertScaleAbs(im, alpha=1.06, beta=4)  # light grade
                     bgra = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
-                    arts[pr] = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_RGB24, 1440, 810, 1440 * 4)
+                    arts[pr] = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_RGB24, 2160, 1215, 2160 * 4)
         log_n = sum(1 for e in tl if e["sc"].get("art")); print(f"aiart {len(arts)} images for {log_n} art scenes", flush=True)
 
     def scene_frame(cr, e, tt):
@@ -308,25 +306,19 @@ def build(ep, out, stills=False):
                 ok, fr = vd["cap"].read()
                 if not ok: vd["cap"].release(); vd["cap"] = cv2.VideoCapture(vd["path"]); ok, fr = vd["cap"].read()
                 if ok:
-                    fr = cv2.convertScaleAbs(cv2.resize(fr, (1440, 810)), alpha=1.05, beta=3)
-                    vd["surf"] = cairo.ImageSurface.create_for_data(bytearray(cv2.cvtColor(fr, cv2.COLOR_BGR2BGRA).tobytes()), cairo.FORMAT_RGB24, 1440, 810, 1440 * 4)
+                    fr = cv2.convertScaleAbs(cv2.resize(fr, (2160, 1215), interpolation=cv2.INTER_CUBIC), alpha=1.05, beta=3)
+                    vd["surf"] = cairo.ImageSurface.create_for_data(bytearray(cv2.cvtColor(fr, cv2.COLOR_BGR2BGRA).tobytes()), cairo.FORMAT_RGB24, 2160, 1215, 2160 * 4)
                 art = vd.get("surf")
             if art is not None:
-                cr.save(); cr.translate(640 - 720, 360 - 405); cr.set_source_surface(art, 0, 0); cr.paint(); cr.restore()
+                cr.save(); cr.translate(640 - 720, 360 - 405); cr.scale(1440 / 2160, 1440 / 2160); cr.set_source_surface(art, 0, 0); cr.paint(); cr.restore()
             else:
                 set_draw(cr, sc.get("set", "temple"), tt, px)
             for f in ([] if art is not None else sc.get("figures", [])):
                 figure(cr, f[1], f[2] if len(f) > 2 else 600, f[3] if len(f) > 3 else 1.0, f[0], f[4] if len(f) > 4 else 1, tt)
             cr.restore()
-            for k in range(14):  # floating petals / embers
+            for k in range(14 if art is None else 0):  # floating petals over painted sets only; a real picture stays clear
                 q = (tt * .08 + k / 14) % 1; x = (k * 97 + math.sin(tt + k) * 40) % W; y = q * (H + 80) - 40
                 cr.set_source_rgba(1, .55 + .3 * (k % 2), .3, .55); ellipse(cr, x, y, 7, 4); cr.fill()
-            if art is not None:  # cinematic light: slow god-rays + warm grade
-                cr.save(); cr.translate(250 + 80 * math.sin(tt * .2), -80)
-                for k in range(6):
-                    a = -.9 + k * .32 + .05 * math.sin(tt * .5 + k); cr.move_to(0, 0); cr.arc(0, 0, 1300, a, a + .06); cr.close_path()
-                    cr.set_source_rgba(1, .9, .65, .05 + .03 * math.sin(tt + k)); cr.fill()
-                cr.restore(); cr.set_source_rgba(1, .75, .45, .07); cr.paint()
             if sc.get("symbol") and art is None:
                 sx = 1010 if sc.get("set", "temple") in ("temple", "night", "dusk", "town", "palace", "palace_night", "ashram") else 640
                 symbol(cr, sc["symbol"], sx, 300 if sx == 640 else 330, (.9 if sx == 640 else .75) + .05 * math.sin(tt * 2), tt)
@@ -356,9 +348,6 @@ def build(ep, out, stills=False):
             rrect(cr, 120, 150, 1040, 300, 24); cr.set_source_rgba(.25, .05, .02, .72); cr.fill()
             qs = subs.setdefault(("q", sc["shloka"]), text_surface(sc["shloka"], 50, (255, 220, 120), 4, (60, 10, 0), "RozhaOne-Regular.ttf", maxw=980))
             cr.set_source_surface(qs, 640 - qs.get_width() / 2, 300 - qs.get_height() / 2); cr.paint_with_alpha(ease(lt / .5))
-        cut = min(lt, (lt % 6) if (kind == "scene" and e["dur"] > 9 and lt > 6) else lt)
-        if cut < .22:  # soft golden flash on every cut
-            cr.set_source_rgba(1, .92, .7, .55 * (1 - cut / .22)); cr.paint()
         if sc.get("say") and kind not in ("title", "card", "route"):
             ss = subs.setdefault(("say", sc["say"]), text_surface(sc["say"], 32, (255, 255, 255), 5, (20, 10, 5), maxw=1180))
             yy = H - 20 - ss.get_height(); cr.set_source_rgba(0, 0, 0, .35); rrect(cr, 640 - ss.get_width() / 2 - 12, yy - 6, ss.get_width() + 24, ss.get_height() + 12, 14); cr.fill()
@@ -368,13 +357,12 @@ def build(ep, out, stills=False):
             cr.set_source_surface(bs, 20, 12); cr.paint_with_alpha(.9)
         bb = subs.setdefault("brand", text_surface(ep.CHANNEL, 26, (255, 255, 255), 4, (30, 20, 10)))
         cr.set_source_surface(bb, W - bb.get_width() - 16, 12); cr.paint_with_alpha(.85)
-        g = cairo.RadialGradient(640, 360, 260, 640, 360, 820); g.add_color_stop_rgba(0, 0, 0, 0, 0); g.add_color_stop_rgba(1, 0, 0, 0, .4); cr.set_source(g); cr.paint()
 
     def at(tt): return next((x for x in tl if x["t0"] <= tt < x["t0"] + x["dur"]), tl[-1])
-    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H); cr = cairo.Context(surf)
+    PW, PH = int(W * K), int(H * K); surf = cairo.ImageSurface(cairo.FORMAT_RGB24, PW, PH); cr = cairo.Context(surf); cr.scale(K, K)
     if stills:
         for k, tt in enumerate(np.linspace(.5, total - .5, 12)):
-            scene_frame(cr, at(tt), tt); surf.flush(); cv2.imwrite(f"{out}/still_{k:02d}.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3])
+            scene_frame(cr, at(tt), tt); surf.flush(); cv2.imwrite(f"{out}/still_{k:02d}.jpg", np.ndarray((PH, PW, 4), np.uint8, surf.get_data())[..., :3])
         return total
 
     def enc(path, w, h, wav, up=None, crf="18", ab="256k"):
@@ -387,19 +375,19 @@ def build(ep, out, stills=False):
     is_julie_bhakti = "julie" in str(getattr(ep, "CHANNEL", "")).lower() and "bhakti" in str(getattr(ep, "CHANNEL", "")).lower()
     want_4k = is_julie_bhakti or os.environ.get("GF_4K", "0") == "1"
     out_res = (3840, 2160) if want_4k else (1920, 1080)
-    p = enc(f"{out}/video.mp4", W, H, f"{out}/mix.wav", up=out_res, crf="18" if want_4k else "20", ab="256k" if want_4k else "192k")
+    p = enc(f"{out}/video.mp4", PW, PH, f"{out}/mix.wav", up=out_res if want_4k else None, crf="18" if want_4k else "20", ab="256k" if want_4k else "192k")
     for f in range(int(total * FPS)):
         tt = f / FPS; scene_frame(cr, at(tt), tt); surf.flush(); p.stdin.write(bytes(surf.get_data()))
     p.stdin.close(); p.wait()
     # Short: first ~55 s, 16:9 picture framed in a vertical devotional layout (Full HD 1080x1920)
     s1 = min(total, getattr(ep, "SHORT_LEN", 55)); sf.write(f"{out}/_s.wav", mix[:int(s1 * SR)], SR)
-    vs = cairo.ImageSurface(cairo.FORMAT_RGB24, 720, 1280); vc = cairo.Context(vs)
+    vs = cairo.ImageSurface(cairo.FORMAT_RGB24, 1080, 1920); vc = cairo.Context(vs); vc.scale(1.5, 1.5)
     head = text_surface(getattr(ep, "SHORT_HEAD", ep.TITLE.split("|")[0]), 54, (255, 220, 120), 6, (90, 20, 10), "RozhaOne-Regular.ttf", maxw=660)
-    p = enc(f"{out}/short.mp4", 720, 1280, f"{out}/_s.wav", up=(1080, 1920) if want_4k else None, crf="19")
+    p = enc(f"{out}/short.mp4", 1080, 1920, f"{out}/_s.wav", crf="19")
     for f in range(int(s1 * FPS)):
         tt = f / FPS; scene_frame(cr, at(tt), tt); surf.flush()
         g = cairo.LinearGradient(0, 0, 0, 1280); g.add_color_stop_rgb(0, .3, .05, .03); g.add_color_stop_rgb(1, .6, .22, .04); vc.set_source(g); vc.paint()
-        vc.save(); vc.translate(0, 380); vc.scale(720 / W * 1.25, 720 / W * 1.25); vc.translate(-W * .1, 0); vc.set_source_surface(surf, 0, 0); vc.paint(); vc.restore()
+        vc.save(); vc.translate(0, 380); vc.scale(720 / W * 1.25, 720 / W * 1.25); vc.translate(-W * .1, 0); vc.scale(1 / K, 1 / K); vc.set_source_surface(surf, 0, 0); vc.paint(); vc.restore()
         vc.set_source_surface(head, 360 - head.get_width() / 2, 120); vc.paint()
         cta = _S.setdefault("cta", text_surface("पूरा एपिसोड चैनल पर 🙏", 40, (255, 255, 255), 5, (60, 20, 10)))
         vc.set_source_surface(cta, 360 - cta.get_width() / 2, 1120); vc.paint()
@@ -409,7 +397,7 @@ def build(ep, out, stills=False):
     th = ep.THUMB; tart = th.get("art") or next((e["sc"]["art"] for e in tl if e["sc"].get("art") in arts), None)
     scene_frame(cr, dict(t0=0, dur=4, sc=dict(kind="scene", set=th.get("set", "temple"), art=tart, symbol=th.get("symbol"), figures=th.get("figures", []))), 2.0)
     surf.flush()
-    bg_frame = np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3].copy()
+    bg_frame = cv2.resize(np.ndarray((PH, PW, 4), np.uint8, surf.get_data())[..., :3], (W, H), interpolation=cv2.INTER_AREA)
     used_julie_thumb = False
     if is_julie_bhakti:
         try:
@@ -429,7 +417,7 @@ def build(ep, out, stills=False):
         ts = text_surface(th["text"], 110, (255, 220, 90), 12, (110, 15, 5), "RozhaOne-Regular.ttf", maxw=1150); cr.set_source_surface(ts, 640 - ts.get_width() / 2, 40); cr.paint()
         if th.get("sub"):
             ss = text_surface(th["sub"], 64, (255, 255, 255), 9, (140, 20, 10), maxw=1100); cr.set_source_surface(ss, 640 - ss.get_width() / 2, H - ss.get_height() - 40); cr.paint()
-        surf.flush(); cv2.imwrite(f"{out}/thumbnail.jpg", np.ndarray((H, W, 4), np.uint8, surf.get_data())[..., :3], [cv2.IMWRITE_JPEG_QUALITY, 92])
+        surf.flush(); cv2.imwrite(f"{out}/thumbnail.jpg", cv2.resize(np.ndarray((PH, PW, 4), np.uint8, surf.get_data())[..., :3], (W, H), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 92])
     for fn in ("mix.wav", "_s.wav"):
         try: os.remove(f"{out}/{fn}")
         except FileNotFoundError: pass
