@@ -32,3 +32,9 @@ def test_uploaded_ones_are_made_again_and_can_be_planned(env):
     r.roman_uploaded(); assert r.STATE["roman_todo"] == [f]
     os.makedirs(f"{r.OUT}/fc-{f}"); open(f"{r.OUT}/fc-{f}/video.mp4", "w").write("v"); json.dump({"title": "same title"}, open(f"{r.OUT}/fc-{f}/meta.json", "w"))
     new = P.autoplan("tv", "fc-" + f)[0]; assert P.already_up(new, P.posts()) is None
+
+
+def test_a_web_address_in_a_line_is_allowed(monkeypatch):
+    import funncut, llm
+    monkeypatch.setattr(llm, "ask_json", lambda *a, **k: {"lines": ["शिकायत के लिए cybercrime.gov.in पर जाएँ या तुरंत 1930 पर कॉल करें और बैंक को बताएँ"]})
+    p = {"scenes": [{"say": RO}, {"say": HI * 3}]}; assert funncut.devanagari(p) and "1930" in p["scenes"][0]["say"]

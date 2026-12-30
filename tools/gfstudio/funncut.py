@@ -86,14 +86,15 @@ def devanagari(proj):
             try:
                 d = llm.ask_json("You rewrite Hindi narration for a Hindi text-to-speech voice. Return ONLY JSON.",
                                  "Write each line in natural spoken Hindi in DEVANAGARI script only. Same meaning, same length, same order. English words also in Devanagari "
-                                 "(phone -> फ़ोन, AI -> एआई); numbers stay as digits. No English letters at all.\nLines: " + json.dumps([x["say"] for x in part], ensure_ascii=False)
+                                 "(phone -> फ़ोन, AI -> एआई, cybercrime.gov.in -> साइबरक्राइम डॉट गव डॉट इन); numbers stay as digits. No English letters at all.\nLines: " + json.dumps([x["say"] for x in part], ensure_ascii=False)
                                  + '\nJSON: {"lines": ["..."]}', max_new=6000, prefer=["gemini", "groq", "openrouter"])
                 out = [str(x).strip() for x in (d.get("lines") if isinstance(d, dict) else d) or []]
-                if len(out) == len(part) and all(o and roman_share(o) <= .15 for o in out):
+                if len(out) == len(part) and all(o and roman_share(o) <= .35 for o in out):
                     for x, o in zip(part, out): x["say"] = o[:900]
                     break
             except Exception as e: print("devanagari:", str(e)[:120], flush=True)
-    return not any(roman_share(str(x.get("say") or "")) > .15 for x in proj.get("scenes", []))
+    # a line may keep a web address or a product name; whole lines or a whole script in English letters may not
+    return not is_roman(proj) and not any(roman_share(str(x.get("say") or "")) > .35 for x in proj.get("scenes", []))
 
 
 def clean_project(p):
