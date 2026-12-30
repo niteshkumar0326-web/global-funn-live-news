@@ -628,10 +628,10 @@ def hide_copies():
     public again later stays public. A refused try (daily limit) is repeated the next hour"""
     st = _load("hidden_videos.json", {}); done = st.setdefault("done", []); day = quota_reset().strftime("%Y-%m-%d")
     if st.get("day") != day: st.update(day=day, n=0)
-    left = min(HIDE_ROUND, HIDE_DAY - st["n"]); new = 0
+    left = min(HIDE_ROUND, HIDE_DAY - st["n"]); new = 0; noscope = set()
     for slot, vid in hide_list():
         if left <= new: break
-        if vid in done or not token(slot): continue
+        if vid in done or slot in noscope or not token(slot): continue
         try:
             h = {"Authorization": "Bearer " + access(slot)}
             it = req("https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id=" + vid, headers=h).get("items") or []
@@ -640,7 +640,10 @@ def hide_copies():
             if it[0]["status"].get("privacyStatus") == "public":
                 req("https://www.googleapis.com/youtube/v3/videos?part=status", "PUT", {"id": vid, "status": {**keep, "privacyStatus": "private"}}, headers=h); new += 1
             done.append(vid)
-        except Exception as e: log("hide: later", vid, str(e)[:160]); break
+        except Exception as e:
+            log("hide: later", slot, vid, " ".join(str(e).split())[:200])
+            if "insufficient" not in str(e).lower(): break
+            noscope.add(slot)  # this channel was connected with upload permission only; the others go on
     st["n"] += new; _save("hidden_videos.json", st)
     if new: log("made private:", new, "- still to do:", sum(v not in done for _, v in hide_list()))
 

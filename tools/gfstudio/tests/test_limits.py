@@ -72,3 +72,13 @@ def test_listed_videos_become_private_a_few_at_a_time(env, monkeypatch):
     for _ in range(5): P.hide_copies()
     assert len(puts) == 60 and lst[1][1] not in {p["id"] for p in puts} and len({p["id"] for p in puts}) == 60
     assert puts[0] == {"id": lst[0][1], "status": {"license": "youtube", "privacyStatus": "private"}}
+
+
+def test_channel_without_permission_does_not_block_the_rest(env, monkeypatch):
+    r, P = env; puts = []; P._save("tokens/gf.json", {"refresh_token": "x", "channel_id": "gf"})
+    def req(url, method="GET", data=None, headers=None, **k):
+        if headers["Authorization"] == "Bearer jc": raise RuntimeError("HTTP 403: Request had insufficient authentication scopes.")
+        if method == "PUT": puts.append(data["id"]); return {}
+        return {"items": [{"snippet": {"channelId": "gf"}, "status": {"privacyStatus": "public"}}]}
+    monkeypatch.setattr(P, "req", req); monkeypatch.setattr(P, "access", lambda s: s)
+    P.hide_copies(); assert len(puts) == 20
