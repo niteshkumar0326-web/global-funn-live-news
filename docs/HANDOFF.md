@@ -2,6 +2,13 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-30 10:50 IST - Claude - Full check of the 12 channels; upload limits, thumbnails, duplicates
+- YouTube quota (docs, June 2026): uploads have their own bucket (100 a day); everything else shares 10,000 units, a thumbnail try costs 50. The hourly tries on 9 unverified channels used about 10,800 units a day.
+- Done: a refused thumbnail makes that channel wait 6 h, a quota refusal makes all thumbnails wait for 13:40 IST. `uploadLimitExceeded` now holds only that channel (3 h); before, one channel's limit stopped all 12. `quotaExceeded` still holds all.
+- Done: same title + channel + kind within 30 days is not uploaded again (music excepted). News that waited over 3 h leaves the plan when a new bulletin comes. A reel waiting for Facebook keeps its file. No study music on Global Movie.
+- Verified by phone on 30 Dec: GLOBAL FUNN Tech AI, Global Gaming. YouTube then said "too many attempts"; next ones from 31 Dec, two channels per number.
+- Open: Julie Comedy has the umbrella cartoon twice (59R8bfR5Rno, 1TIh826k1po and Shorts moUzuloeU0c, 4BfJIRoXIxA); owner decides about making one private.
+
 ### 2026-12-29 19:00 IST - Claude - Extra batches moved to the night
 - Done: MORE_HOURS default is now 0:00 and 4:00 IST (was 9:00 and 14:00); the 20:00 batch stays. Why: GitHub fires render.yml every 3-10 hours, not every 10 minutes. From 23 to 29 Dec it woke about 1-4 and 6-9 IST nearly every day, so videos are ready before the day's posting times and rarely wait 8 h, after which the small VPS renders them itself.
 - Next: on 30 Dec about 10:00 IST check that both batches were rendered on GitHub.

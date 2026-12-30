@@ -13,5 +13,7 @@ def test_facebook_limit_pauses_the_page_and_the_post_goes_later(env, monkeypatch
     at = P.now().isoformat(timespec="minutes")
     P._save("posts.json", [{**post, "id": str(i), "status": "uploaded", "uploaded_at": at, "fb_wait": True} for i in range(3)])
     assert not meta.fb_retry_next() and meta.JOBS.empty()
-    P._save("fb_hold.json", {}); assert meta.fb_retry_next() and meta.JOBS.qsize() == 1
+    P._save("fb_hold.json", {}); assert not meta.fb_retry_next()  # the reel file is gone: nothing to send
+    __import__("os").makedirs(P.OUT + "/a", exist_ok=True); open(P.OUT + "/a/s.mp4", "w").write("x")
+    assert meta.fb_retry_next() and meta.JOBS.qsize() == 1
     monkeypatch.setattr(meta, "fb_reel", lambda *a: "ok"); assert meta.share(meta.JOBS.get()) == {"fb_id": "ok", "fb_wait": False}

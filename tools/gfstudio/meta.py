@@ -285,6 +285,7 @@ def fb_retry_next():
     """after the pause, one waiting post (newest first, last 2 days) goes out per round, never a burst"""
     old = (pulse.now() - datetime.timedelta(days=2)).isoformat(timespec="minutes"); held = _fb_hold(); page = {c["slot"]: c.get("fb_page") for c in pulse.slots()}
     todo = [p for p in pulse.posts() if (p.get("fb_wait") or _fb_limited(p.get("fb_error") or "")) and not p.get("fb_id") and p.get("status") == "uploaded" and (p.get("uploaded_at") or "") > old and page.get(p["slot"]) not in held]
+    todo = [p for p in todo if p.get("kind") not in ("short", "bgm_short") or os.path.exists(f"{pulse.OUT}/{p['src']}")]  # the reel file is gone: nothing to send
     if todo: JOBS.put(max(todo, key=lambda p: p["uploaded_at"])); return True
 
 

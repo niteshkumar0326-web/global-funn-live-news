@@ -496,6 +496,8 @@ def cleanup(days=None, uploaded_only=False):
     cut = time.time() - (KEEP_DAYS if days is None else days) * 86400; ps = pulse.posts(); top = lambda p: p.get("src", "").split("/")[0]
     keep = {top(p) for p in ps if p["status"] in ("scheduled", "due", "uploading")}; up = {top(p) for p in ps if p["status"] == "uploaded"}
     thumb = {top(p) for p in ps if p["status"] == "uploaded" and p.get("thumb_note")}
+    two = (now() - datetime.timedelta(days=2)).isoformat(timespec="minutes")  # a reel still waiting for Facebook keeps its file (meta.fb_retry_next tries for 2 days)
+    keep |= {top(p) for p in ps if p["status"] == "uploaded" and p.get("fb_wait") and not p.get("fb_id") and (p.get("uploaded_at") or "") > two}
     for d in glob.glob(OUT + "/bgm-*") + glob.glob(OUT + "/show-*") + glob.glob(OUT + "/fc-*"):
         b = os.path.basename(d)
         if os.path.getmtime(d) >= cut or b in keep or (uploaded_only and b not in up): continue
@@ -785,6 +787,7 @@ def worker():
                         if c["name"].strip().lower() in {v["name"] for v in NEW_KINDS.values()}: pre = new_channel_music(c["name"], today)  # newer channels: music only where NEW_MUSIC says so
                         if "julie" in nm and str(pulse.settings().get("jb_raag") or "off").lower() not in ("on", "1", "yes"):
                             pre = ""  # owner 24 Dec night: no BGM/raag music on Julie's channels — Bhakti and Comedy get real videos and reels only
+                        if "movie" in nm: pre = ""  # owner 30 Dec: every channel only its own kind of video; study music does not belong on the film channel
                         if pre:
                             for k in range(n_bgm): STATE["queue"].append(f"bgm:{c['slot']}:{today}:{k}:{pre}")
                     try: cleanup()

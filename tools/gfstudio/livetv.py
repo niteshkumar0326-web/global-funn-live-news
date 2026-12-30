@@ -1,7 +1,7 @@
 """GLOBAL FUNN Live News on the engine: runs the bulletin maker (tools/live_vps/maker_v3.py, 30-min rolling film-style
 bulletin from the newsdesk) and the YouTube Live streamer as supervised child processes. The stream key is saved in
 CreatorPulse Settings (yt_stream_key) and handed to the streamer only through its environment — never logged or shown."""
-import os, sys, time, json, glob, threading, subprocess
+import os, sys, time, json, glob, threading, subprocess, datetime
 import pulse
 
 LIVE = os.path.join(pulse.DATA, "live"); SRC = os.environ.get("LIVE_SRC", "/tmp/repo/tools/live_vps")
@@ -134,6 +134,9 @@ def upload_bulletin():
             "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
             chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
     desc = with_sources(desc, fr.get("srcs") or [])
+    late = (pulse.now() - datetime.timedelta(hours=3)).isoformat(timespec="minutes")
+    for p in pulse.posts():  # news held back by a YouTube limit is old by now: the new bulletin takes its place
+        if str(p.get("src", "")).startswith("news-") and p["status"] == "scheduled" and (p.get("created") or "9") < late: pulse.del_post(p["id"]); log("old news taken off the plan", p["src"])
     pulse.add_post({"slot": slot, "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
                     "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})

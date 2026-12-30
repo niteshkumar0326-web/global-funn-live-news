@@ -226,8 +226,25 @@ def on_video_made(vid, only=None):
 
 
 # ---------------- Uploader ----------------
+THUMB_HOLD_H = 6
+
+
+def quota_reset():
+    """YouTube counts its daily limits from midnight Pacific; 13:40 IST is safely after it"""
+    r = now().replace(hour=13, minute=40, second=0, microsecond=0)
+    return r if r > now() else r + datetime.timedelta(days=1)
+
+
+def thumb_hold(slot, until=None):
+    """no thumbnail tries for this channel ("*" = all) before this time: a refused try costs 50 of the 10,000 daily units"""
+    h = {k: v for k, v in _load("thumb_hold.json", {}).items() if v > now().isoformat()}
+    if until is not None: h.pop(slot, None); h.update({slot: until.isoformat()} if until else {}); _save("thumb_hold.json", h)
+    return slot in h or "*" in h
+
+
 def set_thumb(slot, vid, thumb):
     """custom thumbnail of an uploaded video; returns "" or why it was refused (403 = the channel's phone number is not verified yet)"""
+    if thumb_hold(slot): return "thumbnail baad mein lagega: YouTube ne is channel ko abhi mana kiya hai (phone verify: youtube.com/verify) ya aaj ki limit poori hai"
     try:
         con = http.client.HTTPSConnection("www.googleapis.com", timeout=120)
         with open(f"{OUT}/{thumb}", "rb") as f: data = f.read()
@@ -236,6 +253,9 @@ def set_thumb(slot, vid, thumb):
         r = con.getresponse(); b = r.read(); con.close()
         if r.status == 200: return ""
         log("thumbnail refused", slot, vid, r.status, b[:200])
+        if r.status == 403 and b"quota" in b.lower():
+            thumb_hold("*", quota_reset()); return "thumbnail nahi laga: aaj ki YouTube limit poori, kal apne aap lagega"
+        if r.status == 403: thumb_hold(slot, now() + datetime.timedelta(hours=THUMB_HOLD_H))
         if r.status == 403: return "thumbnail nahi laga (403): youtube.com/verify par is channel ka phone number verify kijiye, phir apne aap lag jayega"
         return f"thumbnail nahi laga ({r.status}): apne aap dobara try hoga"
     except Exception as e: return f"thumbnail nahi laga: {e}"
@@ -246,7 +266,7 @@ def thumb_retry(days=14):
     old = (now() - datetime.timedelta(days=days)).isoformat(timespec="minutes"); stop = set(); done = 0
     todo = [p for p in posts() if p["status"] == "uploaded" and p.get("thumb_note") and p.get("yt_id") and p.get("thumb") and (p.get("uploaded_at") or "") > old]
     for p in todo:
-        if p["slot"] in stop or not token(p["slot"]) or not os.path.exists(f"{OUT}/{p['thumb']}"): continue
+        if p["slot"] in stop or thumb_hold(p["slot"]) or not token(p["slot"]) or not os.path.exists(f"{OUT}/{p['thumb']}"): continue
         note = set_thumb(p["slot"], p["yt_id"], p["thumb"])
         if note: stop.add(p["slot"])
         else: done += 1; log("thumbnail set later", p["slot"], p["yt_id"])
@@ -278,7 +298,7 @@ def upload(p):
                 {"Authorization": "Bearer " + tok, "Content-Type": "application/json; charset=UTF-8",
                  "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
     r = con.getresponse(); body = r.read()
-    if r.status != 200: raise RuntimeError(f"upload start fail {r.status}: {body[:400]!r}")
+    if r.status != 200: raise RuntimeError(f"upload start fail {r.status}: {body[:1200]!r}")
     loc = urllib.parse.urlparse(r.getheader("Location")); con.close()
     start, CH, res = 0, 8 * 1024 * 1024, None
     with open(path, "rb") as f:
@@ -297,7 +317,7 @@ def upload(p):
                 rg = r.getheader("Range"); start = int(rg.split("-")[1]) + 1 if rg else start
             elif r.status in (200, 201):
                 res = json.loads(body); break
-            else: raise RuntimeError(f"upload fail {r.status}: {body[:400]!r}")
+            else: raise RuntimeError(f"upload fail {r.status}: {body[:1200]!r}")
     if not res: raise RuntimeError("upload adhoora raha")
     vid = res["id"]
     if p["kind"] not in ("short", "bgm_short") and p.get("thumb") and os.path.exists(f"{OUT}/{p['thumb']}"):
@@ -306,10 +326,30 @@ def upload(p):
     return vid
 
 
-QUOTA = {"until": datetime.datetime(2000, 1, 1, tzinfo=IST)}
-try:  # the quota hold survives restarts, so a restart never fires held uploads early
-    QUOTA["until"] = datetime.datetime.fromisoformat(_load("quota.json", {}).get("until", "2000-01-01T00:00+05:30"))
+QUOTA = {"until": datetime.datetime(2000, 1, 1, tzinfo=IST), "slots": {}}  # until = all channels; slots = one channel's own upload limit
+try:  # the hold survives restarts, so a restart never fires held uploads early
+    _q = _load("quota.json", {})
+    if _q.get("v") == 2: QUOTA = {"until": datetime.datetime.fromisoformat(_q["until"]), "slots": {k: datetime.datetime.fromisoformat(v) for k, v in _q.get("slots", {}).items()}}
 except Exception: pass
+
+
+def upload_hold(slot, msg):
+    """YouTube refused an upload because of a limit. uploadLimitExceeded is that one channel's own limit: only it waits (3 h);
+    quotaExceeded is the app's daily limit: every channel waits for the reset; rateLimitExceeded: a short pause"""
+    if "uploadLimitExceeded" in msg: QUOTA["slots"][slot] = t = now() + datetime.timedelta(hours=3); who = "channel " + slot
+    elif "quotaExceeded" in msg: QUOTA["until"] = t = quota_reset(); who = "all channels"
+    else: QUOTA["until"] = t = now() + datetime.timedelta(minutes=15); who = "all channels (too fast)"
+    try: _save("quota.json", {"v": 2, "until": QUOTA["until"].isoformat(), "slots": {k: v.isoformat() for k, v in QUOTA["slots"].items()}})
+    except Exception: pass
+    log("upload limit:", who, "wait till", t.strftime("%d %b %H:%M"), msg[:300]); return t
+
+
+def already_up(p, ps):
+    """the same video (same title, channel and kind) went up in the last 30 days; music titles repeat on purpose"""
+    if str(p.get("kind", "")).startswith("bgm"): return None
+    old = (now() - datetime.timedelta(days=30)).isoformat(timespec="minutes"); t = (p.get("title") or "").strip()
+    return next((x for x in ps if x["id"] != p["id"] and x["status"] == "uploaded" and x["slot"] == p["slot"] and x.get("kind") == p.get("kind")
+                 and (x.get("title") or "").strip() == t and (x.get("uploaded_at") or "") > old), None) if t else None
 
 
 def publisher():
@@ -321,12 +361,14 @@ def publisher():
                 for p in sorted(ps, key=lambda x: x.get("publish_at", "")):
                     if p["status"] == "scheduled" and datetime.datetime.fromisoformat(p["publish_at"]).replace(tzinfo=IST) <= t:
                         if settings().get("mode") == "api" and token(p["slot"]):
-                            if t < QUOTA["until"]: continue  # daily YouTube quota used up: wait for reset, keep order
+                            if t < QUOTA["until"] or t < QUOTA["slots"].get(p["slot"], t): continue  # a YouTube limit: wait, keep order
+                            dup = already_up(p, ps)
+                            if dup: p.update(status="failed", error=f"yahi video pehle ja chuka hai (youtu.be/{dup.get('yt_id')}), dobara nahi bheja"); log("duplicate, not uploaded", p["id"], p["title"][:60]); continue
                             p["status"] = "uploading"; due = dict(p)
                         else: p["status"] = "due"; p["note"] = "Samay ho gaya — download karke YouTube Studio se upload kijiye"
                         break
                 _save("posts.json", ps)
-            if due:
+            if due and due["status"] == "uploading":
                 upd = {}
                 try:
                     vid = upload(due); upd = {"status": "uploaded", "yt_id": vid, "uploaded_at": now().isoformat(timespec="minutes"),
@@ -338,12 +380,8 @@ def publisher():
                 except Exception as e:
                     msg = str(e)
                     if "quotaExceeded" in msg or "uploadLimitExceeded" in msg or "rateLimitExceeded" in msg:
-                        r = now().replace(hour=13, minute=40, second=0, microsecond=0)  # quota resets at midnight Pacific
-                        QUOTA["until"] = r if r > now() else r + datetime.timedelta(days=1)
-                        try: _save("quota.json", {"until": QUOTA["until"].isoformat()})
-                        except Exception: pass
+                        upload_hold(due["slot"], msg)
                         upd = {"status": "scheduled", "note": "Aaj ki YouTube upload limit poori — limit reset hone par apne aap upload hoga"}
-                        log("quota hit, hold till", QUOTA["until"])
                     else:
                         upd = {"status": "failed", "error": msg[:400]}; log("upload fail", due["id"], e)
                 with LOCK:
