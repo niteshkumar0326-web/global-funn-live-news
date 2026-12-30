@@ -1312,6 +1312,7 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/remote/claim": return self.remote_claim()
         if p == "/api/remote/peek": return self.remote_peek()
         if p == "/api/remote/art": return self.remote_art()
+        if p == "/api/pictures": return self.pictures()
         if p in ("/", "/api/status"): return self.j(200, status())
         if p == "/api/art_thumb": return self.art_thumb()
         if p == "/api/preview": return self.preview()
@@ -1570,6 +1571,17 @@ class H(SimpleHTTPRequestHandler):
         if not os.path.exists(f): return self.j(404, {"error": "no image"})
         from PIL import Image; import io
         im = Image.open(f); im.thumbnail((640, 640)); b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=82); b = b.getvalue()
+        self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def pictures(self):
+        """the 6 newest pictures of our own factory on one sheet, to look at their quality; ?n=0..5 = one of them in full size"""
+        import cv2, numpy as np
+        fs = sorted(glob.glob((os.environ.get("GF_AIART") or os.path.join(DATA, "aiart")) + "/f_*.jpg"), key=os.path.getmtime)
+        fs = [f for f in fs if not f.endswith(".x4.jpg")][-6:]; n = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("n") or [""])[0]
+        if not fs: return self.j(404, {"error": "no pictures"})
+        if n.isdigit() and int(n) < len(fs): b = open(fs[int(n)], "rb").read()
+        else:
+            t = [cv2.resize(cv2.imread(f), (784, 448), interpolation=cv2.INTER_AREA) for f in fs]; t += [np.zeros_like(t[0])] * (6 - len(t))
+            b = cv2.imencode(".jpg", np.vstack([np.hstack(t[i:i + 2]) for i in (0, 2, 4)]), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
         self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def remote_art(self):
         """our own factory image for a GitHub render (GitHub-signed token only)"""

@@ -66,10 +66,22 @@ pipe.vae.to(torch.float32); pipe.set_progress_bar_config(disable=True); kept = [
 real = pipe.vae.decode  # the pictures are opened only after the big model has left the GPU: both together do not fit in 15 GB
 def keep(z, *a, **k): kept.append(z.detach().to("cpu", torch.float32)); return (torch.zeros(1, 3, 16, 16),)
 pipe.vae.decode = keep; ids = []; t1 = time.time()
+def draw(j, e, dt):
+    e = [x.to("cuda", dt) for x in e] if isinstance(e, list) else e.to("cuda", dt)
+    with torch.no_grad(): pipe(prompt=None, prompt_embeds=e, width=j["w"] // 32 * 32, height=j["h"] // 32 * 32, generator=torch.Generator("cpu").manual_seed(int(j.get("seed", 1))), **KW)
+    return kept[-1].flatten()
+dt = bf  # a T4 only imitates bf16; fp16 is several times faster but can overflow: use it only if it draws the same picture
+if len(part) > 3:
+    try:
+        a = draw(part[0], emb[0], bf); t2 = time.time(); pipe.transformer.to(torch.float16); b = draw(part[0], emb[0], torch.float16); t3 = time.time()
+        b2 = draw(part[0], emb[0], torch.float16); c = float(torch.nn.functional.cosine_similarity(a, b, dim=0)); print(name, "fp16 test: same", round(c, 4), "bf16", round(t2 - t1), "s, fp16", round(time.time() - t3), "s", flush=True)
+        if torch.isfinite(b).all() and c > .97 and time.time() - t3 < .8 * (t2 - t1): dt = torch.float16
+        else: raise ValueError("bf16 kept")
+    except Exception as x: print(name, "fp16 off:", str(x)[:120], flush=True); pipe.transformer = None; gc.collect(); torch.cuda.empty_cache(); pipe = P.from_pretrained(R, text_encoder=None, tokenizer=None, torch_dtype=bf, low_cpu_mem_usage=True).to("cuda"); pipe.vae.to(torch.float32); pipe.set_progress_bar_config(disable=True); real = pipe.vae.decode; pipe.vae.decode = keep
+kept.clear(); t1 = time.time()
 for j, e in zip(part, emb):
     if time.time() > stop: print(name, "time up", flush=True); break
-    e = [x.to("cuda") for x in e] if isinstance(e, list) else e.to("cuda")
-    with torch.no_grad(): pipe(prompt=None, prompt_embeds=e, width=j["w"] // 32 * 32, height=j["h"] // 32 * 32, generator=torch.Generator("cpu").manual_seed(int(j.get("seed", 1))), **KW)
+    draw(j, e, dt)
     ids.append(j["id"])
     if len(ids) in (1, 5, 40): print(name, len(ids), "drawn", round((time.time() - t1) / len(ids), 1), "s each, memory", round(torch.cuda.max_memory_allocated() / 1e9, 1), "GB", flush=True)
     if len(ids) == 1 and not torch.isfinite(kept[0]).all(): raise SystemExit(name + " gives broken pictures")
