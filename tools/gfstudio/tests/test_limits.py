@@ -56,3 +56,14 @@ def test_reel_waiting_for_facebook_keeps_its_file(env):
         P.add_post({"slot": "gf", "kind": "short", "src": n + "/short.mp4", "title": n, "status": "uploaded", "uploaded_at": now, "fb_wait": wait})
     r.cleanup(days=1, uploaded_only=True)
     assert os.path.exists(f"{r.OUT}/fc-w/short.mp4") and not os.path.exists(f"{r.OUT}/fc-d")
+
+
+def test_only_the_second_copy_becomes_private(env, monkeypatch):
+    r, P = env; calls = []; ok = {"on": False}
+    def req(url, method="GET", data=None, headers=None, **k):
+        if not ok["on"]: raise RuntimeError("quotaExceeded")
+        calls.append((method, data)); return {"items": [{"snippet": {"channelId": "jc"}, "status": {"privacyStatus": "public", "license": "youtube", "uploadStatus": "processed"}}]}
+    monkeypatch.setattr(P, "req", req); monkeypatch.setattr(P, "access", lambda s: "t")
+    P.hide_copies(); assert not calls
+    ok["on"] = True; P.hide_copies(); P.hide_copies()
+    assert [c[1] for c in calls if c[0] == "PUT"] == [{"id": v, "status": {"license": "youtube", "privacyStatus": "private"}} for _, v in P.HIDE_COPIES]

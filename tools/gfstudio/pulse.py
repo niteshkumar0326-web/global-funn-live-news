@@ -614,6 +614,27 @@ def fix_video(slot, vid, title=None, desc=None, tags=None):
     log("doctor fixed", slot, vid); return {"ok": True, "title": r.get("snippet", {}).get("title")}
 
 
+# Second copies of a video the owner asked to hide (30 Dec, Julie Comedy umbrella cartoon). Private, never deleted: he can make them public again.
+HIDE_COPIES = [("jc", "1TIh826k1po"), ("jc", "4BfJIRoXIxA")]
+
+
+def hide_copies():
+    """once per listed video: public -> private, every other status field stays. A refused try (daily limit) is repeated later"""
+    done = _load("hidden_copies.json", [])
+    for slot, vid in HIDE_COPIES:
+        if vid in done or not token(slot): continue
+        try:
+            h = {"Authorization": "Bearer " + access(slot)}
+            it = req("https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id=" + vid, headers=h).get("items") or []
+            if not it or it[0]["snippet"]["channelId"] != token(slot).get("channel_id"): log("hide copy: not on this channel, left alone", slot, vid); done.append(vid); continue
+            st = {k: v for k, v in it[0]["status"].items() if k in ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")}
+            if it[0]["status"].get("privacyStatus") == "public":
+                req("https://www.googleapis.com/youtube/v3/videos?part=status", "PUT", {"id": vid, "status": {**st, "privacyStatus": "private"}}, headers=h)
+            done.append(vid); log("second copy made private", slot, vid)
+        except Exception as e: log("hide copy: later", vid, str(e)[:160]); break
+    _save("hidden_copies.json", done)
+
+
 def start():
     threading.Thread(target=publisher, daemon=True).start()
     try:

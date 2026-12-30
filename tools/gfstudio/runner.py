@@ -751,6 +751,8 @@ def worker():
                     STATE["thumb_chk"] = time.time()
                     try: pulse.thumb_retry()
                     except Exception as e: log("thumb retry", e)
+                    try: pulse.hide_copies()
+                    except Exception as e: log("hide copies", e)
                 try: more_for_new_channels(today)
                 except Exception as e: log("second batch", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
