@@ -2,7 +2,7 @@
 # Model 1: FLUX.2-klein-4B, model 2: Z-Image-Turbo (both Apache-2.0, open download, commercial use OK), one copy per GPU:
 # text read first, then the picture model in bf16 (fp16 overflows) and the VAE in fp32 (a T4 has no bf16 convolutions).
 # Model 3 (only if both fail): SDXL base + SDXL-Lightning 4-step (OpenRAIL++). FLUX.1-schnell went behind a login in 2026.
-# CFG (filled by images.py): {"jobs": [{"id": "<key>", "prompt": "...", "w": 1568, "h": 896, "seed": 1}], "max_min": 150}
+# CFG (filled by images.py): {"jobs": [{"id": "<key>", "prompt": "...", "w": 1568, "h": 896, "seed": 1}], "max_min": 150, "sdxl": false}
 CFG = {}  # <-- filled by images.py
 import os, sys, json, re, subprocess, time, glob, traceback
 W = "/kaggle/working"; OUT = f"{W}/img"; os.makedirs(OUT, exist_ok=True)
@@ -43,6 +43,14 @@ WORKER = r"""
 import sys, json, time, os, gc, torch, numpy as np
 from PIL import Image
 name, part, out, stop = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3], float(sys.argv[4])
+import torch.nn.functional as F
+_sdpa = F.scaled_dot_product_attention
+def sdpa(query, key, value, attn_mask=None, *a, **kw):
+    # a T4 has no memory-saving attention for bf16 and takes the plain way (3.2 GB a step); in fp32 it has one
+    if query.dtype != torch.bfloat16: return _sdpa(query, key, value, attn_mask, *a, **kw)
+    m = attn_mask.float() if attn_mask is not None and attn_mask.is_floating_point() else attn_mask
+    return _sdpa(query.float(), key.float(), value.float(), m, *a, **kw).to(torch.bfloat16)
+F.scaled_dot_product_attention = torch.nn.functional.scaled_dot_product_attention = sdpa
 from diffusers import Flux2KleinPipeline, ZImagePipeline
 P, R, KW = {"flux2-klein": (Flux2KleinPipeline, "black-forest-labs/FLUX.2-klein-4B", dict(num_inference_steps=4, guidance_scale=1.0)),
             "z-image": (ZImagePipeline, "Tongyi-MAI/Z-Image-Turbo", dict(num_inference_steps=9, guidance_scale=0.0))}[name]
@@ -54,19 +62,27 @@ with torch.no_grad():
         e = e[0]; emb.append([x.cpu() for x in e] if isinstance(e, list) else e.cpu())
 del te; gc.collect(); torch.cuda.empty_cache(); print(name, "text read", round(time.time() - t), "s", flush=True)
 pipe = P.from_pretrained(R, text_encoder=None, tokenizer=None, torch_dtype=bf, low_cpu_mem_usage=True).to("cuda")
-pipe.vae.to(torch.float32); dec = pipe.vae.decode; pipe.vae.decode = lambda z, *a, **k: dec(z.to(torch.float32), *a, **k); pipe.set_progress_bar_config(disable=True)
-bad = n = 0; t1 = time.time()
+pipe.vae.to(torch.float32); pipe.set_progress_bar_config(disable=True); kept = []
+real = pipe.vae.decode  # the pictures are opened only after the big model has left the GPU: both together do not fit in 15 GB
+def keep(z, *a, **k): kept.append(z.detach().to("cpu", torch.float32)); return (torch.zeros(1, 3, 16, 16),)
+pipe.vae.decode = keep; ids = []; t1 = time.time()
 for j, e in zip(part, emb):
     if time.time() > stop: print(name, "time up", flush=True); break
     e = [x.to("cuda") for x in e] if isinstance(e, list) else e.to("cuda")
-    with torch.no_grad(): im = pipe(prompt=None, prompt_embeds=e, width=j["w"] // 32 * 32, height=j["h"] // 32 * 32, generator=torch.Generator("cpu").manual_seed(int(j.get("seed", 1))), **KW).images[0]
-    a = np.asarray(im).astype(np.float32)
-    if a.mean() > 8 and a.std() > 12:
-        im.convert("RGB").save(out + "/tmp_" + j["id"] + ".jpg", quality=95, subsampling=0); os.replace(out + "/tmp_" + j["id"] + ".jpg", out + "/" + j["id"] + ".jpg"); n += 1
-        if n in (1, 5, 20, 60): print(name, n, "pictures", round((time.time() - t1) / n, 1), "s each, memory", round(torch.cuda.max_memory_allocated() / 1e9, 1), "GB", flush=True)
-    else:
-        bad += 1; print(name, "blank picture", j["id"], flush=True)
-        if bad >= 3 and not n: raise SystemExit("only blank pictures")
+    with torch.no_grad(): pipe(prompt=None, prompt_embeds=e, width=j["w"] // 32 * 32, height=j["h"] // 32 * 32, generator=torch.Generator("cpu").manual_seed(int(j.get("seed", 1))), **KW)
+    ids.append(j["id"])
+    if len(ids) in (1, 5, 40): print(name, len(ids), "drawn", round((time.time() - t1) / len(ids), 1), "s each, memory", round(torch.cuda.max_memory_allocated() / 1e9, 1), "GB", flush=True)
+    if len(ids) == 1 and not torch.isfinite(kept[0]).all(): raise SystemExit(name + " gives broken pictures")
+vae = pipe.vae; pipe.transformer = None; gc.collect(); torch.cuda.empty_cache(); n = 0; t1 = time.time()
+for i, z in zip(ids, kept):
+    with torch.no_grad():
+        try: x = real(z.to("cuda"), return_dict=False)[0]
+        except torch.OutOfMemoryError: torch.cuda.empty_cache(); vae.enable_tiling(); x = real(z.to("cuda"), return_dict=False)[0]
+    a = ((x[0].clamp(-1, 1) + 1) * 127.5).permute(1, 2, 0).cpu().numpy(); del x
+    if np.isfinite(a).all() and a.mean() > 8 and a.std() > 12:
+        Image.fromarray(a.astype(np.uint8)).save(out + "/tmp_" + i + ".jpg", quality=95, subsampling=0); os.replace(out + "/tmp_" + i + ".jpg", out + "/" + i + ".jpg"); n += 1
+    else: print(name, "blank picture", i, flush=True)
+print(name, n, "opened", round(time.time() - t1), "s", flush=True)
 """
 
 
@@ -80,7 +96,7 @@ def run_new(name):
     log(name, "downloaded")
     for i in range(g):
         json.dump([dict(j, prompt=indian(j["prompt"])) for j in todo[i::g]], open(f"{W}/part{i}.json", "w"))
-        ps.append(subprocess.Popen([sys.executable, f"{W}/worker.py", name, f"{W}/part{i}.json", OUT, str(T0 + (CFG.get("max_min", 150) - 4) * 60)], env={**os.environ, "CUDA_VISIBLE_DEVICES": str(i)}, stdout=open(f"{W}/w{i}.txt", "w"), stderr=subprocess.STDOUT))
+        ps.append(subprocess.Popen([sys.executable, f"{W}/worker.py", name, f"{W}/part{i}.json", OUT, str(T0 + (CFG.get("max_min", 150) - 14) * 60)], env={**os.environ, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "CUDA_VISIBLE_DEVICES": str(i)}, stdout=open(f"{W}/w{i}.txt", "w"), stderr=subprocess.STDOUT))
         time.sleep(45)  # not both copies in the main memory at once
     for i, p in enumerate(ps):
         p.wait(); lines = [l for l in open(f"{W}/w{i}.txt", errors="replace").read().replace("\r", "\n").splitlines() if l.strip()]
@@ -116,7 +132,7 @@ try:
         if len(done) < len(jobs) and left_min() > 15:
             try: run_new(m)
             except Exception: log(m, "failed:", traceback.format_exc()[-1500:])
-    if len(done) < len(jobs) * .5 and left_min() > 10:
+    if CFG.get("sdxl") and len(done) < len(jobs) * .5 and left_min() > 10:  # weak model: only when a video has waited more than a day
         try: run_sdxl()
         except Exception: log("sdxl failed:", traceback.format_exc()[-1500:])
 except Exception:

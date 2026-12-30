@@ -92,7 +92,7 @@ def wanted():
         for r in sorted(jobs, key=lambda r: r["t"]):
             for p in missing(r["spec"])[0]: add(p)
     except Exception: traceback.print_exc()
-    urgent = len(out); used = set(); songs_made = set()
+    urgent = len(out); _PEND["oldest"] = max([time.time() - r.get("since", time.time()) for r in jobs if missing(r["spec"])[0]] or [0]) if urgent else 0; used = set(); songs_made = set()
     try: used = set((json.load(open(pulse.DATA + "/studio_state.json")).get("katha_used") or {}).values())
     except Exception: pass
     try:
@@ -118,16 +118,21 @@ def week_id(): y, w, _ = datetime.date.today().isocalendar(); return f"{y}w{w:02
 def tick():
     s = st()
     if not movie.creds(): return
+    if not s.get("weak_out"):  # 30 Dec: the first two runs fell back to the weak model; those pictures are made again
+        at = (s["jobs"].get("gf-img-20261230-13") or {}).get("at")
+        for f in glob.glob(f"{aiart.CACHE}/f_*.jpg") if at else []:
+            if os.path.getmtime(f) > at: os.remove(f)
+        s["weak_out"] = True; save(s)
     for slug, j in list(s["jobs"].items()):
         if j["state"] in ("done", "failed"): continue
         k = movie.status(slug)
         if k == "complete":
             d = f"/tmp/imgfetch/{slug}"; shutil.rmtree(d, ignore_errors=True); movie.fetch(slug, d, r"\.(jpg|json|txt)$")
-            n = 0
-            for f in glob.glob(f"{d}/**/f_*.jpg", recursive=True):
-                shutil.move(f, f"{aiart.CACHE}/{os.path.basename(f)}"); n += 1
-            info = {}
+            n = 0; info = {}
             for f in glob.glob(f"{d}/**/done.json", recursive=True): info = json.load(open(f))
+            for f in glob.glob(f"{d}/**/f_*.jpg", recursive=True):
+                if info.get("engine") not in NEW and not j.get("sdxl"): continue
+                shutil.move(f, f"{aiart.CACHE}/{os.path.basename(f)}"); n += 1
             for f in glob.glob(f"{d}/**/run_log.txt", recursive=True):
                 j["log"] = "\n".join(l for l in open(f, errors="replace").read().splitlines() if " ok " not in l)[-2500:]
             j.update(state="done", got=n, engine=info.get("engine"), minutes=info.get("minutes"))
@@ -140,13 +145,14 @@ def tick():
     budget = float(pulse.settings().get("img_week_min") or 1300); spent = s["week"].get(week_id(), 0)
     if spent >= budget - 20 or (movie_busy() and datetime.datetime.now().hour < 23): return
     today = datetime.date.today().isoformat(); mine = [j for j in s["jobs"].values() if j.get("day") == today]
-    if len(mine) >= 24 or sum(j["state"] == "failed" or j.get("got") == 0 for j in mine) >= 4: return  # a broken day must not burn the weekly GPU time
+    if len(mine) >= 24 or sum(j["state"] == "failed" or j.get("got") == 0 for j in mine) >= 8: return  # a broken day must not burn the weekly GPU time
     todo = wanted()[:MAX_JOB]; urgent = _PEND.get("urgent", 0)
     if not todo or (not urgent and len(todo) < 6): return
     if not any(j.get("engine") in NEW for j in s["jobs"].values()): todo = todo[:40]  # first run of the new models: short, so its result shows soon
     slug = f"gf-img-{today.replace('-', '')}-{len(s['jobs']) % 1000}"
-    movie.push(slug, {"jobs": todo, "max_min": int(min(170, budget - spent))}, gpu=True, kernel="images/img_kernel.py", marker="CFG = {}  # <-- filled by images.py")
-    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "urgent": min(urgent, len(todo)), "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
+    old = urgent and _PEND.get("oldest", 0) > 24 * 3600
+    movie.push(slug, {"jobs": todo, "max_min": int(min(170, budget - spent)), "sdxl": bool(old)}, gpu=True, kernel="images/img_kernel.py", marker="CFG = {}  # <-- filled by images.py")
+    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "sdxl": bool(old), "urgent": min(urgent, len(todo)), "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
 
 
 def worker():

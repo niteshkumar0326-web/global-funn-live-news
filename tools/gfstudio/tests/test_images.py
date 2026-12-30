@@ -38,8 +38,8 @@ def test_last_way_out_and_drawn_videos(im):
 def test_first_run_is_short_and_failures_stop(im, monkeypatch):
     images, aiart, r, tmp = im; sent = []; monkeypatch.setattr(images.movie, "push", lambda s, c, **k: sent.append(c)); monkeypatch.setattr(images.movie, "status", lambda s: "error")
     r.STATE["remote"] = {"fc:x1": {"spec": spec(60), "status": "waiting", "t": 1, "tries": 0}}
-    for _ in range(12): images.tick()
-    assert len(sent[0]["jobs"]) == 40 and len(sent) == 4
+    for _ in range(20): images.tick()
+    assert len(sent[0]["jobs"]) == 40 and len(sent) == 8
 
 
 def test_no_soft_picture_when_sharp_is_asked(im, monkeypatch):
