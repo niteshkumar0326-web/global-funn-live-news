@@ -245,7 +245,7 @@ function channels(){
   M(`<div class="card"><h2>📺 Channels</h2><p class="mut">Jitne chahein channel jodiye. Har channel ka maalik ek baar "Connect" karke Google par Allow dabaye.</p>
    ${S.channels.map(c=>`<div class="vid">${c.thumb?`<img src="${esc(c.thumb)}" style="width:48px;border-radius:50%;aspect-ratio:1">`:'<div style="width:48px;height:48px;border-radius:50%;background:var(--card2)"></div>'}
      <div style="flex:1"><b>${esc(c.name)}</b><div class="mut">${c.connected?"✅ "+esc(c.yt_title):"❌ Connect nahi"} · ${esc(c.niche||"")} ${c.autoplan?"· ⚡ auto-plan":""}</div></div>
-     ${c.connected?`<button class="btn g s" onclick='disc(${JSON.stringify(c.slot)})'>Disconnect</button>`:`<button class="btn s" onclick='connect(${JSON.stringify(c.slot)})'>Connect</button>`}
+     ${c.connected?`<button class="btn g s" onclick='disc(${JSON.stringify(c.slot)})'>Disconnect</button> <button class="btn g s" onclick='connect(${JSON.stringify(c.slot)})'>Permission dobara dein</button>`:`<button class="btn s" onclick='connect(${JSON.stringify(c.slot)})'>Connect</button>`}
      <button class="btn r s" onclick='rmCh(${JSON.stringify(c.slot)})'>🗑</button></div>`).join("")}</div>
    <div class="card"><h3>+ Naya channel</h3><label>Naam</label><input id="nc_name"><label>Niche</label><input id="nc_niche"><label>Category</label>
    <select id="nc_cat"><option value="22">People & Blogs</option><option value="28">Science & Tech</option><option value="23">Comedy</option><option value="24">Entertainment</option><option value="27">Education</option><option value="25">News</option><option value="10">Music</option></select>

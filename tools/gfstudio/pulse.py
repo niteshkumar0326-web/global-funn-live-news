@@ -123,6 +123,13 @@ def oauth_url(slot):
         "access_type": "offline", "prompt": "consent select_account", "include_granted_scopes": "true", "state": n})
 
 
+def _after_connect():
+    """the movie channel's waiting private round and channel look start as soon as the permission is there"""
+    try:
+        hide_copies(); import brand; brand.tick()
+    except Exception as e: log("after connect", e)
+
+
 def oauth_callback(qs):
     n = qs.get("state", [""])[0]; code = qs.get("code", [""])[0]
     slot, t0 = NONCES.pop(n, (None, 0))
@@ -132,13 +139,14 @@ def oauth_callback(qs):
     r = req("https://oauth2.googleapis.com/token", "POST", {"code": code, "client_id": s["client_id"], "client_secret": s["client_secret"],
             "redirect_uri": REDIRECT, "grant_type": "authorization_code"}, form=True)
     if not r.get("refresh_token"): raise RuntimeError("refresh token nahi mila; myaccount.google.com/permissions se app hata kar dobara try kijiye")
-    t = {"refresh_token": r["refresh_token"], "access_token": r["access_token"], "exp": time.time() + int(r.get("expires_in", 3600))}
-    _save(f"tokens/{slot}.json", t)
+    t = {"refresh_token": r["refresh_token"], "access_token": r["access_token"], "exp": time.time() + int(r.get("expires_in", 3600)), "scope": r.get("scope", "")}
     ch = req("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true", headers={"Authorization": "Bearer " + t["access_token"]})
-    it = (ch.get("items") or [{}])[0]
+    it = (ch.get("items") or [{}])[0]; old = token(slot) or {}
+    if old.get("channel_id") and it.get("id") != old["channel_id"]: raise RuntimeError(f"galat channel chuna gaya ({it.get('snippet', {}).get('title', '?')}); purana connection waisa hi hai, dobara karke '{old.get('title')}' chuniye")
     t.update(channel_id=it.get("id", ""), title=it.get("snippet", {}).get("title", ""),
              thumb=it.get("snippet", {}).get("thumbnails", {}).get("default", {}).get("url", ""), connected_at=now().isoformat(timespec="minutes"))
-    _save(f"tokens/{slot}.json", t); log("connected", slot, t["title"])
+    _save(f"tokens/{slot}.json", t); log("connected", slot, t["title"], "edit permission:", "force-ssl" in t["scope"])
+    if slot in movie_slots() and reviews_only(): threading.Thread(target=_after_connect, daemon=True).start()
     return t["title"] or "channel"
 
 
