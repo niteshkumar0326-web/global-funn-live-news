@@ -4,6 +4,7 @@ on:
     branches: [film-test]
 permissions:
   contents: read
+  id-token: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -18,7 +19,7 @@ jobs:
           mkdir -p /tmp/gfdata/models; R=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
           curl -sL -o /tmp/gfdata/models/kokoro.onnx $R/kokoro-v1.0.int8.onnx; curl -sL -o /tmp/gfdata/models/voices.bin $R/voices-v1.0.bin
       - working-directory: tools/gfstudio
-        env: {GF_DATA: /tmp/gfdata, OMP_NUM_THREADS: "4"}
+        env: {GF_DATA: /tmp/gfdata, GF_MODELS: /tmp/gfdata/models, STUDIO_URL: "http://201.18.192.185:8090", OMP_NUM_THREADS: "4"}
         run: |
           GF_APP=$PWD python -u funncut.py film_test.json /tmp/film; cat /tmp/film/meta.json | head -c 600; ls -la /tmp/film
           mkdir -p /tmp/film/art; cp /tmp/gfdata/aiart/*.jpg /tmp/film/art/ 2>/dev/null || find /tmp/gfdata -name "*.jpg" | head
