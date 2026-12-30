@@ -113,7 +113,7 @@ class Plate:
             cw = max(8, int(480 * (PW / PH) / (w / h))); run = np.convolve(col, np.ones(cw), "valid"); run = run * np.exp(-(np.linspace(-1, 1, len(run)) / .5) ** 2); x0 = int(run.argmax())
             big = big[:, int(x0 / 480 * w):int((x0 + cw) / 480 * w)]; d = d[:, x0:x0 + cw]
         big = cv2.resize(big, (max(PW, int(big.shape[1] * PH / big.shape[0])), PH) if W < H else (int(w * k + .5), int(h * k + .5)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
-        y0, x0 = (big.shape[0] - PH) // 2, (big.shape[1] - PW) // 2; big = grade(big[y0:y0 + PH, x0:x0 + PW], mood)
+        y0, x0 = (big.shape[0] - PH) // 4, (big.shape[1] - PW) // 2; big = grade(big[y0:y0 + PH, x0:x0 + PW], mood)
         s.d = cv2.resize(d, (max(8, W // 8), max(8, H // 8)), interpolation=cv2.INTER_LINEAR); s.W, s.H, s.PW, s.PH = W, H, PW, PH
         small = cv2.resize(big, (PW // 4, PH // 4), interpolation=cv2.INTER_AREA); r = 2.6 * H / 2160
         soft = cv2.resize(cv2.GaussianBlur(small, (0, 0), max(.8, r)), (PW, PH), interpolation=cv2.INTER_CUBIC); D = cv2.resize(d, (PW, PH), interpolation=cv2.INTER_LINEAR)
@@ -164,7 +164,7 @@ def camera(pl, mv, u, t, whip=0.0):
     _, z0, z1, x0, x1, y0, y1, push, f0, f1 = mv; e = .5 * u + .5 * ease(u); W, H = pl.W, pl.H
     z = z0 + (z1 - z0) * e; sx, sy = (pl.PW - W / z) / 2 * .72, (pl.PH - H / z) / 2 * .72
     hx = (math.sin(t * .9) + .5 * math.sin(t * 2.3 + 1)) * W * .0011; hy = (math.cos(t * .7) + .5 * math.sin(t * 1.9)) * H * .0014  # a human hand holds the camera
-    tx = sx * (x0 + (x1 - x0) * e) + hx + whip * W * .5; ty = sy * (y0 + (y1 - y0) * e) + hy
+    tx = sx * (x0 + (x1 - x0) * e) + hx + whip * W * .5; ty = sy * (y0 + (y1 - y0) * e) * .7 - (pl.PH - H / z) / 2 * .42 + hy  # head room: when the camera is close, crop from below, not through the head
     gx, gy = grid(W // 8, H // 8); d = pl.d - .45; par = 0 if pl.flat else 1
     zz = z * (1 + par * .05 * push * (e - .5) * d)
     k = par * W * .013
@@ -352,7 +352,7 @@ def render_scene(job):
     if dim:
         for k in ("near", "far"):
             x = cv2.resize(cv2.GaussianBlur(cv2.resize(getattr(pl, k), (pl.PW // 8, pl.PH // 8), interpolation=cv2.INTER_AREA), (0, 0), 1.2 if e["kind"] == "title" else 4), (pl.PW, pl.PH), interpolation=cv2.INTER_CUBIC)
-            setattr(pl, k, cv2.convertScaleAbs(x, alpha=.55 if e["kind"] == "title" else .62))
+            setattr(pl, k, cv2.convertScaleAbs(x, alpha=.55 if e["kind"] == "title" else .5))
     subs = [(a, b, text_img(x, (62 if vert else 46) * U, (255, 255, 255), wide, "Mukta-Bold.ttf" if not vert else "Mukta-ExtraBold.ttf")) for a, b, x in phrases(sc.get("say") or "", e["voice"], 24 if vert else 40)] if e["kind"] == "scene" else []
     head = items = sub = None
     if e["kind"] == "title":
