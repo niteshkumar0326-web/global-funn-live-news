@@ -1576,7 +1576,13 @@ class H(SimpleHTTPRequestHandler):
         """the 6 newest pictures of our own factory on one sheet, to look at their quality; ?n=0..5 = one of them in full size"""
         import cv2, numpy as np
         fs = sorted(glob.glob((os.environ.get("GF_AIART") or os.path.join(DATA, "aiart")) + "/f_*.jpg"), key=os.path.getmtime)
-        fs = [f for f in fs if not f.endswith(".x4.jpg")][-6:]; n = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("n") or [""])[0]
+        fs = [f for f in fs if not f.endswith(".x4.jpg")][-6:]
+        who = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("d") or [""])[0]
+        if who:  # ?d=Vishnu: the mantra pictures of one deity
+            import show, aiart
+            if who not in show.IDOL: return self.j(404, {"error": "no such deity"})
+            fs = [f"{aiart.CACHE}/{aiart.pkey(aiart.clear(a.format(d=show.IDOL[who]) + show.JAAP_STYLE), 1344, 768)}.jpg" for a in show.JAAP_ART]; fs = [f for f in fs if os.path.exists(f)][:6]
+        n = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("n") or [""])[0]
         if not fs: return self.j(404, {"error": "no pictures"})
         if n.isdigit() and int(n) < len(fs): b = open(fs[int(n)], "rb").read()
         else:

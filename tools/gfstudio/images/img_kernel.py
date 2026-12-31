@@ -26,11 +26,12 @@ def good(img):
 
 def positive(p):
     """these models read "no people" as "people": leave out every part that says what must not be there"""
+    p = re.sub(r"\b(?:an? |the )?(?:big |red |glowing )*subscribe\w*(?: (?:button|icon|sign|bell|text))?", "", p, flags=re.I)  # it would be written on the picture
     return ", ".join(x.strip() for x in p.split(",") if x.strip() and not re.match(r"\s*(no|without|never)\b", x, re.I))
 
 
 ABROAD = re.compile(r"\b(indian?|japan\w*|chin(?:a|ese)|korea\w*|americ\w*|usa|europ\w*|swed\w*|british|england|london|french|france|paris|german\w*|russia\w*|egypt\w*|africa\w*|arab\w*|greek|greece|roman|ital\w*|nepal\w*|tibet\w*)\b", re.I)
-PEOPLE = re.compile(r"\b(people|person|crowd|wom[ae]n|m[ae]n|boys?|girls?|child(?:ren)?|family|mother|father|farmers?|students?|teachers?|priests?|kings?|queens?|sages?|saints?|devotees?|pilgrims?|friends?|worker\w*|tailor\w*|cook)\b", re.I)
+PEOPLE = re.compile(r"\b(people|person|crowd|wom[ae]n|m[ae]n|boys?|girls?|child(?:ren)?|family|mother|father|farmers?|students?|teachers?|priests?|kings?|queens?|sages?|saints?|devotees?|pilgrims?|friends?|worker\w*|tailor\w*|cook|hosts?|presenters?|anchors?|doctors?|nurses?|someone|viewers?|youngsters?|couples?|elderly|adults?|guests?|customers?|drivers?|players?|gamers?|engineers?|scientists?|smiling|face|villagers?|shopkeepers?|travell?ers?|tourists?)\b", re.I)
 def indian(p):
     """picture models drift to pagodas and East-Asian or western faces; anchor the look in India unless the scene is set elsewhere"""
     p = positive(p)
@@ -38,6 +39,7 @@ def indian(p):
     add = []
     if re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): add.append("Indian Hindu temple architecture, carved stone")
     if PEOPLE.search(p): add.append("set in India, Indian faces")
+    if not re.search(r"\b(night|dark|moon\w*|evening|sunset|dusk|space|cave)\b", p, re.I): p += ", even daylight with the sun behind the camera"  # "morning" alone brings sun rays and haze
     return p if not add else ", ".join(add) + ". " + p
 
 

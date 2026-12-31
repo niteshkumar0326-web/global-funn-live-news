@@ -58,4 +58,12 @@ def test_deities_and_no_negations(im):
     s = open(im[0].HERE + "/images/img_kernel.py").read(); ns = {"re": re}
     exec(s[s.index("def positive(p)"):s.index("def save(j, img)")], ns)
     p = ns["indian"]("stone idol of Shiva, no people, no text"); assert "people" not in p and "faces" not in p and "text" not in p
-    assert "Indian faces" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))
+    assert "ubscribe" not in ns["indian"]("smiling host next to a subscribe button, home") and "Indian faces" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))
+
+
+def test_week_and_spare_time(im, monkeypatch):
+    import datetime as D; images, aiart, r, tmp = im
+    assert images.week_id(D.date(2027, 1, 1)) != images.week_id(D.date(2027, 1, 2)) == images.week_id(D.date(2027, 1, 8))
+    sent = []; monkeypatch.setattr(images.movie, "push", lambda s, c, **k: sent.append(s)); r.STATE["remote"] = {}
+    s = images.st(); s["week"][images.week_id()] = 1400; images.save(s); images.tick(); assert not sent
+    r.STATE["remote"] = {"fc:x1": {"spec": spec(3), "status": "waiting", "t": 1, "tries": 0}}; images.tick(); assert len(sent) == 1

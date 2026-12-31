@@ -3,7 +3,7 @@
 (on the VPS and, via /api/remote/art, on GitHub renders). Owner 30 Dec 2026: pictures must be crystal clear, so a video is only
 handed out for rendering once its own pictures are there (ready()); the free outside service gives small soft pictures and is only
 the last way out after SOFT_H hours. Order: videos waiting for a render (earliest first), then the coming episodes.
-Weekly budget: setting 'img_week_min', default 1300 of Kaggle's 1800 GPU minutes."""
+Weekly budget: setting 'img_week_min', default 1500 of Kaggle's 1800 GPU minutes."""
 import os, sys, json, glob, time, shutil, threading, traceback, zlib, importlib.util, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie, aiart
@@ -112,7 +112,7 @@ def movie_busy():
     except Exception: return False
 
 
-def week_id(): y, w, _ = datetime.date.today().isocalendar(); return f"{y}w{w:02d}"
+def week_id(d=None): y, w, _ = ((d or datetime.date.today()) + datetime.timedelta(days=2)).isocalendar(); return f"{y}w{w:02d}"  # Kaggle's week starts on Saturday
 
 
 def tick():
@@ -151,12 +151,15 @@ def tick():
             j["state"] = "failed"; s["week"][week_id()] = s["week"].get(week_id(), 0) + 30; log("image job failed", slug)
     save(s)
     if any(j["state"] not in ("done", "failed") for j in s["jobs"].values()): return
-    budget = float(pulse.settings().get("img_week_min") or 1300); spent = s["week"].get(week_id(), 0)
+    budget = float(pulse.settings().get("img_week_min") or 1500); spent = s["week"].get(week_id(), 0)
     if spent >= budget - 20 or (movie_busy() and datetime.datetime.now().hour < 23): return
     today = datetime.date.today().isoformat(); mine = [j for j in s["jobs"].values() if j.get("day") == today]
     if len(mine) >= 24 or sum(j["state"] == "failed" or j.get("got") == 0 for j in mine) >= 8: return  # a broken day must not burn the weekly GPU time
     todo = wanted()[:MAX_JOB]; urgent = _PEND.get("urgent", 0)
     if not todo or (not urgent and len(todo) < 6): return
+    days = 7 - (datetime.date.today().weekday() + 2) % 7  # till Friday night, today included
+    if not urgent and budget - spent < days * 210: return  # coming episodes only with time to spare: every day's videos need about 200 minutes
+    if urgent: todo = todo[:urgent]
     if not any(j.get("engine") in NEW for j in s["jobs"].values()): todo = todo[:40]  # first run of the new models: short, so its result shows soon
     slug = f"gf-img-{today.replace('-', '')}-{len(s['jobs']) % 1000}"
     old = urgent and _PEND.get("oldest", 0) > 24 * 3600
