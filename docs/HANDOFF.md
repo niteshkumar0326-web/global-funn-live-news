@@ -2,6 +2,14 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-31 12:07 IST - Claude - The six newer channels strictly 3 long + 3 Shorts a day, published at once
+Owner: the newer channels have no content, so a viewer has nothing to watch. Channels: Tech AI, Gaming, kitchen, health, lifestyle, travel (`pulse.NEWER`).
+- `pulse.at_once()`: a finished video goes up now, one hour between two of a kind, from 7:00, until the day has 3 of that kind. `redo.pull_up()` also moves up the ones already planned. Older channels keep their best hours.
+- `runner.in_turn()`: pictures and renders are made in rounds, one video for every channel first, newer channels in front.
+- `runner.fill_new_channels()`: every two hours, a newer channel with fewer than 3 new videos in 24 h and fewer than 3 waiting gets one more.
+- `images.py`: pictures at 1344x768 (film.py lifts them 4x anyway), 100 a job, two Kaggle jobs at a time while videos wait, weekly budget 1700 of 1800 minutes.
+- Render workers stay up to an hour when videos wait only for pictures, so all three are used.
+
 ### 2026-12-31 11:45 IST - Claude - Videos with drawn trees and hills instead of pictures were uploaded
 - Cause: after 8 h `remote_take_stale()` gave FunnCut and katha jobs to the small server. It has no film engine and asks for its pictures under other names, so katha.py drew its old sets and nine such videos went up (kitchen, health, lifestyle, gaming and others).
 - Now `runner.art_job()`: picture videos are made on GitHub only, however long that takes. `katha.build()` stops when under 60% of the pictures are there. `redo.bare()` finds the bad ones by `"film": false`; planned ones are held, uploaded ones (`bare_uploads()`) go private and are planned again after the new render.
@@ -180,15 +188,6 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Done: GEMINI.md and this log added; OnePlus Nord 6 review spec (tools/video_factory/explainers/oneplus_nord_6.json) rendering.
 - Next: upload Vivo X500 + Nord 6 videos manually (UPLOAD_PACKAGE.txt in each out/ folder); decide upload automation (Google OAuth or VPS uploader).
 - Blocked / needs user: YouTube login for channel creation and uploads. 1 active strike (expires 4 Jan 2027): avoid mass/duplicate AI content.
-
-## 31 Dec 2026, 12:20 IST: the six newer channels strictly 3 long + 3 Shorts a day, published at once
-
-Owner: the newer channels have no content, so a viewer has nothing to watch. Channels: Tech AI, Gaming, kitchen, health, lifestyle, travel (`pulse.NEWER`).
-- `pulse.at_once()`: a finished video goes up now, one hour between two of a kind, from 7:00, until the day has 3 of that kind. `redo.pull_up()` also moves up the ones already planned. Older channels keep their best hours.
-- `runner.in_turn()`: pictures and renders are made in rounds, one video for every channel first, newer channels in front.
-- `runner.fill_new_channels()`: every two hours, a newer channel with fewer than 3 new videos in 24 h and fewer than 3 waiting gets one more.
-- `images.py`: pictures at 1344x768 (film.py lifts them 4x anyway), 100 a job, two Kaggle jobs at a time while videos wait, weekly budget 1700 of 1800 minutes.
-- Render workers stay up to an hour when videos wait only for pictures, so all three are used.
 
 ## 30 Dec 2026 (evening): all other channels put in order
 - `tools/gfstudio/dress.py`: banner, description, keywords and (both Bhakti channels) playlists, once per channel, only when the YouTube id matches. State `dress.json`, public status `dress`.
