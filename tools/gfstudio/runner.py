@@ -384,6 +384,23 @@ def more_for_new_channels(today, t=None):
     fc_autopilot(today, only_new=True); log("extra batch for the newer channels started", due[0])
 
 
+def fill_new_channels(today, t=None):
+    """strictly 3 + 3 (owner 31 Dec 2026): a newer channel that got fewer than three new videos in the last 24 hours (the AI could not
+    write one, or no source was found) and has none waiting gets another one. Looks every two hours, 6-19 IST."""
+    t = t or now()
+    if not 6 <= t.hour < 20 or t.timestamp() - STATE.get("fc_fill", 0) < 2 * 3600: return []
+    STATE["fc_fill"] = t.timestamp(); short = []
+    for k in NEW_KINDS:
+        sl = fc_slot(k)
+        if not sl: continue
+        new = sum(sl[0] in (v.get("slots") or []) and t.timestamp() - v.get("t", 0) < 24 * 3600 for v in STATE.get("fc", {}).values())
+        wait = sum(sl[0] in (r["spec"].get("slots") or [r["spec"].get("slot")]) and r["status"] in ("waiting", "claimed") for r in STATE.get("remote", {}).values())
+        if new < 3 and wait < 3: short.append(k)
+    save_state(STATE)
+    if short: log("newer channels short of new videos, one more each:", short); fc_autopilot(today, only_new=short)
+    return short
+
+
 def fc_autopilot(today, only_new=False):
     """every day: take the next FunnCut topics (one per channel kind), write each timeline with Gemini in the background,
     then queue the render. Settings: fc_per_day (default 3, 0 = off)."""
@@ -401,7 +418,7 @@ def fc_autopilot(today, only_new=False):
     if not only_new: STATE["fc_turn"] = (turn + 1) % len(kinds)
     fresh = []  # newer channels: each gets its own video every day (setting fc_new_channels = off stops them)
     if str(pulse.settings().get("fc_new_channels") or "on").lower() not in ("0", "off", "no"):
-        for k in NEW_KINDS:
+        for k in (only_new if isinstance(only_new, list) else NEW_KINDS):
             t = next((t for t in allt if t["ch"] == k), None)
             if t and fc_slot(k): fresh.append(t)
             elif t: log("funncut: channel not connected, skipped", k)
@@ -882,7 +899,7 @@ def worker():
                     try:
                         import dress; dress.start()  # the other channels: banner, texts, playlists
                     except Exception as e: log("dress", e)
-                try: more_for_new_channels(today)
+                try: more_for_new_channels(today); fill_new_channels(today)
                 except Exception as e: log("second batch", e)
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
@@ -1179,6 +1196,15 @@ def pictures_ready(r):
     except Exception as e: log("pictures", str(e)[:160]); return True
 
 
+def in_turn(rows):
+    """waiting renders in a fair order: first one video for every channel (the newer channels in front), then the second for each"""
+    names = {c["slot"]: c.get("name", "").strip().lower() for c in pulse.slots()}; n = {}; out = []
+    for r in sorted(rows, key=lambda r: r["t"]):
+        sp = r["spec"]; s = sp.get("slot") or (sp.get("slots") or ["gf"])[0]; n[s] = n.get(s, 0) + 1
+        out.append((n[s], not pulse.newer(s, names.get(s)), r["t"], len(out), r))
+    return [x[-1] for x in sorted(out, key=lambda x: x[:4])]
+
+
 def art_job(spec):
     """videos told with AI pictures: only the GitHub machine makes them. This small server has no film engine and does not find their
     pictures; on 31 Dec 2026 it uploaded nine videos with drawn trees and hills instead"""
@@ -1340,9 +1366,9 @@ class H(SimpleHTTPRequestHandler):
         if not c: return self.j(403, {"error": "github token rejected"})
         with LOCK:
             STATE["remote_seen"] = time.time()
-            wait = sorted(((j, r) for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting"), key=lambda x: x[1]["t"])
-            wait = [x for x in wait if pictures_ready(x[1])]
-            if not wait: save_state(STATE); return self.j(200, {"spec": None})
+            q = {id(r): j for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting"}
+            wait = [(q[id(r)], r) for r in in_turn([r for r in STATE["remote"].values() if id(r) in q] if q else []) if pictures_ready(r)]
+            if not wait: save_state(STATE); return self.j(200, {"spec": None, "later": len(q)})  # later = videos whose pictures are still being made
             job, r = wait[0]; r.update(status="claimed", t=time.time(), tries=r["tries"] + 1, run=c.get("run_id")); save_state(STATE)
         log("REMOTE claimed", job, "run", c.get("run_id"))
         return self.j(200, {"spec": r["spec"]})
@@ -1611,7 +1637,8 @@ class H(SimpleHTTPRequestHandler):
         if not self.gh(): return self.j(403, {"error": "github token rejected"})
         with LOCK:
             STATE["remote_seen"] = time.time(); save_state(STATE)
-            n = sum(r["status"] == "waiting" and pictures_ready(r) for r in STATE.get("remote", {}).values())
+            w = [r for r in STATE.get("remote", {}).values() if r["status"] == "waiting"]
+            n = len(w) if any(pictures_ready(r) for r in w) else 0  # one is ready: all workers come, and wait a while for the next pictures
         return self.j(200, {"waiting": n})
     def remote_result(self):
         c = self.gh()

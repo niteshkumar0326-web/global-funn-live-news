@@ -172,6 +172,24 @@ def best_hours(slot, kind="long"):
     return ({"short": [12, 19, 21], "bgm": [6, 7, 22], "bgm_short": [15, 16, 14]}.get(kind, [19, 18, 20])), "India audience ka aam samay (data aane par badlega)"
 
 
+NEWER = ("global funn tech ai", "global gaming", "julie kitchen", "julie health", "julie lifestyle", "julie travel")
+def newer(slot, name=None):
+    """the six newer channels: strictly 3 long videos and 3 Shorts a day (owner 31 Dec 2026: an empty channel gives a viewer nothing to watch)"""
+    if name is None: name = next((c.get("name", "") for c in slots() if c["slot"] == slot), "")
+    return (name or "").strip().lower() in NEWER
+
+
+def at_once(slot, kind, ps, after=None):
+    """on a newer channel a finished video does not wait for the evening: up now, an hour after the last one of its kind, until the day has its 3"""
+    t = now(); day = t.strftime("%Y-%m-%d"); used = sorted(p["publish_at"] for p in ps if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed" and (p.get("publish_at") or "")[:10] == day)
+    if len(used) >= 3: return None
+    at = max(t + datetime.timedelta(minutes=4), t.replace(hour=7, minute=0, second=0, microsecond=0)); at = max(at, after) if after else at
+    for u in used:
+        u = datetime.datetime.fromisoformat(u).replace(tzinfo=t.tzinfo)
+        if abs((at - u).total_seconds()) < 3600: at = u + datetime.timedelta(hours=1)
+    return at if at.strftime("%Y-%m-%d") == day else None
+
+
 def next_slot_time(slot, kind, after=None):
     hrs, _ = best_hours(slot, kind); after = after or now()
     # at most PER_DAY posts of a kind per channel per day, never two in the same hour
@@ -182,6 +200,9 @@ def next_slot_time(slot, kind, after=None):
     big = slot == os.environ.get("TOPIC_SLOT", "gf")  # GLOBAL FUNN has YouTube advanced features: more uploads a day
     if kind in ("long", "short"): per_day = max(per_day, 4 if big else 3)  # several topics a day, each with its Short
     ps = [p for p in posts() if not p.get("redo")]  # held until it is made again (redo.py): it gets a new time then, so it does not block this one
+    if kind in ("long", "short") and newer(slot):
+        t = at_once(slot, kind, ps, after if after and after > now() else None)
+        if t: return t
     mine = [p["publish_at"] for p in ps if p["slot"] == slot and p.get("kind") == kind and p["status"] != "failed"]
     # total uploads per channel per day (all kinds), so YouTube's per-channel upload limit is not hit
     cap_all = int(os.environ.get("DAILY_UPLOAD_CAP", "8")) + (6 if big else 0)

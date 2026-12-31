@@ -181,6 +181,15 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - Next: upload Vivo X500 + Nord 6 videos manually (UPLOAD_PACKAGE.txt in each out/ folder); decide upload automation (Google OAuth or VPS uploader).
 - Blocked / needs user: YouTube login for channel creation and uploads. 1 active strike (expires 4 Jan 2027): avoid mass/duplicate AI content.
 
+## 31 Dec 2026, 12:20 IST: the six newer channels strictly 3 long + 3 Shorts a day, published at once
+
+Owner: the newer channels have no content, so a viewer has nothing to watch. Channels: Tech AI, Gaming, kitchen, health, lifestyle, travel (`pulse.NEWER`).
+- `pulse.at_once()`: a finished video goes up now, one hour between two of a kind, from 7:00, until the day has 3 of that kind. `redo.pull_up()` also moves up the ones already planned. Older channels keep their best hours.
+- `runner.in_turn()`: pictures and renders are made in rounds, one video for every channel first, newer channels in front.
+- `runner.fill_new_channels()`: every two hours, a newer channel with fewer than 3 new videos in 24 h and fewer than 3 waiting gets one more.
+- `images.py`: pictures at 1344x768 (film.py lifts them 4x anyway), 100 a job, two Kaggle jobs at a time while videos wait, weekly budget 1700 of 1800 minutes.
+- Render workers stay up to an hour when videos wait only for pictures, so all three are used.
+
 ## 30 Dec 2026 (evening): all other channels put in order
 - `tools/gfstudio/dress.py`: banner, description, keywords and (both Bhakti channels) playlists, once per channel, only when the YouTube id matches. State `dress.json`, public status `dress`.
 - Edit permission: all of Nitesh's 10 channels have it now (GLOBAL FUNN, Bhakti and Global Movie Studio were connected again on 30 Dec). Julie Bhakti Sagar (`jb`) and Julie Comedy (`jc`) are on another Google account and still have upload permission only: "Permission dobara dein" on the Channels page, signed in to that account.
