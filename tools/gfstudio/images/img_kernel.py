@@ -51,6 +51,12 @@ def sdpa(query, key, value, attn_mask=None, *a, **kw):
     m = attn_mask.float() if attn_mask is not None and attn_mask.is_floating_point() else attn_mask
     return _sdpa(query.float(), key.float(), value.float(), m, *a, **kw).to(torch.bfloat16)
 F.scaled_dot_product_attention = torch.nn.functional.scaled_dot_product_attention = sdpa
+_lin = F.linear
+def linear(input, weight, bias=None):
+    # a T4 only imitates bf16 sums (77 s a picture); fp32 is real hardware there and more exact. fp16 drew a different picture (31 Dec test)
+    if input.dtype != torch.bfloat16 or weight.dtype != torch.bfloat16: return _lin(input, weight, bias)
+    return _lin(input.float(), weight.float(), None if bias is None else bias.float()).to(torch.bfloat16)
+F.linear = torch.nn.functional.linear = linear
 from diffusers import Flux2KleinPipeline, ZImagePipeline
 P, R, KW = {"flux2-klein": (Flux2KleinPipeline, "black-forest-labs/FLUX.2-klein-4B", dict(num_inference_steps=4, guidance_scale=1.0)),
             "z-image": (ZImagePipeline, "Tongyi-MAI/Z-Image-Turbo", dict(num_inference_steps=9, guidance_scale=0.0))}[name]
@@ -70,14 +76,7 @@ def draw(j, e, dt):
     e = [x.to("cuda", dt) for x in e] if isinstance(e, list) else e.to("cuda", dt)
     with torch.no_grad(): pipe(prompt=None, prompt_embeds=e, width=j["w"] // 32 * 32, height=j["h"] // 32 * 32, generator=torch.Generator("cpu").manual_seed(int(j.get("seed", 1))), **KW)
     return kept[-1].flatten()
-dt = bf  # a T4 only imitates bf16; fp16 is several times faster but can overflow: use it only if it draws the same picture
-if len(part) > 3:
-    try:
-        a = draw(part[0], emb[0], bf); t2 = time.time(); pipe.transformer.to(torch.float16); b = draw(part[0], emb[0], torch.float16); t3 = time.time()
-        b2 = draw(part[0], emb[0], torch.float16); c = float(torch.nn.functional.cosine_similarity(a, b, dim=0)); print(name, "fp16 test: same", round(c, 4), "bf16", round(t2 - t1), "s, fp16", round(time.time() - t3), "s", flush=True)
-        if torch.isfinite(b).all() and c > .97 and time.time() - t3 < .8 * (t2 - t1): dt = torch.float16
-        else: raise ValueError("bf16 kept")
-    except Exception as x: print(name, "fp16 off:", str(x)[:120], flush=True); pipe.transformer = None; gc.collect(); torch.cuda.empty_cache(); pipe = P.from_pretrained(R, text_encoder=None, tokenizer=None, torch_dtype=bf, low_cpu_mem_usage=True).to("cuda"); pipe.vae.to(torch.float32); pipe.set_progress_bar_config(disable=True); real = pipe.vae.decode; pipe.vae.decode = keep
+dt = bf
 kept.clear(); t1 = time.time()
 for j, e in zip(part, emb):
     if time.time() > stop: print(name, "time up", flush=True); break
