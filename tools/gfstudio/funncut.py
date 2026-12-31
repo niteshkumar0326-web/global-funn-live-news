@@ -99,6 +99,7 @@ def devanagari(proj):
 
 def clean_project(p):
     """validate what the browser sends (never trust it): only known fields, sane lengths"""
+    p = json.loads(re.sub(r"(?:जू|जु)लि(?:यन|एन)(?=\s*(?:किचन|हेल्थ|लाइफ|ट्रैवल|ट्रेवल|कॉमेडी|भक्ति))", "जूली", json.dumps(p, ensure_ascii=False)))  # the AI writes julie as Julien
     out = {"id": re.sub(r"[^a-z0-9]", "", str(p.get("id", "")).lower())[:16] or hashlib.md5(json.dumps(p, sort_keys=True).encode()).hexdigest()[:10],
            "title": str(p.get("title", "FunnCut video"))[:100], "desc": str(p.get("desc", ""))[:4500],
            "tags": [str(t)[:40] for t in (p.get("tags") or [])][:20], "voice": p.get("voice") if p.get("voice") in VOICES else "female",
@@ -206,7 +207,7 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             "in the middle, a curiosity line before each new part, and a short closing with a call to like/subscribe.\n"
             'JSON: {"title": "SEO title <90 chars with | separators", "short_title": "Shorts title <80 chars with #Shorts", "thumb_text": "3-4 word hook in Devanagari Hindi", '
             '"desc": "hook question + what the video covers + 5 hashtags", "tags": ["12 search tags"], "scenes": [{"kind": "scene|title|card", '
-            '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
+            '"say": "Hindi narration (scene/card)", "art": "English image prompt: exactly the thing or action this sentence talks about, seen up close; place, light, camera; a person only when the sentence is about one, then one or two at most, busy with the action (scene only)", '
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
     if rules:  # channel rules (safety, honesty, picture style): in the system message, so the follow-up parts obey them too

@@ -3,13 +3,13 @@
 (on the VPS and, via /api/remote/art, on GitHub renders). Owner 30 Dec 2026: pictures must be crystal clear, so a video is only
 handed out for rendering once its own pictures are there (ready()); the free outside service gives small soft pictures and is only
 the last way out after SOFT_H hours. Order: videos waiting for a render (earliest first), then the coming episodes.
-Weekly budget: setting 'img_week_min', default 1500 of Kaggle's 1800 GPU minutes."""
+Weekly budget: setting 'img_week_min', default 1700 of Kaggle's 1800 GPU minutes."""
 import os, sys, json, glob, time, shutil, threading, traceback, zlib, importlib.util, datetime
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pulse, movie, aiart
 F = f"{pulse.DATA}/pulse/images.json"; LOCK = threading.Lock()
 KATHA_STYLE = "cinematic, rich colors, volumetric light, highly detailed, no text, no watermark"
-MAX_JOB = 200; SIZE = (1568, 896); SOFT_H = 48; NEW = ("flux2-klein", "z-image")  # pictures a GPU job; made larger than the 1344x768 in their key
+MAX_JOB = 100; PARALLEL = 2; SIZE = (1344, 768); SOFT_H = 48; NEW = ("flux2-klein", "z-image")  # two GPU jobs at a time (Kaggle allows two); film.py rebuilds every picture at 4x, so a larger one only costs time
 
 
 def log(*a): print("[images]", *a, flush=True)
@@ -79,7 +79,7 @@ def ep_ready(m):
     ps = [aiart.clear(p) for p in episode_prompts(m)]; return all(os.path.exists(f"{aiart.CACHE}/{aiart.pkey(p, 1344, 768)}.jpg") for p in ps)
 
 
-def wanted():
+def wanted(by_time=False):
     """(key, prompt, size) of every picture still to be made: videos waiting for a render first, then coming episodes, newest files first"""
     out, seen, urgent = [], set(), 0
     def add(p):
@@ -89,7 +89,7 @@ def wanted():
     try:
         import runner
         with runner.LOCK: jobs = [r for r in runner.STATE.get("remote", {}).values() if r["status"] == "waiting"]
-        for r in sorted(jobs, key=lambda r: r["t"]):
+        for r in sorted(jobs, key=lambda r: r["t"]) if by_time else runner.in_turn(jobs):
             for p in missing(r["spec"])[0]: add(p)
     except Exception: traceback.print_exc()
     urgent = len(out); _PEND["oldest"] = max([time.time() - r.get("since", time.time()) for r in jobs if missing(r["spec"])[0]] or [0]) if urgent else 0; used = set(); songs_made = set()
@@ -150,21 +150,26 @@ def tick():
         elif k in ("error", "cancel"):
             j["state"] = "failed"; s["week"][week_id()] = s["week"].get(week_id(), 0) + 30; log("image job failed", slug)
     save(s)
-    if any(j["state"] not in ("done", "failed") for j in s["jobs"].values()): return
-    budget = float(pulse.settings().get("img_week_min") or 1500); spent = s["week"].get(week_id(), 0)
+    active = [j for j in s["jobs"].values() if j["state"] not in ("done", "failed")]
+    if len(active) >= PARALLEL: return
+    for j in active:
+        if "ids" not in j: j["ids"] = [x["id"] for x in wanted(by_time=True)[:j["n"]]]; save(s)  # sent before the ids were written down
+    budget = float(pulse.settings().get("img_week_min") or 1700); spent = s["week"].get(week_id(), 0)
     if spent >= budget - 20 or (movie_busy() and datetime.datetime.now().hour < 23): return
     today = datetime.date.today().isoformat(); mine = [j for j in s["jobs"].values() if j.get("day") == today]
     if len(mine) >= 24 or sum(j["state"] == "failed" or j.get("got") == 0 for j in mine) >= 8: return  # a broken day must not burn the weekly GPU time
-    todo = wanted()[:MAX_JOB]; urgent = _PEND.get("urgent", 0)
+    drawn = {i for j in active for i in j.get("ids", [])}; all_ = wanted(); urgent = _PEND.get("urgent", 0)
+    need = [x for x in all_[:urgent] if x["id"] not in drawn]; urgent = len(need)
+    todo = (need or [x for x in all_ if x["id"] not in drawn])[:MAX_JOB]
+    if active and not need: return  # the second GPU job only for videos that wait
     if not todo or (not urgent and len(todo) < 6): return
     days = 7 - (datetime.date.today().weekday() + 2) % 7  # till Friday night, today included
     if not urgent and budget - spent < days * 210: return  # coming episodes only with time to spare: every day's videos need about 200 minutes
-    if urgent: todo = todo[:urgent]
     if not any(j.get("engine") in NEW for j in s["jobs"].values()): todo = todo[:40]  # first run of the new models: short, so its result shows soon
     slug = f"gf-img-{today.replace('-', '')}-{len(s['jobs']) % 1000}"
     old = urgent and _PEND.get("oldest", 0) > 24 * 3600
     movie.push(slug, {"jobs": todo, "max_min": int(min(170, budget - spent)), "sdxl": bool(old)}, gpu=True, kernel="images/img_kernel.py", marker="CFG = {}  # <-- filled by images.py")
-    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "sdxl": bool(old), "urgent": min(urgent, len(todo)), "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
+    s["jobs"][slug] = {"state": "pushed", "day": today, "n": len(todo), "sdxl": bool(old), "urgent": min(urgent, len(todo)), "ids": [x["id"] for x in todo], "at": time.time()}; save(s); log("image job pushed", slug, len(todo))
 
 
 def worker():
@@ -183,4 +188,4 @@ def public():
     if time.time() - _PEND["at"] > 900:
         try: _PEND["at"] = time.time(); wanted()
         except Exception: pass
-    s = st(); return {"jobs": dict(list(s["jobs"].items())[-5:]), "made": s.get("made", 0), "week_min": s["week"].get(week_id(), 0), "pending": _PEND["n"], "pending_for_waiting_videos": _PEND["urgent"]}
+    s = st(); return {"jobs": {k: {a: b for a, b in j.items() if a != "ids"} for k, j in list(s["jobs"].items())[-5:]}, "made": s.get("made", 0), "week_min": s["week"].get(week_id(), 0), "pending": _PEND["n"], "pending_for_waiting_videos": _PEND["urgent"]}

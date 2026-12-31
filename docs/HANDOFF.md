@@ -2,6 +2,29 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-31 15:10 IST - Claude - Remade videos keep to 3 + 3; disk looked after without local renders
+- A remade video whose hour was past went up at once and passed the day's count (Gaming 10, Tech AI 9 uploads; YouTube then stopped kitchen and lifestyle for 3 h). The publisher leaves it to `redo.tick()` on the newer channels.
+- Free space fell to 4.7 GB: `disk_guard()` ran only before local renders. `redo_loop` calls it below 6 GB; then uploaded videos go after five hours.
+
+### 2026-12-31 12:07 IST - Claude - The six newer channels strictly 3 long + 3 Shorts a day, published at once
+Owner: the newer channels have no content, so a viewer has nothing to watch. Channels: Tech AI, Gaming, kitchen, health, lifestyle, travel (`pulse.NEWER`).
+- `pulse.at_once()`: a finished video goes up now, one hour between two of a kind, from 7:00, until the day has 3 of that kind. `redo.pull_up()` also moves up the ones already planned. Older channels keep their best hours.
+- `runner.in_turn()`: pictures and renders are made in rounds, one video for every channel first, newer channels in front.
+- `runner.fill_new_channels()`: every two hours, a newer channel with fewer than 3 new videos in 24 h and fewer than 3 waiting gets one more.
+- `images.py`: pictures at 1344x768 (film.py lifts them 4x anyway), 100 a job, two Kaggle jobs at a time while videos wait, weekly budget 1700 of 1800 minutes.
+- Render workers stay up to an hour when videos wait only for pictures, so all three are used.
+- `img_kernel.indian()`: every style line said "people ... clear well lit faces", so a bowl of chickpeas got strangers behind it. The kernel takes that out and names people only when the scene is about them. The picture keys are unchanged. Applies from the job after gf-img-20261231-22. New scripts ask for the thing itself.
+- `funncut.clean_project()`: the AI wrote "जूलियन किचन" for julie kitchen; now "जूली".
+
+### 2026-12-31 11:45 IST - Claude - Videos with drawn trees and hills instead of pictures were uploaded
+- Cause: after 8 h `remote_take_stale()` gave FunnCut and katha jobs to the small server. It has no film engine and asks for its pictures under other names, so katha.py drew its old sets and nine such videos went up (kitchen, health, lifestyle, gaming and others).
+- Now `runner.art_job()`: picture videos are made on GitHub only, however long that takes. `katha.build()` stops when under 60% of the pictures are there. `redo.bare()` finds the bad ones by `"film": false`; planned ones are held, uploaded ones (`bare_uploads()`) go private and are planned again after the new render.
+- Never let a renderer replace missing pictures with drawings without failing.
+
+### 2026-12-31 11:25 IST - Claude - Julie Bhakti had no upload for a day: held videos no longer block the calendar
+- Cause: `redo.py` held 27 old renders (CLEAN raised to 3), but they kept today's hours, so finished ones were planned for 2 January.
+- `pulse.next_slot_time()` skips held posts; `redo.pull_up()` moves finished videos (long, Short) of such a channel into the free hours of today and the next days. If you raise CLEAN again, remember that every planned video stops until it is rendered.
+
 ### 2026-12-30 16:50 IST — Claude — Global Movie Studio is a review channel now
 - Owner's order: no cartoons, own films, film-making explainers or music on Global Movie Studio (slot c0cba58); film + web series reviews only.
 - Engine (live-news-v2): `pulse.reviews_only()` (setting `movie_reviews_only`, off = old mix), `review_daily(series=True)` makes one web series review a day, new thumbnail and chapters in `review_ui.py`, `brand.py` dresses the channel. Progress: `gms` in /pulse/api/status.

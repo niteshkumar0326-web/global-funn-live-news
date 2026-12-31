@@ -31,16 +31,19 @@ def positive(p):
 
 
 ABROAD = re.compile(r"\b(indian?|japan\w*|chin(?:a|ese)|korea\w*|americ\w*|usa|europ\w*|swed\w*|british|england|london|french|france|paris|german\w*|russia\w*|egypt\w*|africa\w*|arab\w*|greek|greece|roman|ital\w*|nepal\w*|tibet\w*)\b", re.I)
-PEOPLE = re.compile(r"\b(people|person|crowd|wom[ae]n|m[ae]n|boys?|girls?|child(?:ren)?|family|mother|father|farmers?|students?|teachers?|priests?|kings?|queens?|sages?|saints?|devotees?|pilgrims?|friends?|worker\w*|tailor\w*|cook|hosts?|presenters?|anchors?|doctors?|nurses?|someone|viewers?|youngsters?|couples?|elderly|adults?|guests?|customers?|drivers?|players?|gamers?|engineers?|scientists?|smiling|face|villagers?|shopkeepers?|travell?ers?|tourists?)\b", re.I)
+PEOPLE = re.compile(r"\b(people|persons?|crowds?|wom[ae]n|m[ae]n|boys?|girls?|child(?:ren)?|kids?|couple|family|mother|father|farmers?|students?|teachers?|priests?|kings?|queens?|sages?|saints?|devotees?|pilgrims?|friends?|worker\w*|tailor\w*|cook|chefs?|gamers?|players?|programmers?|developers?|engineers?|scientists?|doctors?|travell?ers?|tourists?|vendors?|artisans?|dancers?|hands?|someone|homemaker|hosts?|presenters?|anchors?|nurses?|narrators?|viewers?|youngsters?|adults?|guests?|customers?|drivers?|villagers?|shopkeepers?)\b", re.I)
+STYLE_PEOPLE = re.compile(r",?\s*people fully dressed in modest everyday clothes|,?\s*clear well lit faces|\breal people and (?=unbranded)", re.I)
+DRESSED = "one or two people busy with this action, fully dressed in modest everyday clothes, faces uncovered"
 def indian(p):
-    """picture models drift to pagodas and East-Asian or western faces; anchor the look in India unless the scene is set elsewhere"""
-    p = positive(p)
-    if ABROAD.search(p): return p
-    add = []
-    if re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): add.append("Indian Hindu temple architecture, carved stone")
-    if PEOPLE.search(p): add.append("set in India, Indian faces")
+    """the subject stays in front. The style line speaks of people in every prompt, and "Indian faces" stood in front: a bowl of chickpeas or an
+    arcade came out with rows of strangers posing (31 Dec). People are named only when the scene itself is about them. Picture models also
+    drift to pagodas and East-Asian or western faces, so the look is anchored in India unless the scene is set elsewhere"""
+    p = positive(p); styled = bool(STYLE_PEOPLE.search(p)); p = STYLE_PEOPLE.sub("", p).strip(" ,")
     if not re.search(r"\b(night|dark|moon\w*|evening|sunset|dusk|space|cave)\b", p, re.I): p += ", even daylight with the sun behind the camera"  # "morning" alone brings sun rays and haze
-    return p if not add else ", ".join(add) + ". " + p
+    abroad = ABROAD.search(re.sub(r"\bindian?\b", "", p, flags=re.I))
+    if not abroad and re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): p = "Indian Hindu temple architecture, carved stone. " + p
+    if PEOPLE.search(p): return p + (". " + DRESSED if styled else "") + ("" if abroad else ", Indian people")
+    return p.replace("over the shoulder view", "close view") + (". Only the objects and the place, an empty scene" if styled else "")
 
 
 def save(j, img):

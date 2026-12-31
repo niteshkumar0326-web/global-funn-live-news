@@ -29,7 +29,9 @@ def call(path, data=None, headers=None, timeout=60):
 
 def claim():
     for i in range(3):
-        try: return call("/api/remote/claim").get("spec")
+        try:
+            r = call("/api/remote/claim")
+            return r.get("spec") or ("later" if r.get("later") else None)
         except Exception as e:
             print("claim failed:", e, flush=True); time.sleep(10 * (i + 1))
     return None
@@ -103,11 +105,14 @@ def main():
         return selftest()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import runner  # same engine code as the VPS; GF_DATA points at this runner's scratch space
-    done = 0
+    done = 0; idle = 0
     while time.time() < BUDGET:
         spec = claim()
-        if not spec:
+        if spec == "later" and idle < 60:  # the pictures of the next videos are still being made: stay up to an hour, so all workers are here when they come
+            idle += 3; time.sleep(180); continue
+        if not spec or spec == "later":
             break
+        idle = 0
         job = spec.get("job") or spec.get("meta", {}).get("id")
         print("=== job", job, flush=True)
         try:

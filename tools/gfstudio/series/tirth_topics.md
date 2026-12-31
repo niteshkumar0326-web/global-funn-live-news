@@ -5,7 +5,7 @@ Style reference the owner liked: "Somnath Corridor: मंदिर से ल�
 3. ✓ श्री महाकाल लोक (Ujjain)
 4. ✓ अयोध्या राम मंदिर और नई अयोध्या (airport, station, ghats)
 5. ✓ केदारनाथ पुनर्निर्माण मास्टर प्लान
-6. बद्रीनाथ मास्टर प्लान
+6. ✓ बद्रीनाथ मास्टर प्लान
 7. मां विंध्यवासिनी कॉरिडोर (Vindhyachal)
 8. बांके बिहारी कॉरिडोर प्रस्ताव (Vrindavan) — present only official status
 9. ओंकारेश्वर ‘एकात्म धाम’ और आदि शंकराचार्य प्रतिमा
