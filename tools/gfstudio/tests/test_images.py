@@ -58,4 +58,19 @@ def test_deities_and_no_negations(im):
     s = open(im[0].HERE + "/images/img_kernel.py").read(); ns = {"re": re}
     exec(s[s.index("def positive(p)"):s.index("def save(j, img)")], ns)
     p = ns["indian"]("stone idol of Shiva, no people, no text"); assert "people" not in p and "faces" not in p and "text" not in p
-    assert ns["indian"]("a woman sewing").startswith("a woman sewing") and "Indian people" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))
+    assert "Indian people" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))
+
+
+def test_people_only_when_the_scene_is_about_them(im):
+    import re, funncut
+    s = open(im[0].HERE + "/images/img_kernel.py").read(); ns = {"re": re}; exec(s[s.index("def positive(p)"):s.index("def save(j, img)")], ns); f = ns["indian"]
+    for st in ("cinematic", "tech"):
+        a = f(f"bowl of soaked chickpeas on a wooden table, {funncut.STYLES[st]}, over the shoulder view, 50mm lens"); assert a.startswith("bowl of soaked") and not re.search("people|faces|shoulder", a), a
+        b = f(f"a woman stirring a kadhai, {funncut.STYLES[st]}"); assert b.startswith("a woman") and "fully dressed" in b and "Indian people" in b
+    assert "Indian people" not in f(f"scientists in a Japanese lab, {funncut.STYLES['cinematic']}")
+
+
+def test_channel_name_is_julie(im):
+    import funncut
+    p = funncut.clean_project({"title": "t", "scenes": [{"kind": "scene", "say": "आज जूलियन किचन में जूलियन कट गाजर", "art": "x"}]})
+    assert p["scenes"][0]["say"] == "आज जूली किचन में जूलियन कट गाजर"

@@ -99,6 +99,7 @@ def devanagari(proj):
 
 def clean_project(p):
     """validate what the browser sends (never trust it): only known fields, sane lengths"""
+    p = json.loads(re.sub(r"(?:जू|जु)लि(?:यन|एन)(?=\s*(?:किचन|हेल्थ|लाइफ|ट्रैवल|ट्रेवल|कॉमेडी|भक्ति))", "जूली", json.dumps(p, ensure_ascii=False)))  # the AI writes julie as Julien
     out = {"id": re.sub(r"[^a-z0-9]", "", str(p.get("id", "")).lower())[:16] or hashlib.md5(json.dumps(p, sort_keys=True).encode()).hexdigest()[:10],
            "title": str(p.get("title", "FunnCut video"))[:100], "desc": str(p.get("desc", ""))[:4500],
            "tags": [str(t)[:40] for t in (p.get("tags") or [])][:20], "voice": p.get("voice") if p.get("voice") in VOICES else "female",
