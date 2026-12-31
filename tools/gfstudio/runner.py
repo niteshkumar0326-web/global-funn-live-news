@@ -734,19 +734,21 @@ def roman_scripts():
 
 
 ROMAN_UP = ["auto7c203e7e", "auto7b1f1675", "auto87943d4e", "autoa5cc40b0", "auto0f9040a3", "auto988458ff"]
+ROMAN_JC = ["auto8f8e7ad0", "autoaf1d8f1b"]  # Sherkhan and Bholu: Julie Comedy gave the permission to hide the old ones on 31 Dec
 
 
 def roman_uploaded():
     """the unreadable videos that were already on YouTube are made again; the old uploads are in series/hide_videos.txt.
-    Julie Comedy's two (auto8f8e7ad0, autoaf1d8f1b) wait: that channel gave no permission to hide the old ones"""
-    if STATE.get("roman_up") == 1: return
+    one pass for each list"""
+    n = int(STATE.get("roman_up") or 0); todo = (ROMAN_UP if n < 1 else []) + (ROMAN_JC if n < 2 else [])
+    if not todo: return
     with pulse.LOCK:
         ps = pulse.posts()
         for p in ps:
-            if p["status"] == "uploaded" and any(p.get("src", "").startswith(f"fc-{f}/") for f in ROMAN_UP): p.update(status="replaced", src="old-" + p["src"])
+            if p["status"] == "uploaded" and any(p.get("src", "").startswith(f"fc-{f}/") for f in todo): p.update(status="replaced", src="old-" + p["src"])
         pulse._save("posts.json", ps)
-    STATE["roman_todo"] = STATE.get("roman_todo", []) + [f for f in ROMAN_UP if os.path.exists(f"{FC_DIR}/{f}.json")]
-    STATE["roman_up"] = 1; save_state(STATE); log("ROMAN uploaded videos to make again:", len(STATE["roman_todo"]))
+    STATE["roman_todo"] = STATE.get("roman_todo", []) + [f for f in todo if os.path.exists(f"{FC_DIR}/{f}.json")]
+    STATE["roman_up"] = 2; save_state(STATE); log("ROMAN uploaded videos to make again:", len(STATE["roman_todo"]))
 
 
 def roman_redo():
