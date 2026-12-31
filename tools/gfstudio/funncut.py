@@ -206,7 +206,7 @@ def plan(topic, minutes=3, style="cinematic", voice="female", channel="GLOBAL FU
             "in the middle, a curiosity line before each new part, and a short closing with a call to like/subscribe.\n"
             'JSON: {"title": "SEO title <90 chars with | separators", "short_title": "Shorts title <80 chars with #Shorts", "thumb_text": "3-4 word hook in Devanagari Hindi", '
             '"desc": "hook question + what the video covers + 5 hashtags", "tags": ["12 search tags"], "scenes": [{"kind": "scene|title|card", '
-            '"say": "Hindi narration (scene/card)", "art": "English image prompt: subject, place, light, camera (scene only)", '
+            '"say": "Hindi narration (scene/card)", "art": "English image prompt: exactly the thing or action this sentence talks about, seen up close; place, light, camera; a person only when the sentence is about one, then one or two at most, busy with the action (scene only)", '
             f'"set": "one of {list(SETS)}", "keyframe": "one of {list(KEYFRAMES)}", "title": "(title/card) heading", "sub": "(title) subtitle", '
             '"items": ["(card) 3-4 short points"]}]}')
     if rules:  # channel rules (safety, honesty, picture style): in the system message, so the follow-up parts obey them too

@@ -35,10 +35,10 @@ def indian(p):
     """picture models drift to pagodas and East-Asian or western faces; anchor the look in India unless the scene is set elsewhere"""
     p = positive(p)
     if ABROAD.search(p): return p
-    add = []
-    if re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): add.append("Indian Hindu temple architecture, carved stone")
-    if PEOPLE.search(p): add.append("set in India, Indian faces")
-    return p if not add else ", ".join(add) + ". " + p
+    # the subject stays in front: with "Indian faces" as the first words the model drew rows of people posing for a photo (31 Dec)
+    if re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): p = "Indian Hindu temple architecture, carved stone. " + p
+    if PEOPLE.search(p): p += ". Candid film still, everyone busy with this action and looking at it, faces uncovered, Indian people"
+    return p
 
 
 def save(j, img):

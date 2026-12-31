@@ -58,4 +58,4 @@ def test_deities_and_no_negations(im):
     s = open(im[0].HERE + "/images/img_kernel.py").read(); ns = {"re": re}
     exec(s[s.index("def positive(p)"):s.index("def save(j, img)")], ns)
     p = ns["indian"]("stone idol of Shiva, no people, no text"); assert "people" not in p and "faces" not in p and "text" not in p
-    assert "Indian faces" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))
+    assert ns["indian"]("a woman sewing").startswith("a woman sewing") and "Indian people" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))

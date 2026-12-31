@@ -9,6 +9,7 @@ Owner: the newer channels have no content, so a viewer has nothing to watch. Cha
 - `runner.fill_new_channels()`: every two hours, a newer channel with fewer than 3 new videos in 24 h and fewer than 3 waiting gets one more.
 - `images.py`: pictures at 1344x768 (film.py lifts them 4x anyway), 100 a job, two Kaggle jobs at a time while videos wait, weekly budget 1700 of 1800 minutes.
 - Render workers stay up to an hour when videos wait only for pictures, so all three are used.
+- `img_kernel.indian()`: the scene's subject comes first; "Indian faces" in front gave rows of posing people. Applies from the picture job after gf-img-20261231-22. New scripts ask for the thing itself, one or two people at most.
 
 ### 2026-12-31 11:45 IST - Claude - Videos with drawn trees and hills instead of pictures were uploaded
 - Cause: after 8 h `remote_take_stale()` gave FunnCut and katha jobs to the small server. It has no film engine and asks for its pictures under other names, so katha.py drew its old sets and nine such videos went up (kitchen, health, lifestyle, gaming and others).
