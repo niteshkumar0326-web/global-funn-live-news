@@ -653,6 +653,8 @@ def hide_list():
     """the owner's list, after it the daily cartoon films that this engine put on the movie channel (their Shorts too)"""
     try: out = [tuple(l.split()[:2]) for l in open(HIDE_FILE) if l.strip() and not l.startswith("#")]
     except OSError: out = []
+    try: out = [tuple(x) for x in json.load(open(OUT + "/../pulse/bare_uploads.json"))] + out  # uploads made without pictures (redo.py)
+    except (OSError, ValueError): pass
     if reviews_only(): out = [x for x in dict.fromkeys([(p["slot"], p["yt_id"]) for p in posts() if p.get("yt_id") and p.get("status") == "uploaded" and p.get("src", "").startswith("toonfilm-")] + out)]
     return out
 

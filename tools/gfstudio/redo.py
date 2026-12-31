@@ -32,7 +32,39 @@ def waits(p):
     """is this planned upload an old render that has to be made again first?"""
     d = folder(p)
     if not d or not ours(d): return False
-    m = meta(d); return m is not None and int(m.get("clean") or 0) < level(d, m)
+    m = meta(d); return m is not None and (int(m.get("clean") or 0) < level(d, m) or bare(d, m))
+
+
+_B = {}
+def bare(d, m=None):
+    """made on the small server without its pictures (drawn trees and hills): since the film engine every picture video has "film": true.
+    Comedies with real clips are made by the old renderer on purpose"""
+    m = m or meta(d) or {}
+    if m.get("film") is not False or not int(m.get("clean") or 0): return False
+    if d.startswith("fc-") and not d.startswith("fc-rv"):
+        if d not in _B:
+            import runner
+            try: _B[d] = not any(str(s.get("art") or "").startswith(("video:", "media:")) for s in json.load(open(f"{runner.FC_DIR}/{d[3:]}.json", encoding="utf-8"))["project"]["scenes"])
+            except Exception: _B[d] = True
+        return _B[d]
+    return m.get("show") == "katha"
+
+
+def bare_uploads():
+    """uploads made without pictures: the old video goes private (pulse.hide_list), the post waits for the new render and goes up again"""
+    f = pulse.OUT + "/../pulse/bare_uploads.json"
+    try: h = json.load(open(f))
+    except (OSError, ValueError): h = []
+    n = 0
+    with pulse.LOCK:
+        ps = pulse.posts()
+        for p in ps:
+            if p["status"] == "uploaded" and p.get("yt_id") and (p.get("uploaded_at") or "") > "2026-12-30T18" and ours(folder(p)) and bare(folder(p)):
+                h.append([p["slot"], p["yt_id"]]); pulse.log("no pictures, made again:", p["slot"], p["kind"], p["yt_id"], p["title"][:50]); n += 1
+                for k in ("yt_id", "uploaded_at", "thumb_note"): p.pop(k, None)
+                p.update(status="scheduled", publish_at=pulse.now().isoformat(timespec="minutes"), redo=True)
+        if n: json.dump(h, open(f, "w")); pulse._save("posts.json", ps)
+    return n
 
 
 def level(d, m):
@@ -78,7 +110,8 @@ def tick():
     """every few minutes: ask for missing renders, give finished ones a new upload time"""
     import runner
     st = runner.STATE
-    if st.get("redo_level") != CLEAN: st["redo_level"] = CLEAN; st["redo_tries"] = {}
+    if st.get("redo_level") != f"{CLEAN}b": st["redo_level"] = f"{CLEAN}b"; st["redo_tries"] = {}
+    bare_uploads()
     tries = st.setdefault("redo_tries", {}); todo = {}
     with pulse.LOCK:
         ps = pulse.posts(); late = pulse.now().isoformat(timespec="minutes"); changed = False

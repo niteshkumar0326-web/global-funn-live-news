@@ -46,3 +46,22 @@ def test_held_videos_do_not_empty_the_day(rd):
     redo.tick(); ps = {p["title"]: p for p in P.posts()}
     assert ps["long"]["publish_at"][:10] <= day(1, 9)[:10] and ps["long"]["publish_at"] > P.now().isoformat()[:16] and ps["short"]["publish_at"] > ps["long"]["publish_at"] and ps["o0"]["redo"]
     was = ps["long"]["publish_at"]; redo.tick(); assert {p["title"]: p for p in P.posts()}["long"]["publish_at"] == was
+
+
+def test_videos_without_pictures_never_go_up(rd):
+    """31 Dec 2026: the small server made videos with drawn trees instead of their pictures and they were uploaded"""
+    redo, r, P, folder = rd; slot = P.slots()[0]["slot"]; os.makedirs(r.FC_DIR, exist_ok=True); os.makedirs(P.OUT + "/../pulse", exist_ok=True)
+    for i, art in (("b1", "a kitchen"), ("v1", "video:cat"), ("g1", "a kitchen")): json.dump({"project": {"scenes": [{"art": art}]}}, open(f"{r.FC_DIR}/{i}.json", "w"))
+    folder("fc-b1", show="funncut", clean=3, film=False); folder("fc-v1", show="funncut", clean=3, film=False); folder("fc-g1", show="funncut", clean=3, film=True)
+    w = lambda d: redo.waits({"src": d + "/video.mp4"}); assert w("fc-b1") and not w("fc-v1") and not w("fc-g1")
+    for d in ("fc-b1", "fc-v1", "fc-g1"): P.add_post({"slot": slot, "src": d + "/video.mp4", "title": d, "kind": "long", "publish_at": "2026-12-31T07:00"})
+    ps = P.posts()
+    for p in ps: p.update(status="uploaded", yt_id="Y" + p["title"], uploaded_at="2026-12-31T07:01")
+    P._save("posts.json", ps); assert redo.bare_uploads() == 1 and redo.bare_uploads() == 0
+    s = {p["title"]: p for p in P.posts()}; assert s["fc-b1"]["status"] == "scheduled" and s["fc-b1"]["redo"] and "yt_id" not in s["fc-b1"] and s["fc-v1"]["status"] == s["fc-g1"]["status"] == "uploaded"
+    assert (slot, "Yfc-b1") in P.hide_list()
+
+
+def test_picture_videos_stay_on_github(rd):
+    redo, r, P, folder = rd; q = r.STATE["remote"] = {"fc:a": {"spec": {"type": "funncut", "id": "a"}, "status": "waiting", "t": 0, "tries": 0}, "fc:b": {"spec": {"type": "funncut", "id": "b"}, "status": "local", "t": 0, "tries": 1}}
+    assert r.remote_take_stale() is None and q["fc:a"]["status"] == q["fc:b"]["status"] == "waiting" and q["fc:b"]["fails"] == 1

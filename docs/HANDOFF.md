@@ -2,6 +2,11 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-31 11:45 IST - Claude - Videos with drawn trees and hills instead of pictures were uploaded
+- Cause: after 8 h `remote_take_stale()` gave FunnCut and katha jobs to the small server. It has no film engine and asks for its pictures under other names, so katha.py drew its old sets and nine such videos went up (kitchen, health, lifestyle, gaming and others).
+- Now `runner.art_job()`: picture videos are made on GitHub only, however long that takes. `katha.build()` stops when under 60% of the pictures are there. `redo.bare()` finds the bad ones by `"film": false`; planned ones are held, uploaded ones (`bare_uploads()`) go private and are planned again after the new render.
+- Never let a renderer replace missing pictures with drawings without failing.
+
 ### 2026-12-31 11:25 IST - Claude - Julie Bhakti had no upload for a day: held videos no longer block the calendar
 - Cause: `redo.py` held 27 old renders (CLEAN raised to 3), but they kept today's hours, so finished ones were planned for 2 January.
 - `pulse.next_slot_time()` skips held posts; `redo.pull_up()` moves finished videos (long, Short) of such a channel into the free hours of today and the next days. If you raise CLEAN again, remember that every planned video stops until it is rendered.

@@ -937,7 +937,7 @@ def worker():
             STATE["errors"].pop("disk", None)
             try:
                 spec = resolve(job)
-                if spec and remote_ready():
+                if spec and (remote_ready() or art_job(spec)):
                     with LOCK:
                         STATE.setdefault("remote", {})[job] = {"spec": spec, "status": "waiting", "t": time.time(), "tries": 0}; save_state(STATE)
                     log("REMOTE queued (GitHub)", job)
@@ -1177,11 +1177,23 @@ def pictures_ready(r):
     except Exception as e: log("pictures", str(e)[:160]); return True
 
 
+def art_job(spec):
+    """videos told with AI pictures: only the GitHub machine makes them. This small server has no film engine and does not find their
+    pictures; on 31 Dec 2026 it uploaded nine videos with drawn trees and hills instead"""
+    return spec.get("type") == "funncut" and not str(spec.get("id", "")).startswith("rv") or spec.get("type") == "show" and spec.get("kind") == "katha"
+
+
 def remote_take_stale():
     """a job GitHub never picked up, stalled on, or reported as failed: hand it back to this server"""
     with LOCK:
         for job, r in list(STATE.get("remote", {}).items()):
             age = (time.time() - r["t"]) / 60
+            if art_job(r["spec"]):
+                if r["status"] == "local" or r["status"] == "claimed" and age > CLAIM_MIN:
+                    r["fails"] = r.get("fails", 0) + 1; r.update(status="waiting", t=time.time())
+                    if r["fails"] >= 5: STATE["remote"].pop(job); STATE["errors"][job] = "GitHub par 5 baar nahi bana"
+                    save_state(STATE); log("REMOTE again on GitHub", job, r["fails"])
+                continue
             if r["status"] == "claimed" and age > CLAIM_MIN and r["tries"] < 2:
                 r.update(status="waiting", t=time.time()); save_state(STATE); continue
             if r["status"] == "waiting" and age > WAIT_MIN and not pictures_ready(r): continue

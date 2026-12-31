@@ -288,6 +288,8 @@ def build(ep, out, stills=False):
                     im = cv2.convertScaleAbs(im, alpha=1.06, beta=4)  # light grade
                     bgra = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
                     arts[pr] = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_RGB24, 2160, 1215, 2160 * 4)
+        need = {e["sc"]["art"] for e in tl if e["sc"].get("art")}
+        if len(need) >= 3 and len(arts) + len(vids) < .6 * len(need): raise RuntimeError(f"only {len(arts) + len(vids)} of {len(need)} pictures: no video without its pictures")
         log_n = sum(1 for e in tl if e["sc"].get("art")); print(f"aiart {len(arts)} images for {log_n} art scenes", flush=True)
 
     def scene_frame(cr, e, tt):
