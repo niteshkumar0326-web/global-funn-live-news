@@ -18,10 +18,6 @@ permissions:
   id-token: write
   contents: read
 
-concurrency:
-  group: gf-render-pool
-  cancel-in-progress: false
-
 env:
   STUDIO_URL: http://201.18.192.185:8090
 
@@ -33,6 +29,9 @@ jobs:
       fail-fast: false
       matrix:
         worker: [1, 2, 3]  # up to 3 videos at the same time; worker 2 and 3 stop at once when fewer jobs wait
+    concurrency:  # per worker, so one busy worker does not keep the other two from starting
+      group: gf-render-worker-${{ matrix.worker }}
+      cancel-in-progress: false
     steps:
       - name: Any render jobs waiting?
         id: peek
