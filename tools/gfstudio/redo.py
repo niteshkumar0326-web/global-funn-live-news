@@ -5,7 +5,7 @@ Movie reviews (voice only), news and files put in by hand are left alone."""
 import os, re, json, time, datetime
 import pulse
 
-CLEAN = 2; TRIES = 3  # 1 = clean sound, no haze; 2 = also its own sharp pictures (images.py)
+CLEAN = 3; TRIES = 3  # 1 = clean sound, no haze; 2 = also its own sharp pictures (images.py); 3 = mantra pictures without strangers, with the right deity
 
 
 def folder(p): return (p.get("src") or "").split("/")[0]
@@ -37,7 +37,8 @@ def waits(p):
 
 def level(d, m):
     """AI-picture videos need the sharp pictures too; drawn ones (loops, cards, cartoons) and bhajans (own pictures already) only the clean sound"""
-    return CLEAN if d.startswith("fc-") or m.get("show") in ("katha", "bhakti") and re.fullmatch(r"show-[a-z0-9]+-\d{4}-\d\d-\d\d-\d+", d) else 1
+    if m.get("show") == "bhakti": return 3
+    return 2 if d.startswith("fc-") or m.get("show") == "katha" and re.fullmatch(r"show-[a-z0-9]+-\d{4}-\d\d-\d\d-\d+", d) else 1
 
 
 def stamp(d):

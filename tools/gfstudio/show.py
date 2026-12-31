@@ -313,18 +313,27 @@ def comedy(out, seed, day, chname):
 
 
 # ======================= BHAKTI =======================
-JAAP_ART = ["ornate marble idol of {d} in an Indian temple sanctum, fresh marigold garlands, brass lamps, front view",
-            "ancient carved stone temple of {d} on a clear bright morning, blue sky, clean courtyard, wide view",
-            "brass diya with a steady flame, marigold flowers and a rudraksha mala before a small idol of {d}, close view",
-            "wide view of a Himalayan temple of {d}, clear blue sky, snow peaks, prayer flags",
-            "black stone idol of {d} with a gold crown and silk cloth, flower decorated altar, front view",
-            "riverside ghat with a white temple of {d}, clear morning, still blue water, stone steps, wide view",
-            "temple courtyard of {d} decorated with orange and yellow flowers and rangoli, clear daylight",
-            "brass puja thali with diya, flowers, incense and kumkum in front of an idol of {d}, everything in focus"]
-JAAP_STYLE = ", photorealistic, respectful, rich natural colours, no people, no text, no watermark"
+IDOL = {"Hanuman": "Hanuman, the Hindu monkey god with a monkey face, orange sindoor body, long tail and a golden gada mace", "Ganesh": "Ganesha, the Hindu god with an elephant head, four arms and a modak",
+        "Shiv": "a black Shiva lingam with three white tripundra lines, bilva leaves and a brass snake hood above it", "Krishna": "Krishna, playing a flute, peacock feather in the crown, yellow silk dhoti",
+        "Ram": "Rama, standing, holding a bow, golden crown, yellow silk dhoti", "Durga": "goddess Durga with eight arms holding weapons, sitting on a lion, red sari, golden crown",
+        "Lakshmi": "goddess Lakshmi with four arms, sitting on a pink lotus, red sari, golden crown", "Saraswati": "goddess Saraswati in a white sari playing a veena, with a white swan",
+        "Gayatri": "goddess Gayatri sitting on a red lotus, golden crown, red sari", "Vishnu": "Vishnu with four arms holding a conch, a discus, a mace and a lotus, golden crown",
+        "Shani": "Shani dev in black stone, dark blue cloth, holding a bow", "Surya": "Surya, the sun god, on a chariot with seven horses, golden halo disc"}
+JAAP_ART = ["carved marble temple idol of {d}, fresh marigold garlands, front view, empty quiet sanctum",
+            "empty ancient carved stone Hindu temple on a clear bright morning, blue sky, clean courtyard, orange flag on the spire, wide view",
+            "still life: brass diya with a steady flame, marigold flowers and a rudraksha mala on carved stone, close view",
+            "empty Himalayan stone temple, clear blue sky, snow peaks behind, pine trees, wide view",
+            "large painted temple statue of {d}, flower decorated altar, front view, empty hall",
+            "empty riverside ghat with white temple spires, clear morning, still blue water, stone steps, wide view",
+            "small brass figure of {d} on a wooden home altar with fresh flowers, close view",
+            "still life: brass puja thali with diya, flowers, incense and kumkum, everything in focus, top view"]
+JAAP_STYLE = ", photorealistic, respectful, rich natural colours"
 
 
-def jaap_prompts(deity, seed): return [JAAP_ART[k].format(d=deity) + JAAP_STYLE for k in np.random.default_rng(seed).permutation(len(JAAP_ART))[:4]]
+def jaap_prompts(deity, seed):
+    """two pictures of the deity and two of places or puja things"""
+    r = np.random.default_rng(seed); a, b = r.permutation([0, 4, 6])[:2], r.permutation([1, 2, 3, 5, 7])[:2]
+    return [JAAP_ART[k].format(d=IDOL.get(deity, deity)) + JAAP_STYLE for k in (a[0], b[0], a[1], b[1])]
 
 
 def mantra_of(day, chname):

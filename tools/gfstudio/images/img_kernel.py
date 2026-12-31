@@ -24,14 +24,20 @@ def good(img):
     return np.isfinite(a).all() and a.mean() > 8 and a.std() > 12
 
 
+def positive(p):
+    """these models read "no people" as "people": leave out every part that says what must not be there"""
+    return ", ".join(x.strip() for x in p.split(",") if x.strip() and not re.match(r"\s*(no|without|never)\b", x, re.I))
+
+
 ABROAD = re.compile(r"\b(indian?|japan\w*|chin(?:a|ese)|korea\w*|americ\w*|usa|europ\w*|swed\w*|british|england|london|french|france|paris|german\w*|russia\w*|egypt\w*|africa\w*|arab\w*|greek|greece|roman|ital\w*|nepal\w*|tibet\w*)\b", re.I)
 PEOPLE = re.compile(r"\b(people|person|crowd|wom[ae]n|m[ae]n|boys?|girls?|child(?:ren)?|family|mother|father|farmers?|students?|teachers?|priests?|kings?|queens?|sages?|saints?|devotees?|pilgrims?|friends?|worker\w*|tailor\w*|cook)\b", re.I)
 def indian(p):
     """picture models drift to pagodas and East-Asian or western faces; anchor the look in India unless the scene is set elsewhere"""
+    p = positive(p)
     if ABROAD.search(p): return p
     add = []
     if re.search(r"\b(temple|shrine|sanctum|mandir)", p, re.I): add.append("Indian Hindu temple architecture, carved stone")
-    if PEOPLE.search(p): add.append("Indian people with Indian faces")
+    if PEOPLE.search(p): add.append("set in India, Indian faces")
     return p if not add else ", ".join(add) + ". " + p
 
 

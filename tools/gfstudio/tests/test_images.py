@@ -50,3 +50,12 @@ def test_no_soft_picture_when_sharp_is_asked(im, monkeypatch):
 def test_mantra_pictures_change(im):
     import show
     a, b = (show.jaap_prompts("Shiva", s) for s in (1, 2)); assert len(set(a)) == 4 and a != b and show.jaap_prompts("Shiva", 1) == a
+
+
+def test_deities_and_no_negations(im):
+    import show, re, ast
+    assert {m[1] for m in show.BB.MANTRAS} <= set(show.IDOL)
+    s = open(im[0].HERE + "/images/img_kernel.py").read(); ns = {"re": re}
+    exec(s[s.index("def positive(p)"):s.index("def save(j, img)")], ns)
+    p = ns["indian"]("stone idol of Shiva, no people, no text"); assert "people" not in p and "faces" not in p and "text" not in p
+    assert "Indian faces" in ns["indian"]("a woman sewing") and not any(" no " in x or "people" in x for x in show.jaap_prompts("Hanuman", 3))

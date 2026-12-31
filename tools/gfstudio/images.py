@@ -118,6 +118,14 @@ def week_id(): y, w, _ = datetime.date.today().isocalendar(); return f"{y}w{w:02
 def tick():
     s = st()
     if not movie.creds(): return
+    if not s.get("neg_out"):  # 31 Dec: "no people" scenes came out with people; make those again
+        for f in glob.glob(f"{HERE}/series/*.py"):
+            try: ps = [aiart.clear(p) for p in episode_prompts(_mod(f)) if "no people" in p.split(", photoreal")[0]]
+            except Exception: continue
+            for p in ps:
+                g = f"{aiart.CACHE}/{aiart.pkey(p, 1344, 768)}.jpg"
+                if os.path.exists(g): os.remove(g)
+        s["neg_out"] = True; save(s)
     if not s.get("weak_out"):  # 30 Dec: the first two runs fell back to the weak model; those pictures are made again
         at = (s["jobs"].get("gf-img-20261230-13") or {}).get("at")
         for f in glob.glob(f"{aiart.CACHE}/f_*.jpg") if at else []:

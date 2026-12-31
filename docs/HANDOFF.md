@@ -191,3 +191,4 @@ Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry
 - `film.art_prompts()` is the only place that names film pictures; `images.job_prompts()` lists them per render job; `/api/remote/claim` hands out a video only when 92% of its pictures are there (`images.ready`), after 48 h with soft ones (`spec.soft`). `GF_SHARP=1` during renders stops anonymous Pollinations.
 - `redo.CLEAN = 2`: AI-picture videos made earlier today are made once more. GPU budget `img_week_min` default 1300 min.
 - Mantra videos: 4 of 8 picture ideas by seed; deity by the day of the video.
+- 31 Dec: FLUX.2 klein ignores negations ("no people" draws people): `positive()` in the kernel drops every "no/without" part; `show.IDOL` describes each deity; mantra videos need clean 3. Kernel sums run in fp32 (fp16 gave a different picture, bf16 took 77-85 s each).
