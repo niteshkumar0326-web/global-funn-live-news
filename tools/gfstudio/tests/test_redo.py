@@ -34,3 +34,15 @@ def test_made_again_then_new_time(rd):
 def test_later_uploads_keep_their_time(rd):
     redo, r, P, folder = rd; folder("fc-a1"); P.add_post({"slot": P.slots()[0]["slot"], "src": "fc-a1/video.mp4", "title": "t", "publish_at": "2099-01-01T10:00"})
     redo.tick(); redo.stamp("fc-a1"); redo.tick(); assert P.posts()[0]["publish_at"] == "2099-01-01T10:00"
+
+
+def test_held_videos_do_not_empty_the_day(rd):
+    """31 Dec 2026: Julie Bhakti had no upload for a day; held videos kept today's hours and the finished one went to 2 January"""
+    import datetime
+    redo, r, P, folder = rd; slot = P.slots()[0]["slot"]; today = P.now(); day = lambda n, h: (today + datetime.timedelta(days=n)).replace(hour=h, minute=0).isoformat(timespec="minutes")
+    for i in range(12): folder(f"fc-old{i}"); P.add_post({"slot": slot, "src": f"fc-old{i}/video.mp4", "title": f"o{i}", "kind": "long", "publish_at": day(i // 4, (9, 12, 18, 20)[i % 4])})
+    folder("fc-new", clean=redo.CLEAN)
+    for k, s in (("long", "video"), ("short", "short")): P.add_post({"slot": slot, "src": f"fc-new/{s}.mp4", "title": k, "kind": k, "publish_at": day(5, 18)})
+    redo.tick(); ps = {p["title"]: p for p in P.posts()}
+    assert ps["long"]["publish_at"][:10] <= day(1, 9)[:10] and ps["long"]["publish_at"] > P.now().isoformat()[:16] and ps["short"]["publish_at"] > ps["long"]["publish_at"] and ps["o0"]["redo"]
+    was = ps["long"]["publish_at"]; redo.tick(); assert {p["title"]: p for p in P.posts()}["long"]["publish_at"] == was

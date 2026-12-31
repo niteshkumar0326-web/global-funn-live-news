@@ -91,6 +91,7 @@ def tick():
                     p["publish_at"] = "2000-01-01T00:00"; pulse._save("posts.json", ps); p["publish_at"] = pulse.next_slot_time(p["slot"], p["kind"]).isoformat(timespec="minutes")
                     pulse.log("clean version ready, new time", p["publish_at"], p["title"][:50])
         if changed: pulse._save("posts.json", ps)
+    pull_up()
     song = [d[5:] for d in todo if re.match(r"show-", d) and not re.fullmatch(r"show-[a-z0-9]+-\d{4}-\d\d-\d\d-\d+", d)]
     if song: songs_again(song)
     with runner.LOCK: busy = set(st.get("queue", [])) | set(st.get("remote", {})) | {st.get("running")}
@@ -105,6 +106,22 @@ def tick():
     if n:
         with runner.LOCK: runner.save_state(st)
         pulse.log("made again with clean sound and picture:", n, "of", len(todo))
+
+
+def pull_up(days=14):
+    """a channel whose next uploads are held does not stay empty: its finished videos move into the free hours of today and the next days"""
+    n = 0
+    with pulse.LOCK:
+        ps = pulse.posts(); t = pulse.now(); far = (t + datetime.timedelta(days=days)).isoformat(); held = {p["slot"] for p in ps if p["status"] == "scheduled" and p.get("redo")}
+        free = [p for p in ps if p["slot"] in held and p["status"] == "scheduled" and p.get("kind") in ("long", "short") and not p.get("redo") and t.isoformat() < (p.get("publish_at") or "") < far]
+        for p in sorted(free, key=lambda p: (p["kind"] != "long", p["publish_at"])):
+            old = p["publish_at"]; big = next((q["publish_at"] for q in ps if p["kind"] == "short" and q.get("kind") == "long" and folder(q) == folder(p) and q["slot"] == p["slot"] and q["status"] == "scheduled" and not q.get("redo")), None)
+            p["publish_at"] = "2000-01-01T00:00"; pulse._save("posts.json", ps)
+            new = pulse.next_slot_time(p["slot"], p["kind"], datetime.datetime.fromisoformat(big).replace(tzinfo=t.tzinfo) if big else None).isoformat(timespec="minutes")
+            p["publish_at"] = new if new[:10] < old[:10] else old; n += p["publish_at"] != old
+            if p["publish_at"] != old: pulse.log("moved up", p["slot"], p["kind"], old[:16], "->", new[:16], p["title"][:50])
+        pulse._save("posts.json", ps)
+    return n
 
 
 def public():

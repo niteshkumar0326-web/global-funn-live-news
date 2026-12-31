@@ -2,6 +2,10 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-31 11:25 IST - Claude - Julie Bhakti had no upload for a day: held videos no longer block the calendar
+- Cause: `redo.py` held 27 old renders (CLEAN raised to 3), but they kept today's hours, so finished ones were planned for 2 January.
+- `pulse.next_slot_time()` skips held posts; `redo.pull_up()` moves finished videos (long, Short) of such a channel into the free hours of today and the next days. If you raise CLEAN again, remember that every planned video stops until it is rendered.
+
 ### 2026-12-30 16:50 IST — Claude — Global Movie Studio is a review channel now
 - Owner's order: no cartoons, own films, film-making explainers or music on Global Movie Studio (slot c0cba58); film + web series reviews only.
 - Engine (live-news-v2): `pulse.reviews_only()` (setting `movie_reviews_only`, off = old mix), `review_daily(series=True)` makes one web series review a day, new thumbnail and chapters in `review_ui.py`, `brand.py` dresses the channel. Progress: `gms` in /pulse/api/status.
