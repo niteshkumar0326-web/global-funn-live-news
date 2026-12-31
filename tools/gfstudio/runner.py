@@ -570,6 +570,10 @@ def disk_guard():
         try: cleanup(days=1, uploaded_only=True)
         except Exception as e: log("cleanup", e)
         _DISK["t"] = 0; free = shutil.disk_usage(DATA).free / 1e9
+    if free < 6:  # a busy day: what went up more than five hours ago need not wait for tomorrow
+        try: cleanup(days=.2, uploaded_only=True)
+        except Exception as e: log("cleanup", e)
+        _DISK["t"] = 0; free = shutil.disk_usage(DATA).free / 1e9
     if free < 4:
         try: cleanup(days=1)
         except Exception as e: log("cleanup", e)
@@ -838,6 +842,9 @@ def redo_loop():
     time.sleep(20)
     while True:
         try: import redo; redo.tick()
+        except Exception: traceback.print_exc()
+        try:
+            if shutil.disk_usage(DATA).free < 6e9: disk_guard()  # videos now come from GitHub, so no local render looks after the space
         except Exception: traceback.print_exc()
         time.sleep(240)
 

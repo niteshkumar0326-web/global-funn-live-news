@@ -2,6 +2,10 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2026-12-31 15:10 IST - Claude - Remade videos keep to 3 + 3; disk looked after without local renders
+- A remade video whose hour was past went up at once and passed the day's count (Gaming 10, Tech AI 9 uploads; YouTube then stopped kitchen and lifestyle for 3 h). The publisher leaves it to `redo.tick()` on the newer channels.
+- Free space fell to 4.7 GB: `disk_guard()` ran only before local renders. `redo_loop` calls it below 6 GB; then uploaded videos go after five hours.
+
 ### 2026-12-31 12:07 IST - Claude - The six newer channels strictly 3 long + 3 Shorts a day, published at once
 Owner: the newer channels have no content, so a viewer has nothing to watch. Channels: Tech AI, Gaming, kitchen, health, lifestyle, travel (`pulse.NEWER`).
 - `pulse.at_once()`: a finished video goes up now, one hour between two of a kind, from 7:00, until the day has 3 of that kind. `redo.pull_up()` also moves up the ones already planned. Older channels keep their best hours.

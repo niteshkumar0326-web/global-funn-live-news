@@ -414,6 +414,7 @@ def publisher():
                         if settings().get("mode") == "api" and token(p["slot"]):
                             if t < QUOTA["until"] or t < QUOTA["slots"].get(p["slot"], t): continue  # a YouTube limit: wait, keep order
                             if redo.waits(p): p["redo"] = True; continue  # an old render: made again first (redo.py)
+                            if p.get("redo") and newer(p["slot"]): continue  # just made again, its hour is past: redo.tick gives it a place in today's 3 + 3, or tomorrow
                             dup = already_up(p, ps)
                             if dup: p.update(status="failed", error=f"yahi video pehle ja chuka hai (youtu.be/{dup.get('yt_id')}), dobara nahi bheja"); log("duplicate, not uploaded", p["id"], p["title"][:60]); continue
                             p["status"] = "uploading"; due = dict(p)
