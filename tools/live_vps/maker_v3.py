@@ -63,6 +63,18 @@ def live_mark(d, stamp):
     text(d, (W - (24 if UPLOAD_ONLY else 170), 22), stamp, F(22, 600), WHITE, anchor="ra")
 
 
+def pill(d, x, y, t, f, c, right=False):
+    """small print that stays readable on a bright picture"""
+    w = int(v2.tlen(d, t, f)); a = x - w if right else x; h = f.size + 14; d.rounded_rectangle([a - 10, y - 2, a + w + 10, y - 2 + h], 7, fill=(4, 12, 36, 190)); text(d, (x, y), t, f, c, anchor="ra" if right else "la")
+
+
+def credit_overlay(credit):
+    """'symbolic picture' and its maker: segment() shows it only while that picture is on the screen, never over our own fact cards"""
+    from PIL import Image, ImageDraw
+    o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
+    pill(d, W - 40, 78, "प्रतीकात्मक दृश्य", F(20, 600), (240, 240, 240), True); pill(d, W - 40, 114, credit[:80], F(16, 500), (220, 225, 235), True); return o
+
+
 def story_overlay(s, ph, stamp):
     from PIL import Image, ImageDraw
     o = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(o)
@@ -78,13 +90,8 @@ def story_overlay(s, ph, stamp):
     d.rounded_rectangle([40, top, W - 40, H - 128], 16, fill=(4, 12, 36, 212)); d.rectangle([40, top, 50, H - 128], cc)
     y = top + 14
     for ln in lines: text(d, (72, y), ln, hf, WHITE); y += 52
-    def pill(x, y, t, f, c, right=False):  # small print stays readable on a bright picture
-        w = int(v2.tlen(d, t, f)); a = x - w if right else x; h = f.size + 14; d.rounded_rectangle([a - 10, y - 2, a + w + 10, y - 2 + h], 7, fill=(4, 12, 36, 190)); text(d, (x, y), t, f, c, anchor="ra" if right else "la")
-    pill(72, H - 122, "स्रोत: " + s.get("src", "")[:60], F(22, 600), (225, 232, 245))
-    if ph:
-        pill(W - 40, 78, "प्रतीकात्मक दृश्य", F(20, 600), (240, 240, 240), True)
-        pill(W - 40, 114, ph["credit"][:80], F(16, 500), (220, 225, 235), True)
-    pill(W - 30, H - 84, "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (200, 208, 225), True)
+    pill(d, 72, H - 122, "स्रोत: " + s.get("src", "")[:60], F(22, 600), (225, 232, 245))
+    pill(d, W - 30, H - 84, "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (200, 208, 225), True)
     return o
 
 
@@ -116,12 +123,15 @@ WEAK = {"india", "indian", "people", "street", "view", "with", "from", "city", "
 HOUSE = ("bathroom", "shower", "sink", "drain", "faucet", "bathtub", "toilet", "campfire", "bonfire", "fireplace", "candle", "barbecue", "toy", "cartoon", "animation", "kitchen", "aquarium")
 
 
+ABROAD = ("korea", "seoul", "japan", "tokyo", "china", "chinese", "hong kong", "thailand", "bangkok", "vietnam", "new york", "london", "europe", "germany", "berlin", "russia", "moscow", "ukraine", "turkey", "usa", "america")  # another country's street is no picture of a story from India
+
+
 def fits(query, title):
     """the picture's own title must name the thing that was searched (the same rule as in newsdesk.py)"""
     import re as _re
     w = [x for x in _re.findall(r"[a-z]+", query.lower()) if len(x) > 2]; strong = [x for x in w if x not in WEAK]; t = title.lower().replace("_", " ")
     hit = lambda x: _re.search(r"\b" + _re.escape(x[:-1] if x.endswith("s") and len(x) > 4 else x), t)
-    if any(_re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE): return False
+    if any(_re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE + ABROAD): return False
     return bool(strong) and all(hit(x) for x in strong[:2])
 
 
@@ -259,7 +269,11 @@ def segment(key, voice_text, vis, ov, ticker_items, seed):
            f"[bg][o]overlay=x='if(lt(t,0.6),-120*(1-t/0.6),0)':y=0:shortest=1[v0o];"
            f"[{b + 1}:v]crop=1280:52:x='mod(t*120,{tw})':y=0[tk];[v0o][tk]overlay=0:{H - 52}:shortest=1[v1];"
            f"[{b + 2}:v]format=rgba[dt];[v1][dt]overlay=x={W - 141}:y=21:enable='{0 if UPLOAD_ONLY else 1}*lt(mod(t,1),0.6)',format=yuv420p[v]")
-    inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", f"{w}/ov.png", "-loop", "1", "-i", f"{w}/tk.png", "-loop", "1", "-i", f"{w}/dot.png", "-i", f"{w}/a.wav"]
+    shown = [(k, v["credit"]) for k, v in enumerate(vis) if v["type"] != "card" and v.get("credit")]; cin = []
+    for j, (k, c) in enumerate(shown):
+        credit_overlay(c).save(f"{w}/cr{j}.png"); a, z = k * (dk - X) + (X / 2 if k else 0), (k + 1) * (dk - X) + X / 2 if k < n - 1 else dur
+        fc = fc[:-3] + f"[c{j}];[c{j}][{b + 4 + j}:v]overlay=0:0:enable='between(t,{a:.2f},{z:.2f})',format=yuv420p[v]"; cin += ["-i", f"{w}/cr{j}.png"]
+    inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", f"{w}/ov.png", "-loop", "1", "-i", f"{w}/tk.png", "-loop", "1", "-i", f"{w}/dot.png", "-i", f"{w}/a.wav"] + cin
     cmd = (["nice", "-n", "15", "ffmpeg", "-y", "-loglevel", "error"] + inputs +
            ["-filter_complex", fc, "-map", "[v]", "-map", f"{b + 3}:a", "-t", f"{dur:.3f}"] + ENC + ["-f", "mp4", out + ".tmp"])
     subprocess.run(cmd, check=True); os.replace(out + ".tmp", out)

@@ -128,11 +128,14 @@ WEAK = {"india", "indian", "people", "street", "view", "with", "from", "city", "
 HOUSE = ("bathroom", "shower", "sink", "drain", "faucet", "bathtub", "toilet", "campfire", "bonfire", "fireplace", "candle", "barbecue", "toy", "cartoon", "animation", "kitchen", "aquarium")
 
 
+ABROAD = ("korea", "seoul", "japan", "tokyo", "china", "chinese", "hong kong", "thailand", "bangkok", "vietnam", "new york", "london", "europe", "germany", "berlin", "russia", "moscow", "ukraine", "turkey", "usa", "america")  # another country's street is no picture of a story from India
+
+
 def fits(query, text):
     """does this picture or clip really show what was searched? Its own title or tags must name the thing, not only 'india' or 'people'"""
     w = [x for x in re.findall(r"[a-z]+", query.lower()) if len(x) > 2]; strong = [x for x in w if x not in WEAK]; t = text.lower()
     hit = lambda x: re.search(r"\b" + re.escape(x[:-1] if x.endswith("s") and len(x) > 4 else x), t)
-    if any(re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE): return False
+    if any(re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE + ABROAD): return False
     return bool(strong) and all(hit(x) for x in strong[:2])
 
 
