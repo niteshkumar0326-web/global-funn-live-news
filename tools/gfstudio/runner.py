@@ -518,6 +518,8 @@ def render(spec):
 
 
 def _render(spec):
+    if spec["type"] == "livepart":
+        import livebox; return livebox.render_part(spec)
     if spec["type"] == "funncut": return render_funncut(spec)
     if spec["type"] == "bgm":
         sl = spec["job"].split(":")[1]; nm = next(((c.get("name", "") + " " + c.get("niche", "")).lower() for c in pulse.slots() if c["slot"] == sl), "")
@@ -531,6 +533,8 @@ def _render(spec):
 def post_job(spec, name):
     """after a render (here or on GitHub): remember used episodes, then plan the uploads"""
     try:
+        if spec["type"] == "livepart":  # a part for the daily live, never an upload
+            import livebox; livebox.take_part(spec, name); return
         if spec["type"] == "show" and spec.get("ep") and spec["kind"] in ("katha", "toon"):
             STATE.setdefault("katha_used" if spec["kind"] == "katha" else "toon_used", {})[name] = spec["ep"]; save_state(STATE)
         if spec["type"] == "topic": pulse.on_video_made(spec["meta"]["id"], only=spec["meta"].get("slot") or os.environ.get("TOPIC_SLOT", "gf"))
@@ -1011,7 +1015,13 @@ def status():
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
-                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "dress": _dress_public(), "redo": _redo_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public()}
+                       "jobs": [{"job": j, "status": r["status"], "tries": r["tries"]} for j, r in STATE.get("remote", {}).items()]}, "topics": ts, "videos": vids, "movie": _movie_public(), "gms": _gms_public(), "dress": _dress_public(), "redo": _redo_public(), "inspire": _inspire_public(), "songs": _songs_public(), "keys": _keys_public(), "images": _images_public(), "channels": _channels_public(), "live_blocks": _live_blocks()}
+
+
+def _live_blocks():
+    try:
+        import livebox; return livebox.public()
+    except Exception as e: return {"error": str(e)[:200]}
 
 
 def _live():
@@ -1215,7 +1225,7 @@ def in_turn(rows):
 def art_job(spec):
     """videos told with AI pictures: only the GitHub machine makes them. This small server has no film engine and does not find their
     pictures; on 31 Dec 2026 it uploaded nine videos with drawn trees and hills instead"""
-    return spec.get("type") == "funncut" and not str(spec.get("id", "")).startswith("rv") or spec.get("type") == "show" and spec.get("kind") == "katha"
+    return spec.get("type") == "livepart" or spec.get("type") == "funncut" and not str(spec.get("id", "")).startswith("rv") or spec.get("type") == "show" and spec.get("kind") == "katha"
 
 
 def remote_take_stale():

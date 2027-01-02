@@ -2,6 +2,14 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2027-01-02 12:00 IST - Claude - One scheduled YouTube live a day on GLOBAL FUNN and Julie Bhakti Sagar
+Owner: "Julie bhakti aur global funn ke live setting on karo".
+- New `tools/gfstudio/livebox.py`: GLOBAL FUNN 20:30, Julie Bhakti 6:00 IST, 45-120 minutes of the channel's own finished long videos, each once, none that was live in the last 3 days. Too little material = no live that day. It never loops: YouTube's inauthentic-content rule covers live too.
+- GitHub turns finished videos into parts (job `live:<folder>`, type `livepart`); the server only copies the stream. Broadcast, stream key, chapters and AI label come from the YouTube API, so nobody pastes a key. The replay stays public (live hours count only then).
+- Starts 5 Jan 2027 (`live_from`), after the strike. Settings: `live_blocks = off` stops it. State: `live_blocks` in /pulse/api/status.
+- Do not restart gfstudio while a channel's state there is upcoming or live.
+- Blocked / needs user: Julie Bhakti's token has upload permission only: Channels > Permission dobara dein, every box ticked.
+
 ### 2026-12-31 15:10 IST - Claude - Remade videos keep to 3 + 3; disk looked after without local renders
 - A remade video whose hour was past went up at once and passed the day's count (Gaming 10, Tech AI 9 uploads; YouTube then stopped kitchen and lifestyle for 3 h). The publisher leaves it to `redo.tick()` on the newer channels.
 - Free space fell to 4.7 GB: `disk_guard()` ran only before local renders. `redo_loop` calls it below 6 GB; then uploaded videos go after five hours.
