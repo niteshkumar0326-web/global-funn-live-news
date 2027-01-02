@@ -2,6 +2,15 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2027-01-02 15:45 IST - Claude - Every gadget video shows its real product; news bulletins with one subject each
+Owner: mobile and laptop videos all look alike; only the photo of the product that is spoken about; news must start with the logo, first a short national part, then Dhanbad, nothing mixed, a new bulletin every two hours; long videos are not watched.
+- Causes: `global-funn-cloud-autopilot/daily_tech_unboxing_cloud.yml` put the same ten drawn pictures into every video (disabled in GitHub Actions; do not enable it). FunnCut's picture AI drew faces for lines about a phone. All written topics used one paper desk and one drawn phone on the thumbnail.
+- New `products.py`: `dress()` puts a photo of exactly the named model on each line (maker's own page, then Wikimedia Commons, credited in the description), photos of things for guides, AI pictures of the thing only when nothing is found. No real photo of a product = no video (`Missing`). A thing's photo is never used twice in 90 days. Written topics are film videos now (`funncut.topic_project`, state `topic_film`), six colour looks. Stranger's QR codes are never shown.
+- News: the national Google feed failed all day on one bad byte (`newsdesk.items_of` reads it item by item); BBC Hindi, Amar Ujala and NDTV feeds step in on 429. New subject "धनबाद". `maker_v3.PLAN`: 0/6/12/18 h national + Dhanbad, in between one subject each. No list of headlines. General stock clips are gone: a picture's own title must name the thing, otherwise the story's facts are shown. The Short is the story in the title (before, Top 10 Shorts showed another story).
+- Views on 2 Jan: 20 long bulletins 0-3 views each, their Shorts 22-1,100.
+- Blocked / needs user: phone verification of GLOBAL FUNN Live News (custom thumbnails are refused, and YouTube stops uploads after about a dozen a day, so a two-hour pace cannot hold until then).
+- `tests/live_check.py` checks the real sources; it needs the open internet (push it with a small workflow on a test branch).
+
 ### 2027-01-02 12:00 IST - Claude - One scheduled YouTube live a day on GLOBAL FUNN and Julie Bhakti Sagar
 Owner: "Julie bhakti aur global funn ke live setting on karo".
 - New `tools/gfstudio/livebox.py`: GLOBAL FUNN 20:30, Julie Bhakti 6:00 IST, 45-120 minutes of the channel's own finished long videos, each once, none that was live in the last 3 days. Too little material = no live that day. It never loops: YouTube's inauthentic-content rule covers live too.

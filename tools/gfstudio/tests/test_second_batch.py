@@ -65,6 +65,7 @@ def test_music_only_on_two_new_channels_and_after_the_strike(env):
 
 
 def test_phone_videos_need_web_sources(env, monkeypatch):
+    import products; monkeypatch.setattr(products, "dress", lambda p, t, **k: p)  # the photos have their own tests
     import funncut, json as J
     r, P = env; got = {}
     monkeypatch.setattr(r.threading, "Thread", lambda target=None, args=(), daemon=None: type("T", (), {"start": lambda self: target(*args) if args else None})())

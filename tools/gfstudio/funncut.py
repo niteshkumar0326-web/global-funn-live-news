@@ -17,6 +17,7 @@ STYLES = {
     "bhakti": "photorealistic film still from an epic Indian mythological movie, bright clean daylight, everyone fully clothed in rich traditional costume, detailed sets, saffron and gold tones, sharp focus from front to back, respectful, no text, no watermark",
     "comedy": ("expressive 3D Pixar-style Indian animated sitcom frame, exaggerated hilarious facial expressions, "
                "vibrant colourful Indian middle-class setting, cinematic rim lighting, crisp studio 3D render, no text, no watermark"),
+    "object": "photorealistic product photograph, one real object, clean bright even light, natural colours, sharp focus from front to back, no logos, no text, no watermark",
     "review": ("original cinematic concept art, clear dramatic lighting, rich film colour grade, symbolic scene of the story's mood, "
                "no real people's faces, no celebrity likeness, no movie poster, no logos, no text, no watermark"),
     "stickman": ("minimal 2D stick figure explainer illustration, thick black marker lines on clean off-white paper, simple round-head "
@@ -106,6 +107,7 @@ def clean_project(p):
            "speed": min(1.15, max(.85, float(p.get("speed") or .97))), "style": p.get("style") if p.get("style") in STYLES else "cinematic",
            "channel": str(p.get("channel", "GLOBAL FUNN"))[:60], "short_title": str(p.get("short_title", ""))[:100],
            "thumb_text": str(p.get("thumb_text", ""))[:40], "scenes": []}
+    if str(p.get("look", "")).isdigit(): out["look"] = int(p["look"]) % 6  # colour look of the video (products.dress)
     for s in (p.get("scenes") or [])[:120]:
         kind = s.get("kind") if s.get("kind") in ("scene", "title", "card", "quote") else "scene"
         sc = {"kind": kind, "say": str(s.get("say", ""))[:900], "art": str(s.get("art", ""))[:600],
@@ -117,6 +119,27 @@ def clean_project(p):
         out["scenes"].append(sc)
     if not out["scenes"]: raise ValueError("timeline khaali hai")
     return out
+
+
+def topic_project(m, channel="GLOBAL FUNN"):
+    """a written topic (topics/t_*.py) -> FunnCut project, so it gets its own real pictures instead of the same paper desk or phone drawing"""
+    t = m.META; S = []; cards = 0
+    def calm(x):  # the scripts hold a comma after nearly every word, for the old voice; on screen and in speech a few are enough
+        out, n = [], 0
+        for w in x.split():
+            n += 1
+            if w.endswith(",") and n < 4: w = w[:-1]
+            elif w[-1:] in ",।?!": n = 0
+            out.append(w)
+        return " ".join(out)
+    for v, k, d in m.S:
+        say = calm(v); items = [str(x) for x in d.get("items") or []]
+        if k in ("title", "chapter"): S.append({"kind": "title", "title": d.get("t1") or d.get("t") or "", "sub": d.get("t2") or "", "dur": 2.6, "say": say})
+        elif len(items) >= 4 or (k in ("steps", "facts") and len(items) == 3 and cards < 2 and len(S) % 2): S.append({"kind": "card", "title": d.get("head", ""), "items": items, "say": say}); cards += 1
+        else: S.append({"kind": "scene", "say": say, "art": "", "keyframe": ("ken-in", "ken-out", "slow-in")[len(S) % 3]})
+    th = t.get("thumb") or {}
+    return clean_project({"id": "tp" + hashlib.md5(t.get("id", m.__name__).encode()).hexdigest()[:10], "title": t["title"], "desc": t.get("desc", ""), "tags": [x.strip() for x in str(t.get("tags", "")).split(",") if x.strip()],
+                          "short_title": t.get("short_title", ""), "thumb_text": " ".join(x for x in (th.get("l1"), th.get("l2")) if x)[:40] or t["title"][:36], "voice": "male", "speed": 1.0, "style": "object", "channel": channel, "scenes": S})
 
 
 def devotional(p):
