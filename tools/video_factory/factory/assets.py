@@ -236,7 +236,7 @@ def fetch_wikimedia(q: str, fmt: str, count: int) -> list[Asset]:
     qs = urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrsearch": f"{q} filetype:bitmap",
         "gsrnamespace": 6, "gsrlimit": max(count * 4, 8), "prop": "imageinfo",
-        "iiprop": "url|extmetadata|size|mime", "iiurlwidth": 2000})
+        "iiprop": "url|extmetadata|size|mime", "iiurlwidth": 3840})
     data = _get_json(f"https://commons.wikimedia.org/w/api.php?{qs}")
     pages = sorted(data.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 0))
     out: list[Asset] = []

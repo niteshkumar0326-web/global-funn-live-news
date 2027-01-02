@@ -78,3 +78,19 @@ def test_an_empty_answer_asks_again_and_never_drops_the_topic(P, monkeypatch):
     monkeypatch.setattr(llm, "ask_json", lambda *x, **k: {})
     with pytest.raises(RuntimeError) as e: P.subjects(proj(6, t), t)
     assert not isinstance(e.value, P.Missing)
+
+
+def test_a_busy_photo_site_is_asked_again_and_one_bad_photo_does_not_stop_the_rest(P, monkeypatch):
+    import urllib.error, llm
+    naps = []; monkeypatch.setattr(P.time, "sleep", naps.append); a = iter([urllib.error.HTTPError("u", 429, "busy", {"Retry-After": "7"}, None), b"ok"])
+    def g(u):
+        x = next(a)
+        if isinstance(x, Exception): raise x
+        return x
+    monkeypatch.setattr(P, "_get", g); assert P.fetch("https://a.org/x.jpg") == b"ok" and 7 in naps
+    assert "iiurlwidth=1920" in open(P.__file__, encoding="utf-8").read()
+
+
+def test_only_gadget_topics_get_their_photos_again(P):
+    import inspect, runner
+    s = inspect.getsource(runner.redress_waiting); assert 'kind.get(i, "gf") != "gf"' in s

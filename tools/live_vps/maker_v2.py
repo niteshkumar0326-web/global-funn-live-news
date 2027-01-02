@@ -135,7 +135,7 @@ def queries_for(head):
 
 def commons_photo(query, used):
     api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=20"
-           "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&gsrsearch=" + urllib.parse.quote(query + " filetype:bitmap"))
+           "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1920&gsrsearch=" + urllib.parse.quote(query + " filetype:bitmap"))
     pages = list((get_json(api).get("query") or {}).get("pages", {}).values())
     random.shuffle(pages)
     for p in pages:

@@ -122,7 +122,7 @@ def commons_still(q, used):
     """a free-licensed photo whose own title names the place or thing of the story, never one shown in the last days"""
     import re as _re, html as _h
     api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=30&prop=imageinfo"
-           "&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&gsrsearch=" + urllib.parse.quote(q + " filetype:bitmap"))
+           "&iiprop=url|size|mime|extmetadata&iiurlwidth=1920&gsrsearch=" + urllib.parse.quote(q + " filetype:bitmap"))
     pages = sorted((v2.get_json(api).get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     for p in pages:
         ii = (p.get("imageinfo") or [{}])[0]; url = ii.get("thumburl")

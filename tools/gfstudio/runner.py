@@ -425,13 +425,24 @@ def topic_films(ids):
 
 def redress_waiting():
     """GLOBAL FUNN videos written before the real-photo rule and not on YouTube yet: they get their real photos and are rendered again, or are dropped"""
-    if STATE.get("redressed") == 2: return
+    if STATE.get("redressed") == 3: return
     import funncut, products
     with LOCK: ids = {j[3:] for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting" and j.startswith("fc:auto") and r["spec"].get("slots") == ["gf"]}
     planned = [p for p in pulse.posts() if p["slot"] == "gf" and p["status"] in ("scheduled", "due") and str(p.get("src", "")).startswith("fc-auto")]
     ids |= {p["src"].split("/")[0][3:] for p in planned}
     with LOCK: busy = {j[3:] for j in STATE.get("remote", {})}
     ids |= {i for i, v in STATE.get("fc", {}).items() if v.get("slots") == ["gf"] and time.time() - v.get("t", 0) < 7 * 86400 and not made("fc-" + i) and i not in busy}  # version 1 dropped two whose models it had not recognised
+    kind = {"auto" + t["id"]: t["ch"] for t in fc_topics()}
+    for i in [i for i in ids | set(STATE.get("fc", {})) if kind.get(i, "gf") != "gf"]:  # a story that is not about gadgets has no place here (owner 24 Dec); version 2 picked up an old one
+        ids.discard(i)
+        try: wrong = STATE.get("fc", {}).get(i, {}).get("slots") == ["gf"] and json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"].get("look") is not None
+        except (OSError, ValueError, KeyError): continue
+        if wrong:
+            with LOCK:
+                STATE["queue"] = [j for j in STATE["queue"] if j != "fc:" + i]; STATE.get("remote", {}).pop("fc:" + i, None); STATE["fc"].pop(i, None); save_state(STATE)
+            for p in pulse.posts():
+                if p["slot"] == "gf" and p["status"] in ("scheduled", "due") and str(p.get("src", "")).startswith(f"fc-{i}/"): pulse.del_post(p["id"])
+            log("not a gadget video, taken off GLOBAL FUNN:", i)
     for i in ids:
         try: d = json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"]
         except (OSError, ValueError, KeyError): continue
@@ -443,7 +454,7 @@ def redress_waiting():
         for p in planned:
             if p["src"].startswith(f"fc-{i}/"): pulse.del_post(p["id"])
         if new: queue_project(new, ["gf"]); log("real photos, rendered again:", new["title"][:60])
-    STATE["redressed"] = 2; save_state(STATE)
+    STATE["redressed"] = 3; save_state(STATE)
 
 
 def fc_autopilot(today, only_new=False):

@@ -7,7 +7,7 @@ dress(project, topic) gives every scene its picture:
   * it speaks about a thing (charger, earbuds, SIM card) -> a free-licensed photo whose own title names that thing, never used in another video
   * neither found -> an AI picture of the thing alone, never of a stranger's face
 A video about products is refused (Missing) when a product has no real photo: no look-alikes, ever."""
-import os, re, json, html, time, hashlib, urllib.request, urllib.parse
+import os, re, json, html, time, hashlib, urllib.request, urllib.parse, urllib.error
 import numpy as np, cv2
 import aiart, pulse
 
@@ -25,6 +25,18 @@ class Missing(Exception): pass
 def log(*a): print("[photos]", *a, flush=True)
 def _get(u, n=12_000_000, timeout=30, ua=None):
     with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(u, safe="%/:=&?~#+!$,;'@()*[]"), headers={"User-Agent": ua or UA, "Accept-Language": "en-IN,en"}), timeout=timeout) as r: return r.read(n)
+LAST = {}
+
+
+def fetch(u):
+    """a picture from a photo site, without hurrying it: a second between two, and one patient retry when it says 'too many'"""
+    host = urllib.parse.urlparse(u).hostname or ""
+    for i in (0, 1):
+        time.sleep(max(0, LAST.get(host, 0) + 1.2 - time.time())); LAST[host] = time.time()
+        try: return _get(u)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or i: raise RuntimeError(f"{host} {e.code}") from e
+            ra = e.headers.get("Retry-After", "") if e.headers else ""; time.sleep(min(60, int(ra) if ra.isdigit() else 20))
 def words(name): return [w for w in re.findall(r"[a-z]*\d+[a-z+]*|[a-z]+\+?", name.lower()) if w != "5g"]
 def squash(t): return re.sub(r"[^a-z0-9+]", "", urllib.parse.unquote(t).lower().replace("plus", "+"))
 
@@ -116,7 +128,7 @@ def finger(im):
 
 def commons(query, ok, n=3, least=900):
     """[(picture, credit, address)] from Wikimedia Commons with a free licence; ok(title) decides whether it is the right thing"""
-    out = []; api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&gsrsearch="
+    out = []; api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1920&gsrsearch="
                      + urllib.parse.quote(query + " filetype:bitmap"))
     for wait in (0, 6, 20, 45):  # Commons answers quick questions with an error and no pages
         time.sleep(wait or 1.2)
@@ -142,8 +154,8 @@ def stills(thing, ok, n=12):
             d = json.loads(_get("https://pixabay.com/api/?" + urllib.parse.urlencode({"key": key, "q": thing[:90], "image_type": "photo", "orientation": "horizontal", "min_width": 1200, "per_page": 60, "safesearch": "true"})))
             out = [(h["largeImageURL"], f"{h.get('user', '')[:30]}, Pixabay") for h in d.get("hits") or [] if ok(h.get("tags", "")) and not re.search(r"woman|man|girl|boy|people|person|model|portrait", h.get("tags", ""))][:n]
         except Exception as e: log("pixabay", str(e)[:60])
-    if len(out) < n:
-        try: out += commons(thing, ok, n - len(out))
+    if len(out) < n or key:  # a few from the second source too, in case the first refuses its pictures
+        try: out += commons(thing, ok, max(4, n - len(out)))
         except Exception as e: log("commons", str(e)[:60])
     return out
 
@@ -178,7 +190,7 @@ def gather(name, n):
     import funncut
     got, marks = [], []
     def take(u, credit, sure=True):
-        try: im = picture(_get(u))
+        try: im = picture(fetch(u))
         except Exception: return
         if im is None or not (sure or device_like(im)): return
         t = trim(im).astype(np.int16)
@@ -311,9 +323,12 @@ def dress(proj, topic, find=None, still=None):
             need = [w for w in re.findall(r"[a-z0-9]+", thing.lower()) if len(w) > 1]
             hit = lambda t, need=need: all(re.search(rf"(?<![a-z]){re.escape(w.rstrip('s') if len(w) > 4 else w)}", t.lower()) for w in need)
             try:
+                refused = {}
                 for u, c in still(thing, hit, 12):
-                    if u.split('?')[0] in seen: continue
-                    im = picture(_get(u))
+                    host = urllib.parse.urlparse(u).hostname
+                    if u.split('?')[0] in seen or refused.get(host, 0) >= 2: continue
+                    try: im = picture(fetch(u))
+                    except Exception as e: refused[host] = refused.get(host, 0) + 1; log("photo", thing, str(e)[:80]); continue  # the next photo, not the next thing
                     if im is None or not sharp(im): continue
                     things[thing].append(keep(canvas(im, i))); seen[u.split('?')[0]] = time.time(); credits.append(c)
                     if len(things[thing]) >= 3: break
