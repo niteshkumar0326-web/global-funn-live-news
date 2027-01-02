@@ -242,19 +242,46 @@ def subjects(proj, topic):
     """what each scene shows: (list of products, {scene number: product number or -1, thing})"""
     import llm
     sc = [(i, s) for i, s in enumerate(proj["scenes"])]
-    d = llm.ask_json("You choose what is SEEN while each line of a Hindi tech video is spoken. Return ONLY JSON.",
+    ask = lambda prefer: llm.ask_json("You choose what is SEEN while each line of a Hindi tech video is spoken. Return ONLY JSON.",
                      f"Topic: {topic}\nVideo title: {proj['title']}\nLines:\n" + "\n".join(f"{i}: {(s.get('say') or s.get('title') or '')[:260]}" for i, s in sc) +
                      "\n\nproducts: the exact model names (maker + model in English, e.g. 'POCO M8x 5G') that the video is about; [] when it is a general guide or a safety or AI topic. Never a guess, never a brand alone.\n"
                      "scenes: for EVERY line: i, p = index in products of the model this line speaks about (-1 when none; a line that goes on about the last named model keeps it), "
                      "thing = the one real object the line is about, 1-3 plain English words that a photo's title would contain ('USB-C charger', 'SIM card', 'wireless earbuds', 'laptop keyboard'); concrete things only, no people, no ideas.\n"
-                     'JSON: {"products": ["..."], "scenes": [{"i": 0, "p": -1, "thing": "..."}]}', max_new=5000)
-    d = d if isinstance(d, dict) else {}; pr = [re.sub(r"\s+", " ", str(x)).strip()[:60] for x in d.get("products") or [] if any(c.isdigit() for c in str(x)) or len(str(x).split()) >= 2][:6]
-    m = {}
-    for x in d.get("scenes") or []:
-        try: i, p = int(x.get("i")), int(x.get("p", -1))
+                     'JSON: {"products": ["..."], "scenes": [{"i": 0, "p": -1, "thing": "..."}]}', max_new=6000, prefer=prefer)
+    named = versus(f"{proj['title']} | {topic}"); best = ([], {}); err = None
+    for prefer in (["gemini", "groq", "openrouter"], ["groq", "openrouter", "gemini"], ["openrouter", "groq", "gemini"]):  # the free models answer in different shapes; ask the next one until every line is placed
+        try: pr, m = read_answer(ask(prefer), len(proj["scenes"]))
+        except Exception as e: err = e; continue
+        if len(m) > len(best[1]) or (pr and not best[0]): best = (pr, m)
+        if len(m) >= .7 * len(proj["scenes"]) and len(pr) >= len(named): return pr, m
+        log("answer incomplete:", len(pr), "products,", len(m), "of", len(proj["scenes"]), "lines")
+    if not best[1]: raise err or RuntimeError("no answer about the pictures")  # nobody answered: tried again later, not the topic's fault
+    if named and not best[0]: raise RuntimeError("models of the title not placed on the lines")
+    return best
+
+
+def versus(title):
+    """['Samsung Galaxy M17 5G', 'OPPO K14x 5G'] from 'Samsung Galaxy M17 5G vs OPPO K14x 5G | ...'"""
+    for part in re.split(r"\s[|—:]\s|\|", title):
+        x = [re.sub(r"[^\w+() .-]", "", y).strip() for y in re.split(r"\s+vs\.?\s+", part, flags=re.I)]
+        if len(x) >= 2 and all(re.search(r"[A-Za-z]", y) and re.search(r"\d", y) and len(y.split()) <= 6 for y in x): return x[:4]
+    return []
+
+
+def read_answer(d, n):
+    """the model's answer in whatever shape -> (products, {line: (product, thing)})"""
+    if isinstance(d, list): d = {"products": next((x["products"] for x in d if isinstance(x, dict) and x.get("products")), []), "scenes": next((x["scenes"] for x in d if isinstance(x, dict) and x.get("scenes")), d)}
+    raw = [(x.get("name") or x.get("model") or x.get("product") or "") if isinstance(x, dict) else x for x in d.get("products") or []]; sc = d.get("scenes") or d.get("lines") or []
+    if isinstance(sc, dict): sc = [dict(v, i=k) if isinstance(v, dict) else {"i": k, "thing": v} for k, v in sc.items()]
+    clean = [re.sub(r"\s+", " ", str(x)).strip()[:60] for x in raw]; good = [i for i, x in enumerate(clean) if any(c.isdigit() for c in x) or len(x.split()) >= 2][:6]; m = {}
+    for x in sc:
+        try: i = int(x.get("i", x.get("index")))
         except (TypeError, ValueError, AttributeError): continue
-        m[i] = (p if 0 <= p < len(pr) else -1, re.sub(r"[^A-Za-z0-9 -]", "", str(x.get("thing") or "")).strip()[:40])
-    return pr, m
+        p = x.get("p", x.get("product", -1))
+        try: p = int(p)
+        except (TypeError, ValueError): p = clean.index(str(p).strip()) if str(p).strip() in clean else -1
+        if 0 <= i < n: m[i] = (good.index(p) if p in good else -1, re.sub(r"[^A-Za-z0-9 -]", "", str(x.get("thing") or "")).strip()[:40])
+    return [clean[i] for i in good], m
 
 
 def about_products(topic, title): return bool(re.search(r"\bvs\b|\bbest\b.*\b(phones?|laptops?|tablets?|earbuds|watch)|\b(launch|review|specs)\b", f"{topic} {title}", re.I))

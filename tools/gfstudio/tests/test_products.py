@@ -63,3 +63,18 @@ def test_dhanbad_is_its_own_part_and_no_subject_starves():
 def test_blurred_pictures_are_left_out(P):
     import cv2
     a = np.random.default_rng(1).integers(0, 255, (700, 1200, 3), np.uint8); assert P.sharp(a) and not P.sharp(cv2.GaussianBlur(a, (0, 0), 14))
+
+
+@pytest.mark.parametrize("d", [{"products": ["A One 1", "B Two 2"], "scenes": [{"i": 0, "p": 0, "thing": "phone"}, {"i": 1, "p": 1}]}, [{"products": ["A One 1", "B Two 2"]}, {"scenes": [{"i": "0", "p": "0", "thing": "phone"}, {"i": 1, "p": "B Two 2"}]}],
+                              {"products": [{"name": "A One 1"}, {"name": "B Two 2"}], "scenes": {"0": {"p": 0, "thing": "phone"}, "1": {"p": 1}}}])
+def test_every_shape_of_answer_is_understood(P, d): assert P.read_answer(d, 2) == (["A One 1", "B Two 2"], {0: (0, "phone"), 1: (1, "")})
+
+
+def test_an_empty_answer_asks_again_and_never_drops_the_topic(P, monkeypatch):
+    import llm
+    t = "Samsung Galaxy M17 5G vs OPPO K14x 5G | ₹20,000 ke andar"; assert P.versus(t) == ["Samsung Galaxy M17 5G", "OPPO K14x 5G"] and P.versus("Best phones vs price") == []
+    good = {"products": P.versus(t), "scenes": [{"i": i, "p": i // 3} for i in range(6)]}; a = iter([{}, good]); monkeypatch.setattr(llm, "ask_json", lambda *x, **k: next(a))
+    pr, m = P.subjects(proj(6, t), t); assert pr == P.versus(t) and m[5][0] == 1
+    monkeypatch.setattr(llm, "ask_json", lambda *x, **k: {})
+    with pytest.raises(RuntimeError) as e: P.subjects(proj(6, t), t)
+    assert not isinstance(e.value, P.Missing)
