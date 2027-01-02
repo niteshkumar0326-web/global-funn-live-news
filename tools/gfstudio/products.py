@@ -53,7 +53,7 @@ BAD = re.compile(r"logo|icon|sprite|badge|banner-?text|award|avatar|flag|payment
 
 def page_pictures(url, name):
     """picture addresses on a maker's page that belong to this model"""
-    h = _get(url, 4_000_000, ua="Mozilla/5.0 (compatible; GLOBAL-FUNN-research/1.0; +https://ai.globalfunn.in)").decode("utf-8", "ignore")
+    h = _get(url, 4_000_000, timeout=12, ua="Mozilla/5.0 (compatible; GLOBAL-FUNN-research/1.0; +https://ai.globalfunn.in)").decode("utf-8", "ignore")
     title = html.unescape((re.search(r"<title[^>]*>(.*?)</title>", h, re.S) or [0, ""])[1]); about = names(name, title) or names(name, url); out = []
     metas = re.findall(r"<meta[^>]+(?:og:image|twitter:image)[^>]*>", h, re.I)
     if about:
@@ -94,6 +94,20 @@ def commons(query, ok, n=3, least=900):
         if ii.get("mime") not in ("image/jpeg", "image/png") or ii.get("width", 0) < least or not ii.get("thumburl") or not ok(p.get("title", "")) or not re.search(r"(?i)^cc|public domain|^pd", lic): continue
         out.append((ii["thumburl"], f"{strip((md.get('Artist') or {}).get('value'))[:40] or 'Wikimedia Commons'}, {lic}, Wikimedia Commons"))
         if len(out) >= n: break
+    return out
+
+
+def stills(thing, ok, n=12):
+    """free photos of an everyday thing: Pixabay (its tags must name the thing) when the key is saved, then Wikimedia Commons"""
+    out = []; key = (pulse.settings().get("pixabay_key") or "").strip()
+    if key:
+        try:
+            d = json.loads(_get("https://pixabay.com/api/?" + urllib.parse.urlencode({"key": key, "q": thing[:90], "image_type": "photo", "orientation": "horizontal", "min_width": 1200, "per_page": 60, "safesearch": "true"})))
+            out = [(h["largeImageURL"], f"{h.get('user', '')[:30]}, Pixabay") for h in d.get("hits") or [] if ok(h.get("tags", "")) and not re.search(r"woman|man|girl|boy|people|person|model|portrait", h.get("tags", ""))][:n]
+        except Exception as e: log("pixabay", str(e)[:60])
+    if len(out) < n:
+        try: out += commons(thing, ok, n - len(out))
+        except Exception as e: log("commons", str(e)[:60])
     return out
 
 
@@ -186,7 +200,7 @@ THING = "only this object, close view on a clean desk, no logos, no text"
 
 def dress(proj, topic, find=None, still=None):
     """puts a picture that belongs to it on every scene of the project (see top). Raises Missing when a product has no real photo"""
-    find = find or product_photos; still = still or commons; pr, m = subjects(proj, topic); seen = used(); credits, shots = [], {}
+    find = find or product_photos; still = still or stills; pr, m = subjects(proj, topic); seen = used(); credits, shots = [], {}
     if not pr and about_products(topic, proj["title"]): raise Missing("the script names no exact model")
     for k, name in enumerate(pr):
         ph = find(name); log(name, len(ph), "real photos")
@@ -205,10 +219,10 @@ def dress(proj, topic, find=None, still=None):
             hit = lambda t, need=need: all(re.search(rf"(?<![a-z]){re.escape(w.rstrip('s') if len(w) > 4 else w)}", t.lower()) for w in need)
             try:
                 for u, c in still(thing, hit, 12):
-                    if u in seen: continue
+                    if u.split('?')[0] in seen: continue
                     im = picture(_get(u))
                     if im is None: continue
-                    things[thing].append(keep(canvas(im, i))); seen[u] = time.time(); credits.append(c)
+                    things[thing].append(keep(canvas(im, i))); seen[u.split('?')[0]] = time.time(); credits.append(c)
                     if len(things[thing]) >= 3: break
             except Exception as e: log("thing", thing, str(e)[:80])
         if things[thing]: s["art"] = things[thing].pop(0); n_real += 1

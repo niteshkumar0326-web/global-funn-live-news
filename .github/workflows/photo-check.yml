@@ -2,7 +2,7 @@ name: Real photo check
 on:
   push:
     branches: [test/real-photos]
-permissions: {contents: read}
+permissions: {contents: write}
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,6 +16,7 @@ jobs:
           pip install -q numpy opencv-python-headless pillow soundfile kokoro-onnx==0.6.1 cairocffi json-repair
       - run: python -u tools/gfstudio/tests/live_check.py
         env: {GF_DATA: /tmp/gf, GF_APP: "${{ github.workspace }}/tools/gfstudio", GF_TOPICS: "${{ github.workspace }}/tools/gfstudio/topics"}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: check, path: /tmp/out}
+      - if: always()
+        run: |
+          cp /tmp/out/* . && git checkout --orphan test/photo-out && git rm -rfq --cached . && git add -f $(ls /tmp/out)
+          git -c user.name=check -c user.email=check@users.noreply.github.com commit -qm out && git push -qf origin test/photo-out
