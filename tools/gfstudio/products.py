@@ -313,6 +313,15 @@ def read_answer(d, n):
     return [clean[i] for i in good], m
 
 
+CLAIM = re.compile(r"unbox\w*|अन-?बॉक्स\w*|hands[- ]?on|हैंड्स[- ]?ऑन|हमने (?:खुद |ख़ुद )?(?:टेस्ट|इस्तेमाल|यूज़|यूज)|hum(?:ne|ने) (?:khud )?(?:test|use|istemal)", re.I)
+
+
+def false_claim(proj):
+    """words that say we opened, held or tested a product we never had ('' when none; 'हमने टेस्ट नहीं किया' is honest)"""
+    t = " । ".join([proj.get("title", ""), proj.get("short_title", ""), proj.get("thumb_text", ""), proj.get("desc", ""), *proj.get("tags", []), *(f"{s.get('title', '')} {s.get('say', '')} {' '.join(s.get('items') or [])}" for s in proj["scenes"])])
+    return next((m[0] for m in CLAIM.finditer(t) if not re.search(r"नहीं|नही|न ही|nahi|\bnot\b|बिना", t[max(0, m.start() - 15):m.end() + 25], re.I)), "")
+
+
 def spec_of(text, say):
     """a detail for the screen only when every word of it is spoken in this very line: nothing is added"""
     digits = str.maketrans("०१२३४५६७८९", "0123456789"); flat = lambda t: re.sub(r"[,.।!?'\"]", "", str(t).translate(digits)).lower(); t = re.sub(r"\s+", " ", str(text or "")).strip(" .,।")

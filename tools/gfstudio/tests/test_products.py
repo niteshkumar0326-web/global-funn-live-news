@@ -118,3 +118,8 @@ def test_a_real_product_is_never_bent(monkeypatch):
     im = np.zeros((768, 1344, 3), np.uint8); im[:, ::16] = 255; mv = ("t", 1.05, 1.05, -.8, .8, .9, -.7, .9, 0, 0)
     edge = lambda pl: np.ptp([int(np.argmax(r > 128)) for r in film.camera(pl, mv, 0.0, 1.0)[::30, 300:, 1]])
     mood = "tech0"; assert film.Plate(im, 640, 360, mood, im, rigid=True).flat and not film.Plate(im, 640, 360, mood, im).flat and edge(film.Plate(im, 640, 360, mood, im, rigid=True)) <= 1
+
+
+def test_a_script_that_claims_an_unboxing_is_refused(P):
+    p = proj(2, "Nothing Phone 4c Review"); p["desc"] = ""; p["scenes"][0]["say"] = "आज हम करेंगे इसकी अनबॉक्सिंग"; assert P.false_claim(p)
+    p["scenes"][0]["say"] = "हमने टेस्ट नहीं किया, यह छपी जानकारी की तुलना है"; assert not P.false_claim(p)

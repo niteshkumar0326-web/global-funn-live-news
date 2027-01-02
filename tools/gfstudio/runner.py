@@ -432,6 +432,7 @@ def redress_waiting():
     ids |= {p["src"].split("/")[0][3:] for p in planned}
     with LOCK: busy = {j[3:] for j in STATE.get("remote", {})}
     ids |= {i for i, v in STATE.get("fc", {}).items() if v.get("slots") == ["gf"] and time.time() - v.get("t", 0) < 7 * 86400 and not made("fc-" + i) and i not in busy}  # version 1 dropped two whose models it had not recognised
+    ids -= {str(p.get("src", "")).split("/")[0][3:] for p in pulse.posts() if p["status"] == "uploaded"}  # already on YouTube: a new render would never be seen
     kind = {"auto" + t["id"]: t["ch"] for t in fc_topics()}
     for i in [i for i in ids | set(STATE.get("fc", {})) if kind.get(i, "gf") != "gf"]:  # a story that is not about gadgets has no place here (owner 24 Dec); version 2 picked up an old one
         ids.discard(i)
@@ -447,7 +448,7 @@ def redress_waiting():
     for i in [i for i in ids if i not in done]:
         try: d = json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"]
         except (OSError, ValueError, KeyError): continue
-        if d.get("views"): done.append(i); continue
+        if products.false_claim(d): done.append(i); [pulse.del_post(p["id"]) for p in planned if p["src"].startswith(f"fc-{i}/")]; log("old script claims an unboxing, not used:", d["title"][:60]); continue
         try: new = funncut.clean_project(products.dress(d, d["title"]))
         except products.Missing as e: new = None; log("dropped, no real photos:", d["title"][:60], e)
         except Exception as e: later = True; log("redress", i, str(e)[:160]); continue
@@ -513,6 +514,11 @@ def fc_autopilot(today, only_new=False):
                 save_state(STATE); return
             if t["ch"] in ("gf", "techai"):  # real photos of the product or thing (products.py)
                 import products
+                lie = products.false_claim(proj) if t["ch"] == "gf" else ""
+                if lie:  # we never had the phone: such a script is not used, the topic comes again another day
+                    log("script claims what was not done, not used:", lie, t["topic"][:60])
+                    if t["id"] in done: done.remove(t["id"])
+                    save_state(STATE); return
                 try: products.dress(proj, t["topic"])
                 except products.Missing as e:
                     log("no video without its real photos:", t["topic"][:60], e)
