@@ -78,11 +78,13 @@ def story_overlay(s, ph, stamp):
     d.rounded_rectangle([40, top, W - 40, H - 128], 16, fill=(4, 12, 36, 212)); d.rectangle([40, top, 50, H - 128], cc)
     y = top + 14
     for ln in lines: text(d, (72, y), ln, hf, WHITE); y += 52
-    text(d, (72, H - 122), "स्रोत: " + s.get("src", "")[:60], F(22, 600), (210, 220, 240))
+    def pill(x, y, t, f, c, right=False):  # small print stays readable on a bright picture
+        w = int(v2.tlen(d, t, f)); a = x - w if right else x; h = f.size + 14; d.rounded_rectangle([a - 10, y - 2, a + w + 10, y - 2 + h], 7, fill=(4, 12, 36, 190)); text(d, (x, y), t, f, c, anchor="ra" if right else "la")
+    pill(72, H - 122, "स्रोत: " + s.get("src", "")[:60], F(22, 600), (225, 232, 245))
     if ph:
-        text(d, (W - 40, 84), "प्रतीकात्मक दृश्य", F(20, 600), (240, 240, 240), anchor="ra")
-        text(d, (W - 40, 108), ph["credit"][:80], F(16, 500), (220, 225, 235), anchor="ra")
-    text(d, (W - 24, H - 72), "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (180, 190, 210), anchor="ra")
+        pill(W - 40, 78, "प्रतीकात्मक दृश्य", F(20, 600), (240, 240, 240), True)
+        pill(W - 40, 114, ph["credit"][:80], F(16, 500), (220, 225, 235), True)
+    pill(W - 30, H - 84, "AI एंकर आवाज़ | रिपोर्ट: कई स्रोतों की हेडलाइन पर आधारित", F(16, 500), (200, 208, 225), True)
     return o
 
 
@@ -110,11 +112,16 @@ TRANS = ["fade", "smoothleft", "circleopen", "dissolve", "slideup", "smoothright
 WEAK = {"india", "indian", "people", "street", "view", "with", "from", "city", "close", "aerial", "crowd", "news", "building", "road", "night", "outdoor", "background"}
 
 
+# things at home that stock sites offer for 'pipe', 'fire' or 'water': shown with a news story they mislead (2 Jan 2027: a bathroom drain under a burst ash pipe)
+HOUSE = ("bathroom", "shower", "sink", "drain", "faucet", "bathtub", "toilet", "campfire", "bonfire", "fireplace", "candle", "barbecue", "toy", "cartoon", "animation", "kitchen", "aquarium")
+
+
 def fits(query, title):
     """the picture's own title must name the thing that was searched (the same rule as in newsdesk.py)"""
     import re as _re
     w = [x for x in _re.findall(r"[a-z]+", query.lower()) if len(x) > 2]; strong = [x for x in w if x not in WEAK]; t = title.lower().replace("_", " ")
     hit = lambda x: _re.search(r"\b" + _re.escape(x[:-1] if x.endswith("s") and len(x) > 4 else x), t)
+    if any(_re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE): return False
     return bool(strong) and all(hit(x) for x in strong[:2])
 
 

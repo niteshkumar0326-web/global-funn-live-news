@@ -49,5 +49,5 @@ def test_titles_are_never_cut_in_the_middle(tmp_path, monkeypatch):
 
 def test_pictures_must_name_the_thing(tmp_path, monkeypatch):
     m = _m(monkeypatch, tmp_path)
-    assert m.fits("cricket bat", "File:Cricket bat and ball.jpg") and not m.fits("cricket bat", "File:Car steering wheel.jpg") and not m.fits("india city street", "File:India city street.jpg")
+    assert m.fits("cricket bat", "File:Cricket bat and ball.jpg") and not m.fits("cricket bat", "File:Car steering wheel.jpg") and not m.fits("india city street", "File:India city street.jpg") and not m.fits("water pipe", "water, pipe, drain, bathroom") and m.fits("water pipe", "water pipe, industry")
     for x in ("maker_v2", "maker_v3"): sys.modules.pop(x, None)

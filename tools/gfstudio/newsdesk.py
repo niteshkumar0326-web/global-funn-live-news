@@ -113,7 +113,7 @@ def write_reports(items):
         "points (2-3 facts from the headlines for the screen, each at most 7 Hindi words), cat (exactly one of देश, धनबाद, झारखंड, कारोबार, खेल, टेक, दुनिया: what the story is really about), "
         "score (1-5: how many ordinary viewers in India or Dhanbad would want to know this), place (the town, building or thing of the story in English for a "
         "photo search, e.g. 'Dhanbad railway station'; never a person's name), tag ('achhi' if it is genuinely good/positive news, 'kaam' if it is practical "
-        "news people can use — prices, schemes, exams, jobs, weather, trains, rules — else ''), shots (3 English stock-video search phrases of 1-3 words, each naming a thing that is really IN this story, e.g. 'cricket bat', 'passenger train', 'coal mine'; "
+        "news people can use — prices, schemes, exams, jobs, weather, trains, rules — else ''), shots (3 English stock-video search phrases of 1-3 words, each naming a thing that is really IN this story, e.g. 'cricket bat', 'passenger train', 'coal mine', always the real place or machine and not a small thing of the same name: an ash pipe burst at a power station is 'power plant', never 'pipe'; a car on fire is 'car fire', never 'fire'; "
         "no mood pictures, never a person's name, never logos). "
         'JSON: {"r": [{"i": 0, "kicker": "...", "head": "...", "body": "...", "yt": "...", "points": ["..."], "cat": "...", "score": 3, "place": "...", "tag": "", "shots": ["...", "...", "..."]}]}', max_new=7000)
     return {int(x["i"]): x for x in (d.get("r") if isinstance(d, dict) else d) or [] if str(x.get("i", "")).isdigit() and x.get("body")}
@@ -124,10 +124,15 @@ def write_reports(items):
 WEAK = {"india", "indian", "people", "street", "view", "with", "from", "city", "close", "aerial", "crowd", "news", "building", "road", "night", "outdoor", "background"}
 
 
+# things at home that stock sites offer for 'pipe', 'fire' or 'water': shown with a news story they mislead (2 Jan 2027: a bathroom drain under a burst ash pipe)
+HOUSE = ("bathroom", "shower", "sink", "drain", "faucet", "bathtub", "toilet", "campfire", "bonfire", "fireplace", "candle", "barbecue", "toy", "cartoon", "animation", "kitchen", "aquarium")
+
+
 def fits(query, text):
     """does this picture or clip really show what was searched? Its own title or tags must name the thing, not only 'india' or 'people'"""
     w = [x for x in re.findall(r"[a-z]+", query.lower()) if len(x) > 2]; strong = [x for x in w if x not in WEAK]; t = text.lower()
     hit = lambda x: re.search(r"\b" + re.escape(x[:-1] if x.endswith("s") and len(x) > 4 else x), t)
+    if any(re.search(r"\b" + h, t) and h not in query.lower() for h in HOUSE): return False
     return bool(strong) and all(hit(x) for x in strong[:2])
 
 
