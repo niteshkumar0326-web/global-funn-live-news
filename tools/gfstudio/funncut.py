@@ -114,7 +114,7 @@ def clean_project(p):
               "keyframe": s.get("keyframe") if s.get("keyframe") in KEYFRAMES else "ken-in",
               "set": s.get("set") if s.get("set") in SETS else "hills", "title": str(s.get("title", ""))[:80], "sub": str(s.get("sub", ""))[:120],
               "items": [str(i)[:90] for i in (s.get("items") or [])][:5], "dur": min(20, max(1.5, float(s.get("dur") or 4))),
-              "voice": s.get("voice") if s.get("voice") in VOICES else ""}
+              "voice": s.get("voice") if s.get("voice") in VOICES else "", "spec": str(s.get("spec", ""))[:32]}
         if kind == "scene" and not (sc["say"] or sc["art"]): continue
         out["scenes"].append(sc)
     if not out["scenes"]: raise ValueError("timeline khaali hai")

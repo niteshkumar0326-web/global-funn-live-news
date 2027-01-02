@@ -443,7 +443,7 @@ def redress_waiting():
             for p in pulse.posts():
                 if p["slot"] == "gf" and p["status"] in ("scheduled", "due") and str(p.get("src", "")).startswith(f"fc-{i}/"): pulse.del_post(p["id"])
             log("not a gadget video, taken off GLOBAL FUNN:", i)
-    later = False; done = STATE.setdefault("redressed_ids", ["auto199e6c59"]); tries = STATE["redress_tries"] = STATE.get("redress_tries", 0) + 1
+    later = False; done = STATE.setdefault("redressed_ids", []); tries = STATE["redress_tries"] = STATE.get("redress_tries", 0) + 1
     for i in [i for i in ids if i not in done]:
         try: d = json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"]
         except (OSError, ValueError, KeyError): continue

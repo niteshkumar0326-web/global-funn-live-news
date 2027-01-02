@@ -105,3 +105,16 @@ def test_one_photo_gives_several_different_looks_and_a_slow_site_drops_nothing(P
     def find(name): P.SLOW.append("samsung.com"); return []
     with pytest.raises(P.Later): P.dress(proj(4, t), t, find=find, still=lambda *a: [])
     with pytest.raises(P.Missing): P.dress(proj(4, t), t, find=lambda n: [], still=lambda *a: [])
+
+
+def test_the_screen_shows_only_details_spoken_in_the_line(P, monkeypatch):
+    say = "इसमें 5000mAh की बैटरी है, और साथ में पचास मेगापिक्सल का कैमरा मिलता है।"
+    assert P.spec_of("5000mAh की बैटरी", say) and P.spec_of("पचास मेगापिक्सल का कैमरा", say) and not P.spec_of("6000mAh की बैटरी", say) and not P.spec_of("108MP कैमरा", say)
+
+
+def test_a_real_product_is_never_bent(monkeypatch):
+    import film
+    d = np.zeros((270, 480), np.float32); d[:, 200:] = 1; monkeypatch.setattr(film, "depth_of", lambda im: d)
+    im = np.zeros((768, 1344, 3), np.uint8); im[:, ::16] = 255; mv = ("t", 1.05, 1.05, -.8, .8, .9, -.7, .9, 0, 0)
+    edge = lambda pl: np.ptp([int(np.argmax(r > 128)) for r in film.camera(pl, mv, 0.0, 1.0)[::30, 300:, 1]])
+    mood = "tech0"; assert film.Plate(im, 640, 360, mood, im, rigid=True).flat and not film.Plate(im, 640, 360, mood, im).flat and edge(film.Plate(im, 640, 360, mood, im, rigid=True)) <= 1

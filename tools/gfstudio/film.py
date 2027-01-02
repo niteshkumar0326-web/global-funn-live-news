@@ -108,7 +108,7 @@ def grade(im, m):
 
 class Plate:
     """one picture ready for the camera: sharp and out-of-focus versions at about 1.12x the frame, plus depth"""
-    def __init__(s, im, W, H, mood, big=None):
+    def __init__(s, im, W, H, mood, big=None, rigid=False):
         big = big if big is not None else sharpen4x(im); PW, PH = int(W * 1.12), int(H * 1.12); h, w = big.shape[:2]
         k = max(PW / w, PH / h); d = depth_of(im)
         if W < H:  # vertical Short: keep the most important third of the wide picture in frame (nearest + most detailed)
@@ -120,7 +120,7 @@ class Plate:
         s.d = cv2.resize(d, (max(8, W // 8), max(8, H // 8)), interpolation=cv2.INTER_LINEAR); s.W, s.H, s.PW, s.PH = W, H, PW, PH
         k = PH / 2160; big = cv2.addWeighted(big, 1.35, cv2.GaussianBlur(big, (0, 0), max(.8, 2.0 * k)), -.35, 0)  # crisp edges after the enlargement
         s.near = s.far = big  # everything in focus, near and far (owner 30 Dec: crystal clear)
-        s.flat = float(d.std()) < .05
+        s.flat = rigid or float(d.std()) < .05  # a real product keeps its straight edges: the depth move bent a phone (2 Jan 2027)
 
 
 LENS = ["wide establishing shot, 24mm lens, clear air", "medium shot, 50mm lens, clean natural light", "close-up, 85mm lens, every detail in focus",
@@ -246,7 +246,7 @@ def render_scene(job):
     """one scene -> one silent h264 file (its own process, so all cores work)"""
     e, W, H, path, mood, img, meta = job; cv2.setNumThreads(2); t_in = time.time()
     im = cv2.imread(img) if img else None
-    pl = Plate(im if im is not None else fallback_plate(W, H, mood, e["i"]), W, H, mood, big_of(img) if im is not None else None); vert = H > W; U = min(W, H) / 1080
+    pl = Plate(im if im is not None else fallback_plate(W, H, mood, e["i"]), W, H, mood, big_of(img) if im is not None else None, rigid=bool(img) and os.path.basename(img).startswith("m_")); vert = H > W; U = min(W, H) / 1080
     n = e["n"]; sc = e["sc"]; acc = MOODS[mood]["accent"]; wide = W * (.86 if vert else .78); T0 = e["t0"]
     dim = e["kind"] in ("title", "card", "quote")
     if dim:
@@ -257,6 +257,7 @@ def render_scene(job):
         head = text_img(sc.get("title") or meta["title"], (112 if vert else 132) * U, (255, 255, 255), wide, "YatraOne-Regular.ttf" if mood == "bhakti" else "Mukta-ExtraBold.ttf", lead=1.12); sub = text_img(sc["sub"], 48 * U, acc, wide, "Mukta-Bold.ttf") if sc.get("sub") else None
     if e["kind"] in ("card", "quote"):
         head = text_img(sc.get("title") or "ज़रूरी बातें", (74 if vert else 84) * U, acc, W * .8, align="left"); items = [text_img(x, (52 if vert else 56) * U, (255, 255, 255), W * (.76 if vert else .72), "Mukta-Bold.ttf", "left", 1.25) for x in (sc.get("items") or phrases_only(sc.get("say") or ""))[:5]]
+    spec = text_img(sc["spec"], (70 if vert else 76) * U, (255, 255, 255), W * (.8 if vert else .27), align="center" if vert else "left", lead=1.12) if e["kind"] == "scene" and sc.get("spec") else None
     brand = text_img(meta["channel"], 24 * U, (255, 255, 255), W, "Mukta-Bold.ttf", shadow=.5); hook = text_img(meta["head"], 84 * U, (255, 255, 255), wide) if vert and e["i"] == 0 else None
     cta = text_img("पूरा वीडियो चैनल पर देखिए", 58 * U, acc, wide) if vert and e.get("last") else None; bar = 0 if vert else int(H * .045)
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", os.environ.get("FILM_PRESET", "veryfast"), "-crf", "20" if vert else "21", "-maxrate", "20M", "-bufsize", "40M",
@@ -279,6 +280,11 @@ def render_scene(job):
             if a0 <= lt < b0 and mood[:4] == "tech" and len(mood) > 4:  # product photos are mostly white: a dark band keeps the words readable
                 bh, bw = im_[1].shape; bx, by = int((W - bw) / 2 + 10 * U), int((H * .70 if vert else H - bar - bh - 6 * U) + bh * .14); R = fr[max(0, by):by + int(bh * .72), max(0, bx):bx + bw - int(20 * U)]; R[:] = cv2.convertScaleAbs(R, alpha=.28)
             if a0 <= lt < b0: put(fr, im_, (W - im_[1].shape[1]) / 2, (H * .70 if vert else H - bar - im_[1].shape[0] - 6 * U), min(1, (lt - a0) / .12, max(.0, (b0 - lt) / .08)))
+        if spec and not (hook and lt < 3.4) and not (cta and lt > n / FPS - 2.6):  # the detail the voice is giving, large beside the product
+            q = ease((lt - (3.4 if hook else .25)) / .45); sh, sw = spec[1].shape; x = (W - sw) / 2 if vert else W * .045; y = H * .57 if vert else H * .2; x -= (1 - q) * 40 * U
+            if q > 0:
+                y0, y1, x0, x1 = (int(v) for v in (y + 12 * U, y + sh - 12 * U, max(0, x), min(W, x + sw))); fr[y0:y1, x0:x1] = cv2.addWeighted(fr[y0:y1, x0:x1], 1 - .78 * q, np.full_like(fr[y0:y1, x0:x1], 22), .78 * q, 0)
+                cv2.rectangle(fr, (x0, y0), (x0 + int(9 * U), y1), acc[::-1], -1); put(fr, spec, x, y, q)
         if hook and lt < 3.2: put(fr, hook, (W - hook[1].shape[1]) / 2, H * .13, min(1, lt / .25 + .2, (3.2 - lt) / .4))
         if cta and lt > n / FPS - 2.4: put(fr, cta, (W - cta[1].shape[1]) / 2, H * .13, ease((lt - (n / FPS - 2.4)) / .4))
         if bar: fr[:bar] = 0; fr[-bar:] = 0

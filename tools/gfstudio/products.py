@@ -26,7 +26,7 @@ class Later(Exception): pass  # the sites were slow or busy, which says nothing 
 def log(*a): print("[photos]", *a, flush=True)
 def _get(u, n=12_000_000, timeout=30, ua=None):
     with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(u, safe="%/:=&?~#+!$,;'@()*[]"), headers={"User-Agent": ua or UA, "Accept-Language": "en-IN,en"}), timeout=timeout) as r: return r.read(n)
-LAST = {}; SLOW = []
+LAST = {}; SLOW = []; SPECS = {}
 
 
 def fetch(u):
@@ -274,8 +274,9 @@ def subjects(proj, topic):
                      f"Topic: {topic}\nVideo title: {proj['title']}\nLines:\n" + "\n".join(f"{i}: {(s.get('say') or s.get('title') or '')[:260]}" for i, s in sc) +
                      "\n\nproducts: the exact model names (maker + model in English, e.g. 'POCO M8x 5G') that the video is about; [] when it is a general guide or a safety or AI topic. Never a guess, never a brand alone.\n"
                      "scenes: for EVERY line: i, p = index in products of the model this line speaks about (-1 when none; a line that goes on about the last named model keeps it), "
-                     "thing = the one real object the line is about, 1-3 plain English words that a photo's title would contain ('USB-C charger', 'SIM card', 'wireless earbuds', 'laptop keyboard'); concrete things only, no people, no ideas.\n"
-                     'JSON: {"products": ["..."], "scenes": [{"i": 0, "p": -1, "thing": "..."}]}', max_new=6000, prefer=prefer)
+                     "thing = the one real object the line is about, 1-3 plain English words that a photo's title would contain ('USB-C charger', 'SIM card', 'wireless earbuds', 'laptop keyboard'); concrete things only, no people, no ideas; "
+                     "spec = the one detail of this line worth reading on the screen (battery, camera, display, price, charging), 2-4 words copied exactly as they stand in the line, numbers included; '' when the line has none.\n"
+                     'JSON: {"products": ["..."], "scenes": [{"i": 0, "p": -1, "thing": "...", "spec": ""}]}', max_new=6000, prefer=prefer)
     named = versus(f"{proj['title']} | {topic}"); best = ([], {}); err = None
     for prefer in (["gemini", "groq", "openrouter"], ["groq", "openrouter", "gemini"], ["openrouter", "groq", "gemini"]):  # the free models answer in different shapes; ask the next one until every line is placed
         try: pr, m = read_answer(ask(prefer), len(proj["scenes"]))
@@ -308,8 +309,14 @@ def read_answer(d, n):
         p = x.get("p", x.get("product", -1))
         try: p = int(p)
         except (TypeError, ValueError): p = clean.index(str(p).strip()) if str(p).strip() in clean else -1
-        if 0 <= i < n: m[i] = (good.index(p) if p in good else -1, re.sub(r"[^A-Za-z0-9 -]", "", str(x.get("thing") or "")).strip()[:40])
+        if 0 <= i < n: SPECS[i] = str(x.get("spec") or ""); m[i] = (good.index(p) if p in good else -1, re.sub(r"[^A-Za-z0-9 -]", "", str(x.get("thing") or "")).strip()[:40])
     return [clean[i] for i in good], m
+
+
+def spec_of(text, say):
+    """a detail for the screen only when every word of it is spoken in this very line: nothing is added"""
+    digits = str.maketrans("०१२३४५६७८९", "0123456789"); flat = lambda t: re.sub(r"[,.।!?'\"]", "", str(t).translate(digits)).lower(); t = re.sub(r"\s+", " ", str(text or "")).strip(" .,।")
+    have = set(flat(say).split()); return t if 3 < len(t) <= 32 and len(t.split()) <= 5 and all(w in have for w in flat(t).split()) else ""
 
 
 def about_products(topic, title): return bool(re.search(r"\bvs\b|\bbest\b.*\b(phones?|laptops?|tablets?|earbuds|watch)|\b(launch|review|specs)\b", f"{topic} {title}", re.I))
@@ -320,7 +327,7 @@ THING = "only this object, close view on a clean desk, no logos, no text"
 
 def dress(proj, topic, find=None, still=None):
     """puts a picture that belongs to it on every scene of the project (see top). Raises Missing when a product has no real photo"""
-    find = find or product_photos; still = still or stills; pr, m = subjects(proj, topic); seen = used(); credits, shots = [], {}
+    find = find or product_photos; still = still or stills; SPECS.clear(); pr, m = subjects(proj, topic); specs = dict(SPECS); seen = used(); credits, shots = [], {}
     if not pr and about_products(topic, proj["title"]): raise Missing("the script names no exact model")
     for k, name in enumerate(pr):
         SLOW.clear(); ph = find(name); log(name, len(ph), "real photos")
@@ -330,7 +337,9 @@ def dress(proj, topic, find=None, still=None):
         credits += [f"{name}: {c}" for c in dict.fromkeys(c for _, c in ph)]
     turn = {k: 0 for k in shots}; refused = {}; things = {}  # a site that said no twice is left alone for this video
     last = -1; n_real = 0
+    shown = set()
     for i, s in enumerate(proj["scenes"]):
+        sp = spec_of(specs.get(i), s.get("say") or ""); s["spec"] = "" if sp in shown or s["kind"] != "scene" else sp; shown.add(sp)
         p, thing = m.get(i, (-1, "")); general = p < 0
         if p < 0 and pr and (not thing or s["kind"] != "scene"): p = last if last >= 0 else i % len(pr)  # title, card, closing line: still the video's own products
         few = p >= 0 and len(shots[p]) < 6 and turn[p] % 3 == 2 and thing and not re.search(r"phone|laptop|tablet|device", thing, re.I)  # few photos of the model: every third line shows the thing it speaks about (charger, SIM card)

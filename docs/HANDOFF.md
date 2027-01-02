@@ -2,6 +2,12 @@
 
 Every AI tool (Claude, Codex/ChatGPT, Antigravity/Gemini, VS Code) adds an entry here at session end. Short, no secrets.
 
+### 2027-01-02 16:40 IST - Claude - Found while watching the first real runs
+- Wikimedia refuses thumbnail widths outside its own list (429): use 960, 1280, 1920 or 3840, never 1600. Pixabay photo files answer 429 from the VPS; its videos work. `products.fetch` waits and retries, a site that refuses twice is left alone for that video.
+- A slow maker's site (Samsung) is `Later`, not `Missing`: nothing is dropped for it. Empty model answers ask the next free model.
+- `film.Plate(rigid=True)` for `m_` pictures: the depth move bent a phone. `spec`: the detail spoken in the line is shown beside the product, only words that are in the line.
+- News clips: `HOUSE` refuses bathroom drains and campfires for 'pipe' and 'fire' stories.
+
 ### 2027-01-02 15:45 IST - Claude - Every gadget video shows its real product; news bulletins with one subject each
 Owner: mobile and laptop videos all look alike; only the photo of the product that is spoken about; news must start with the logo, first a short national part, then Dhanbad, nothing mixed, a new bulletin every two hours; long videos are not watched.
 - Causes: `global-funn-cloud-autopilot/daily_tech_unboxing_cloud.yml` put the same ten drawn pictures into every video (disabled in GitHub Actions; do not enable it). FunnCut's picture AI drew faces for lines about a phone. All written topics used one paper desk and one drawn phone on the thumbnail.
