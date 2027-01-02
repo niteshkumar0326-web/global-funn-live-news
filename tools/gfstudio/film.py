@@ -30,7 +30,13 @@ MOODS = {
 }
 
 
+for _i, (_a, _l, _g) in enumerate([((70, 200, 255), (-2, 3, 9), (1.02, 1.0, .99)), ((255, 176, 60), (4, 2, 0), (1.03, 1.0, .97)), ((120, 230, 150), (-1, 4, 2), (1.0, 1.02, .99)),
+                                   ((255, 110, 120), (4, 0, 3), (1.03, .99, 1.0)), ((190, 150, 255), (2, 0, 8), (1.01, .99, 1.03)), ((255, 220, 90), (2, 2, 2), (1.02, 1.01, .98))]):
+    MOODS[f"tech{_i}"] = dict(MOODS["tech"], accent=_a, lift=_l, gain=_g, root=MOODS["tech"]["root"] * 2 ** ((_i * 5 % 12 - 5) / 12))  # no two gadget videos in the same colours
+
+
 def mood_of(p):
+    if p.get("look") is not None: return f"tech{int(p['look']) % 6}"
     c, s = p.get("channel", "").lower(), p.get("style", "")
     if s == "stickman": return "comedy"
     if s in ("bhakti", "comedy"): return s
@@ -387,7 +393,8 @@ def build(p, out, speak=None, fetch=None, stills=False, longres=(3840, 2160), sh
 
 def thumbnail(imgs, tl, p, mood, path):
     """1280x720: the most striking picture, subject lit, three or four big words"""
-    pool = [x for x in dict.fromkeys(imgs) if x]; best = max(pool[:max(3, len(pool) // 4)] if len(pool) > 3 else pool[:2], key=lambda x: (lambda m: float(m.std()) + float(cv2.cvtColor(m, cv2.COLOR_BGR2HSV)[..., 1].mean()) * .35)(cv2.resize(cv2.imread(x), (160, 90))))
+    pool = [x for x in dict.fromkeys(imgs) if x]; pool = [x for x in pool if os.path.basename(x).startswith("m_")] or pool  # the real product or object on the thumbnail
+    best = max(pool[:max(3, len(pool) // 4)] if len(pool) > 3 else pool[:2], key=lambda x: (lambda m: float(m.std()) + float(cv2.cvtColor(m, cv2.COLOR_BGR2HSV)[..., 1].mean()) * .35)(cv2.resize(cv2.imread(x), (160, 90))))
     im = cv2.imread(best); im = cv2.resize(im, (1280, 720 if im.shape[1] / im.shape[0] < 1.8 else 720), interpolation=cv2.INTER_LANCZOS4) if abs(im.shape[1] / im.shape[0] - 16 / 9) < .1 else cv2.resize(im, (1280, 720))
     im = grade(im, mood); im = cv2.addWeighted(im, 1.06, im, 0, 2); im = cv2.addWeighted(im, 1.5, cv2.GaussianBlur(im, (0, 0), 3), -.5, 0)
     g = np.linspace(0, 1, 720, dtype=np.float32)[:, None, None]; im = (im * (1 - .72 * np.clip((g - .45) / .55, 0, 1))).astype(np.uint8)

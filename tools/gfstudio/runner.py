@@ -401,6 +401,49 @@ def fill_new_channels(today, t=None):
     return short
 
 
+def queue_project(proj, slots):
+    os.makedirs(FC_DIR, exist_ok=True)
+    json.dump({"project": proj, "slots": slots, "t": time.time(), "auto": True}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
+    with LOCK:
+        job = "fc:" + proj["id"]
+        if job not in STATE["queue"]: STATE["queue"].append(job)
+        STATE.setdefault("fc", {})[proj["id"]] = {"title": proj["title"], "slots": slots, "t": time.time(), "scenes": len(proj["scenes"]), "auto": True}; save_state(STATE)
+
+
+def topic_films(ids):
+    """GLOBAL FUNN's written topics as film videos with real photos (owner 2 Jan 2027: no two videos may look the same).
+    Before, all of them were drawn on one paper desk, with one drawn phone on every thumbnail"""
+    import funncut, products
+    for tid in ids:
+        meta = next((t for t in topics() if t["id"] == tid), None)
+        if not meta: continue
+        try:
+            proj = funncut.topic_project(importlib.import_module(meta["module"])); proj = funncut.clean_project(products.dress(proj, meta.get("topic") or meta["title"]))
+            STATE.setdefault("topic_film", {})[tid] = proj["id"]; queue_project(proj, [os.environ.get("TOPIC_SLOT", "gf")]); log("topic as film", tid, "->", proj["id"])
+        except Exception as e: log("topic film", tid, str(e)[:200])  # tried again tomorrow
+
+
+def redress_waiting():
+    """GLOBAL FUNN videos written before the real-photo rule and not on YouTube yet: they get their real photos and are rendered again, or are dropped"""
+    if STATE.get("redressed") == 1: return
+    import funncut, products
+    with LOCK: ids = {j[3:] for j, r in STATE.get("remote", {}).items() if r["status"] == "waiting" and j.startswith("fc:auto") and r["spec"].get("slots") == ["gf"]}
+    planned = [p for p in pulse.posts() if p["slot"] == "gf" and p["status"] in ("scheduled", "due") and str(p.get("src", "")).startswith("fc-auto")]
+    ids |= {p["src"].split("/")[0][3:] for p in planned}
+    for i in ids:
+        try: d = json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"]
+        except (OSError, ValueError, KeyError): continue
+        if d.get("look") is not None: continue
+        try: new = funncut.clean_project(products.dress(d, d["title"]))
+        except products.Missing as e: new = None; log("dropped, no real photos:", d["title"][:60], e)
+        except Exception as e: log("redress", i, str(e)[:160]); continue
+        with LOCK: STATE.get("remote", {}).pop("fc:" + i, None); save_state(STATE)
+        for p in planned:
+            if p["src"].startswith(f"fc-{i}/"): pulse.del_post(p["id"])
+        if new: queue_project(new, ["gf"]); log("real photos, rendered again:", new["title"][:60])
+    STATE["redressed"] = 1; save_state(STATE)
+
+
 def fc_autopilot(today, only_new=False):
     """every day: take the next FunnCut topics (one per channel kind), write each timeline with Gemini in the background,
     then queue the render. Settings: fc_per_day (default 3, 0 = off)."""
@@ -453,6 +496,15 @@ def fc_autopilot(today, only_new=False):
                 log("funncut: script not in Hindi script, not used", t["topic"][:60])
                 if t["id"] in done: done.remove(t["id"])
                 save_state(STATE); return
+            if t["ch"] in ("gf", "techai"):  # real photos of the product or thing (products.py)
+                import products
+                try: products.dress(proj, t["topic"])
+                except products.Missing as e:
+                    log("no video without its real photos:", t["topic"][:60], e)
+                    if t["ch"] == "gf":  # the next topic takes its place
+                        nxt = next((x for x in fc_topics() if x["ch"] == "gf" and x["id"] not in done), None) if t.get("turn", 0) < 4 else None
+                        if nxt: done.append(nxt["id"]); save_state(STATE); work(dict(nxt, turn=t.get("turn", 0) + 1))
+                        return
             proj["id"] = "auto" + t["id"]
             os.makedirs(FC_DIR, exist_ok=True)
             json.dump({"project": proj, "slots": sl, "t": time.time(), "auto": True}, open(f"{FC_DIR}/{proj['id']}.json", "w", encoding="utf-8"), ensure_ascii=False)
@@ -915,10 +967,11 @@ def worker():
                 if now().hour >= AUTO_HOUR and STATE.get("last_auto") != today:
                     sync_content()
                     per = max(int(os.environ.get("PER_DAY", "2")), 4)  # GLOBAL FUNN: several topics a day (advanced features on)
-                    free = [t for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {})]
+                    free = [t for t in topics() if not made(t["id"]) and t["id"] not in STATE["queue"] and t["id"] not in STATE["errors"] and t["id"] not in STATE.get("remote", {}) and t["id"] not in STATE.get("topic_film", {})]
                     gfree = [t for t in free if not t.get("slot")]
                     gad = [t for t in gfree if t.get("cat") == "gadget"]; rest = [t for t in gfree if t.get("cat") != "gadget"]
                     todo = [t["id"] for t in (gad[:1] + rest)[:per]]  # GLOBAL FUNN: one mobile/gadget video a day, then AI + online safety
+                    threading.Thread(target=topic_films, args=(todo,), daemon=True).start(); todo = []
                     if not pulse.reviews_only(): todo += [t["id"] for t in free if t.get("slot") and t.get("cat") == "filmi"][:1]  # Global Movie: one filmi research video a day
                     for nxt in todo: STATE["queue"].append(nxt); log("AUTO queued", nxt)
                     try: fc_autopilot(today)  # FunnCut: AI-written documentaries/explainers, rendered on GitHub (VPS stays light)
@@ -1011,7 +1064,7 @@ def status():
     for f in sorted(glob.glob(OUT + "/*/meta.json"), key=os.path.getmtime, reverse=True):
         try: vids.append(json.load(open(f)))
         except Exception: pass
-    ts = [{"id": t["id"], "topic": t.get("topic", t.get("title", "")), "made": made(t["id"])} for t in topics()]
+    ts = [{"id": t["id"], "topic": t.get("topic", t.get("title", "")), "made": made(t["id"]) or t["id"] in STATE.get("topic_film", {})} for t in topics()]
     return {"now": now().isoformat(timespec="minutes"), "auto_hour": AUTO_HOUR, "pin_required": bool(PIN),
             "queue": STATE["queue"], "running": STATE["running"], "errors": STATE["errors"], "disk": disk(),
             "remote": {"github_online": remote_ready(), "last_seen_min": round((time.time() - STATE.get("remote_seen", 0)) / 60) if STATE.get("remote_seen") else None,
@@ -1738,6 +1791,11 @@ if __name__ == "__main__":
     sys.modules["runner"] = sys.modules["__main__"]  # redo.py works with this very process, not with a second copy
     threading.Thread(target=roman_redo, daemon=True).start()
     threading.Thread(target=redo_loop, daemon=True).start()
+    def _redress():
+        time.sleep(90)
+        try: redress_waiting()
+        except Exception as e: log("redress", e)
+    threading.Thread(target=_redress, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     pulse.start()
     log("studio up on", PORT, "topics", len(topics()))

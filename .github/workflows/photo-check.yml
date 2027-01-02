@@ -1,0 +1,21 @@
+name: Real photo check
+on:
+  push:
+    branches: [test/real-photos]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg libcairo2 >/dev/null
+          pip install -q numpy opencv-python-headless pillow soundfile kokoro-onnx==0.6.1 cairocffi json-repair
+      - run: python -u tools/gfstudio/tests/live_check.py
+        env: {GF_DATA: /tmp/gf, GF_APP: "${{ github.workspace }}/tools/gfstudio", GF_TOPICS: "${{ github.workspace }}/tools/gfstudio/topics"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: check, path: /tmp/out}

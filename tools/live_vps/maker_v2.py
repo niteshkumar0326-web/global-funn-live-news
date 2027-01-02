@@ -340,7 +340,7 @@ def overlay(items, idx, stamp, ph, total):
 
 def ticker(items, path):
     from PIL import Image, ImageDraw
-    sep = "   •   "; s = "ब्रेकिंग" + sep + sep.join(i["head"] for i in items) + sep
+    sep = "   •   "; s = "GLOBAL FUNN NEWS" + sep + sep.join(i["head"] for i in items) + sep
     f = F(28, 700); tw = int(tlen(ImageDraw.Draw(Image.new("RGB", (1, 1))), s, f)) + 1; tw = max(tw, W)
     im = Image.new("RGB", (tw * 2, 52), GOLD); d = ImageDraw.Draw(im)
     for x in (0, tw):

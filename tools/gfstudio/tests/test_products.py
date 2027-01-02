@@ -1,0 +1,59 @@
+import os, sys, tempfile
+os.environ.setdefault("GF_DATA", tempfile.mkdtemp()); sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np, pytest
+
+
+@pytest.fixture
+def P(monkeypatch, tmp_path):
+    import aiart, products
+    monkeypatch.setattr(aiart, "CACHE", str(tmp_path)); monkeypatch.setattr(products, "USED", str(tmp_path / "u/used.json")); return products
+
+
+def proj(n=6, t="A vs B"): return {"title": t, "desc": "d", "style": "tech", "scenes": [{"kind": "scene", "say": f"s{i}", "art": "a smiling woman in a market"} for i in range(n)]}
+def im(v): a = np.full((900, 900, 3), 250, np.uint8); a[100:800, 300:600] = (v, 40, 200 - v); return a
+
+
+def test_each_line_shows_the_product_it_speaks_of(P, monkeypatch):
+    monkeypatch.setattr(P, "subjects", lambda p, t: (["Maker A1", "Maker B2"], {i: (i // 3, "") for i in range(6)}))
+    d = P.dress(proj(), "A vs B", find=lambda n: [(im(20 if "A1" in n else 180), "maker.com")]); arts = [s["art"] for s in d["scenes"]]
+    assert all(a.startswith("media:m_") for a in arts) and not set(arts[:3]) & set(arts[3:]) and "maker.com" in d["desc"] and d["style"] == "object"
+
+
+def test_no_real_photo_no_video(P, monkeypatch):
+    monkeypatch.setattr(P, "subjects", lambda p, t: (["Maker A1"], {}))
+    with pytest.raises(P.Missing): P.dress(proj(), "Maker A1 review", find=lambda n: [])
+    monkeypatch.setattr(P, "subjects", lambda p, t: ([], {}))
+    with pytest.raises(P.Missing): P.dress(proj(), "Best phones under 15000", find=lambda n: [])
+
+
+def test_a_photo_is_never_used_in_two_videos(P, monkeypatch):
+    import cv2
+    monkeypatch.setattr(P, "subjects", lambda p, t: ([], {i: (-1, "SIM card") for i in range(6)})); monkeypatch.setattr(P, "_get", lambda u, *a, **k: cv2.imencode(".png", im(int(u[-2:]) * 9))[1].tobytes())
+    pool = [(f"http://x/{i:02d}", "c") for i in range(6)]; a = P.dress(proj(3, "SIM card"), "SIM safety", still=lambda q, ok, n: pool); b = P.dress(proj(3, "SIM card"), "SIM swap", still=lambda q, ok, n: pool)
+    real = lambda p: {s["art"] for s in p["scenes"] if s["art"].startswith("media:")}
+    assert real(a) and real(b) and not real(a) & real(b)
+    c = P.dress(proj(3, "SIM card"), "SIM again", still=lambda q, ok, n: pool); assert not real(c) and all("woman" not in s["art"] for s in c["scenes"])
+
+
+@pytest.mark.parametrize("name,text,ok", [("Nothing Phone 4c", "https://in.nothing.tech/products/phone-4c", True), ("Nothing Phone 4c", "Nothing Phone (4a) Pro", False), ("Samsung Galaxy M17 5G", "galaxy-m17 pro", False),
+                                          ("POCO M8x 5G", "POCO M8 5G", False), ("Redmi Pad 2 Pro", "Redmi Pad 2", False), ("Redmi Pad 2", "Redmi Pad 2 Pro", False)])
+def test_another_version_is_another_product(P, name, text, ok): assert P.names(name, text) is ok
+
+
+def test_every_written_topic_becomes_a_film():
+    import glob, importlib, funncut
+    d = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/topics"; sys.path.insert(0, d)
+    for f in glob.glob(d + "/t_*.py"): p = funncut.topic_project(importlib.import_module(os.path.basename(f)[:-3])); assert len(p["scenes"]) >= 4 and p["style"] == "object"
+
+
+def test_one_bad_byte_does_not_lose_the_national_feed():
+    import newsdesk
+    bad = "<rss><channel><item><title>\u0926\u0947\u0936 \u0915\u0940 \u0916\u092c\u0930 - X</title><link>l</link></item><item><title>A & B \x01</title></item></channel></rss>".encode() + b"\xff"
+    assert len(newsdesk.items_of(bad)) == 2
+
+
+def test_dhanbad_is_its_own_part_and_no_subject_starves():
+    import newsdesk as n
+    assert n.place_cat("देश", "झरिया में आग") == "धनबाद" and n.place_cat("देश", "रांची में बैठक") == "झारखंड" and n.place_cat("खेल", "भारत जीता") == "खेल"
+    pool = [{"cat": "देश", "i": i} for i in range(20)] + [{"cat": c, "i": 0} for c in ("धनबाद", "खेल", "टेक")]; out = n.balanced(pool, [], 8)
+    assert {"धनबाद", "खेल", "टेक"} <= {x["cat"] for x in out} and len(out) == 8

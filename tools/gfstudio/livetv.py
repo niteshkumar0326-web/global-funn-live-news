@@ -105,6 +105,16 @@ def _old_news(fr, idf):
     return bool(ids and all(i in done for i in ids)) or time.time() - fr.get("t", 0) > (_upload_hours() + 1) * 3600
 
 
+TAGS = {"main": (["dhanbad news", "dhanbad samachar", "jharia news", "rashtriya samachar", "india news hindi"], ["#DhanbadNews", "#HindiNews", "#GlobalFunn"]),
+        "jharkhand": (["jharkhand news", "ranchi news", "bokaro news", "jamshedpur news"], ["#JharkhandNews", "#RanchiNews", "#GlobalFunn"]),
+        "world": (["world news hindi", "duniya ki khabar", "international news hindi"], ["#WorldNews", "#HindiNews", "#GlobalFunn"]),
+        "sports": (["sports news hindi", "cricket news hindi", "khel samachar"], ["#SportsNews", "#CricketNews", "#GlobalFunn"]),
+        "business": (["business news hindi", "karobar samachar", "share bazar news"], ["#BusinessNews", "#HindiNews", "#GlobalFunn"]),
+        "tech": (["tech news hindi", "mobile news hindi", "ai news hindi"], ["#TechNews", "#HindiNews", "#GlobalFunn"]),
+        "kaam": (["kaam ki khabar", "sarkari yojana news", "naukri news hindi"], ["#KaamKiKhabar", "#HindiNews", "#GlobalFunn"]),
+        "vishesh": (["khabar vistar se", "explained in hindi", "poori khabar"], ["#Explained", "#HindiNews", "#GlobalFunn"])}
+
+
 def upload_bulletin():
     import datetime, shutil
     slot = news_slot()
@@ -115,7 +125,7 @@ def upload_bulletin():
         if st.get("stories") and st["stories"][0].get("id"): json.dump([s["id"] for s in st["stories"]], open(idf, "w"))
         return
     src = os.path.join(LIVE, "fresh.mp4")
-    if not os.path.exists(src) or (fr.get("minutes") or 0) < 4 or fr.get("count", 0) < 4: return
+    if not os.path.exists(src) or (fr.get("minutes") or 0) < 1.5 or fr.get("count", 0) < 1: return
     if fr.get("made") == STATE.get("last") or _old_news(fr, idf): return
     now = pulse.now(); vid = "news-" + now.strftime("%Y%m%d-%H%M"); d = os.path.join(pulse.OUT, vid); os.makedirs(d, exist_ok=True)
     shutil.copy(src, os.path.join(d, "video.mp4"))
@@ -123,28 +133,28 @@ def upload_bulletin():
                     os.path.join(d, "thumbnail.jpg")])  # replaced below by the format's own thumbnail when there is one
     heads = fr.get("heads") or []
     hindi_time = now.strftime("%d-%m-%Y, %I:%M %p")
-    title = (fr.get("title") or f"आज की बड़ी खबरें | {heads[0][:45] if heads else 'Top News'}") + f" | GLOBAL FUNN News {now.strftime('%d %b')}"
-    if len(title) > 100: title = fr.get("title", title)[:100]
+    title = (fr.get("title") or f"{heads[0][:60] if heads else 'समाचार'} | GLOBAL FUNN News {now.strftime('%d %b')}")[:100]
     th = os.path.join(LIVE, "fresh_thumb.jpg")
     if os.path.exists(th): shutil.copy(th, os.path.join(d, "thumbnail.jpg"))
     ch = [c for c in (fr.get("chapters") or []) if isinstance(c.get("t"), (int, float))]
     ch = [c for i, c in enumerate(ch) if i == 0 or c["t"] - ch[i - 1]["t"] >= 10]
     chap = ("\n\nChapters:\n" + "\n".join(f"{int(c['t']) // 60}:{int(c['t']) % 60:02d} {c['title']}" for c in ch[:40])) if len(ch) >= 3 else ""
-    desc = (f"GLOBAL FUNN News Bulletin — {hindi_time}\n{fr.get('minutes')} मिनट में देश, झारखंड, कारोबार, खेल, टेक और दुनिया की ताज़ा खबरें.\n\n"
-            "इस बुलेटिन में:\n" + "\n".join(f"• {h}" for h in heads[:25]) +
-            chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n#HindiNews #News #GlobalFunn")
+    parts = fr.get("parts") or [{"head": "इस बुलेटिन में", "heads": heads}]
+    desc = (f"{title.split(' | ')[0]}\n{fr.get('about') or 'समाचार'}, {hindi_time}\n\n" +
+            "\n\n".join(p["head"] + ":\n" + "\n".join(f"• {h}" for h in p["heads"][:12]) for p in parts) +
+            chap + "\n\nखबरें सार्वजनिक समाचार स्रोतों पर आधारित हैं; हर खबर उसके स्रोत के हवाले से है. AI आवाज़ और AI ग्राफ़िक्स.\n" + " ".join(TAGS.get(fr.get("format"), TAGS["main"])[1]))
     desc = with_sources(desc, fr.get("srcs") or [])
     late = (pulse.now() - datetime.timedelta(hours=3)).isoformat(timespec="minutes")
     for p in pulse.posts():  # news held back by a YouTube limit is old by now: the new bulletin takes its place
         if str(p.get("src", "")).startswith("news-") and p["status"] == "scheduled" and (p.get("created") or "9") < late: pulse.del_post(p["id"]); log("old news taken off the plan", p["src"])
     pulse.add_post({"slot": slot, "kind": "long", "src": f"{vid}/video.mp4", "thumb": f"{vid}/thumbnail.jpg",
-                    "title": title[:100], "desc": desc, "tags": ["hindi news", "aaj ki taza khabar", "breaking news", "jharkhand news", "GLOBAL FUNN news", "news bulletin"],
+                    "title": title[:100], "desc": desc, "tags": TAGS.get(fr.get("format"), TAGS["main"])[0] + ["hindi news", "aaj ki taza khabar", "GLOBAL FUNN news"],
                     "ai": True, "publish_at": now.isoformat(timespec="minutes")})
     sh = os.path.join(LIVE, "fresh_short.mp4"); si = fr.get("short") or {}
     if si.get("title") and os.path.exists(sh) and time.time() - si.get("made", 0) < 3 * 3600:
         shutil.copy(sh, os.path.join(d, "short.mp4"))
         pulse.add_post({"slot": slot, "kind": "short", "src": f"{vid}/short.mp4", "title": si["title"][:90],
-                        "desc": f"{si['title']}\nपूरी खबर और बाकी बड़ी खबरें GLOBAL FUNN Live News चैनल पर। शोर नहीं, सीधी बात।\n#Shorts #HindiNews #News #GlobalFunn",
+                        "desc": f"{si['title']}\nपूरा बुलेटिन इसी चैनल पर। शोर नहीं, सीधी बात।\n#Shorts #HindiNews #News #GlobalFunn",
                         "tags": ["hindi news", "news shorts", "breaking news", "GLOBAL FUNN news"], "ai": True,
                         "publish_at": (now + datetime.timedelta(minutes=40)).isoformat(timespec="minutes")})
         log("news short queued:", vid)
