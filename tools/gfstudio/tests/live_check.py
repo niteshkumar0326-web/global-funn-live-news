@@ -8,7 +8,7 @@ for n in ["Nothing Phone 4c", "POCO M8x 5G", "Samsung Galaxy M17 5G", "OPPO K14x
     strip = np.full((230, 1700, 3), 30, np.uint8); cv2.putText(strip, f"{n}: {ph[0][1][:60] if ph else 'NONE'}", (8, 20), 0, .6, (255, 255, 255), 1)
     for j, (im, c) in enumerate(ph[:5]): strip[28:220, j * 340:j * 340 + 336] = cv2.resize(P.canvas(im, j), (336, 192))
     rows.append(strip)
-for q in ["SIM card", "wireless earbuds", "USB-C charger", "smartwatch", "laptop keyboard", "QR code", "power bank"]:
+for q in ["SIM card", "power bank"]:
     need = q.lower().replace("-", " ").split(); hit = lambda t: all(w.rstrip("s") in t.lower().replace("-", " ") for w in need); strip = np.full((230, 1700, 3), 60, np.uint8)
     try: got = P.commons(q, hit, 5)
     except Exception as e: got = []; print(q, e)

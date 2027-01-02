@@ -54,7 +54,7 @@ BAD = re.compile(r"logo|icon|sprite|badge|banner-?text|award|avatar|flag|payment
 def page_pictures(url, name):
     """picture addresses on a maker's page that belong to this model"""
     h = _get(url, 4_000_000, timeout=12, ua="Mozilla/5.0 (compatible; GLOBAL-FUNN-research/1.0; +https://ai.globalfunn.in)").decode("utf-8", "ignore")
-    title = html.unescape((re.search(r"<title[^>]*>(.*?)</title>", h, re.S) or [0, ""])[1]); about = names(name, title) or names(name, url); out = []
+    far = []; title = html.unescape((re.search(r"<title[^>]*>(.*?)</title>", h, re.S) or [0, ""])[1]); about = names(name, title) or names(name, url); out = []
     metas = re.findall(r"<meta[^>]+(?:og:image|twitter:image)[^>]*>", h, re.I)
     if about:
         for m in metas:
@@ -64,8 +64,9 @@ def page_pictures(url, name):
         alt = html.unescape((re.search(r'alt=["\']([^"\']*)', tag) or [0, ""])[1])
         for u in re.findall(r'(?:src|data-src|srcset|data-srcset|data-original)=["\']([^"\']+)', tag):
             u = u.split(",")[-1].strip().split(" ")[0] if " " in u else u
-            if names(name, u.split('?')[0].rsplit('/', 1)[-1]) or (names(name, alt) and len(alt) < 90): out.append(u)  # the file's own name, not the folder: a product page also holds slogans and mood pictures
-    return [urllib.parse.urljoin(url, html.unescape(u)) for u in dict.fromkeys(out) if not u.startswith("data:") and not BAD.search(u.split("?")[0].rsplit("/", 1)[-1])]
+            if names(name, u.split('?')[0].rsplit('/', 1)[-1]) or (names(name, alt) and len(alt) < 90): out.append(u)  # the file's own name; a product page also holds slogans and mood pictures
+            elif names(name, u) or names(name, alt): far.append(u)  # only the folder names it: taken when the picture looks like a device
+    return [(urllib.parse.urljoin(url, html.unescape(u)), u in out) for u in dict.fromkeys(out + far) if not u.startswith("data:") and not BAD.search(u.split("?")[0].rsplit("/", 1)[-1])]
 
 
 def picture(data, least=560):
@@ -77,6 +78,16 @@ def picture(data, least=560):
         if a.mean() < .06: return None
         im = (im[..., :3] * a + 246 * (1 - a)).astype(np.uint8)
     im = im[..., :3]; return None if im.std() < 12 else im
+
+
+def device_like(im):
+    """one solid, detailed object on a plain ground: a product shot, not a slogan, an empty frame or a mood picture"""
+    s_ = cv2.resize(im, (200, int(200 * im.shape[0] / im.shape[1]))); rim = np.concatenate([s_[0], s_[-1], s_[:, 0], s_[:, -1]]).astype(np.float32); base = np.median(rim, 0)
+    if np.abs(rim - base).mean() > 12: return False
+    fg = (np.abs(s_.astype(np.float32) - base).max(2) > 18).astype(np.uint8); fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)); n, _, st, _ = cv2.connectedComponentsWithStats(fg)
+    if n < 2: return False
+    big = st[1:, cv2.CC_STAT_AREA].max(); k = 1 + int(st[1:, cv2.CC_STAT_AREA].argmax()); solid = big / max(1, st[k, cv2.CC_STAT_WIDTH] * st[k, cv2.CC_STAT_HEIGHT])
+    return .05 < big / fg.size < .85 and big > .6 * fg.sum() and solid > .45 and s_[fg > 0].std() > 24
 
 
 def finger(im):
@@ -135,8 +146,8 @@ def seen_by_ai(name, ims):
 
 def product_photos(name, n=5):
     """pictures of the model, checked: clear product shots first, then a second look where possible"""
-    got = gather(name, n + 3); rim = lambda im: np.concatenate([im[:4].reshape(-1, 3), im[-4:].reshape(-1, 3)]).std(0).mean()
-    got.sort(key=lambda x: rim(x[0]) > 14); ok = seen_by_ai(name, [im for im, _ in got])
+    got = gather(name, n + 3); best = [x for x in got if device_like(x[0])]; got = best if len(best) >= 3 else best + [x for x in got if not any(x is b for b in best)]
+    ok = seen_by_ai(name, [im for im, _ in got])
     return ([got[i] for i in ok] if ok is not None else got)[:n]
 
 
@@ -144,10 +155,10 @@ def gather(name, n):
     """[(picture, credit)] of exactly this model: the maker's pages first, then Commons"""
     import funncut
     got, marks = [], []
-    def take(u, credit):
+    def take(u, credit, sure=True):
         try: im = picture(_get(u))
         except Exception: return
-        if im is None: return
+        if im is None or not (sure or device_like(im)): return
         f = finger(im)
         if any((f != g).sum() < 7 for g in marks): return  # the same picture in another size
         marks.append(f); got.append((im, credit))
@@ -162,8 +173,8 @@ def gather(name, n):
         try: pics = page_pictures(u, name)
         except Exception as e: log("page", u[:80], str(e)[:60]); continue
         host = urllib.parse.urlparse(u).hostname.removeprefix("www.")
-        for p in pics[:14]:
-            take(p, host)
+        for p, sure in pics[:24]:
+            take(p, host, sure)
             if len(got) >= n: return got
     try:
         for u, c in commons(name, lambda t: names(name, t), 4):
@@ -242,6 +253,7 @@ def dress(proj, topic, find=None, still=None):
         if p < 0 and pr and (not thing or s["kind"] != "scene"): p = last if last >= 0 else i % len(pr)  # title, card, closing line: still the video's own products
         if p >= 0: s["art"] = shots[p][turn[p] % len(shots[p])]; turn[p] += 1; last = p; n_real += 1; continue
         if not thing: thing = "smartphone" if not pr else pr[0]
+        if re.search(r"\bqr\b", thing, re.I): thing = "payment stand on a shop counter"  # never show a stranger's working QR code
         if thing not in things:
             things[thing] = []
             need = [w for w in re.findall(r"[a-z0-9]+", thing.lower()) if len(w) > 1]
