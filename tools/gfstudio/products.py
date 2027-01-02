@@ -20,12 +20,13 @@ GENERIC = {"phone", "mobile", "smartphone", "tablet", "laptop", "the", "and", "i
 
 
 class Missing(Exception): pass
+class Later(Exception): pass  # the sites were slow or busy, which says nothing about the product: tried again
 
 
 def log(*a): print("[photos]", *a, flush=True)
 def _get(u, n=12_000_000, timeout=30, ua=None):
     with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(u, safe="%/:=&?~#+!$,;'@()*[]"), headers={"User-Agent": ua or UA, "Accept-Language": "en-IN,en"}), timeout=timeout) as r: return r.read(n)
-LAST = {}
+LAST = {}; SLOW = []
 
 
 def fetch(u):
@@ -65,7 +66,7 @@ BAD = re.compile(r"logo|icon|sprite|badge|banner-?text|award|avatar|flag|payment
 
 def page_pictures(url, name):
     """picture addresses on a maker's page that belong to this model"""
-    h = _get(url, 4_000_000, timeout=12, ua="Mozilla/5.0 (compatible; GLOBAL-FUNN-research/1.0; +https://ai.globalfunn.in)").decode("utf-8", "ignore")
+    h = _get(url, 4_000_000, timeout=30, ua="Mozilla/5.0 (compatible; GLOBAL-FUNN-research/1.0; +https://ai.globalfunn.in)").decode("utf-8", "ignore")
     far = []; title = html.unescape((re.search(r"<title[^>]*>(.*?)</title>", h, re.S) or [0, ""])[1]); about = names(name, title) or names(name, url); out = []
     metas = re.findall(r"<meta[^>]+(?:og:image|twitter:image)[^>]*>", h, re.I)
     if about:
@@ -135,7 +136,7 @@ def commons(query, ok, n=3, least=900):
         try: d = json.loads(_get(api))
         except Exception as e: d = {"error": str(e)[:60]}
         if "error" not in d: break
-    if "error" in d: log("commons", query, str(d["error"])[:80])
+    if "error" in d: log("commons", query, str(d["error"])[:80]); SLOW.append("commons")
     pages = sorted((d.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     strip = lambda x: re.sub(r"\s+", " ", html.unescape(re.sub("<[^>]+>", "", x or ""))).strip()
     for p in pages:
@@ -207,7 +208,10 @@ def gather(name, n):
     except Exception as e: log("search 2", str(e)[:100])
     for u in [u for u in dict.fromkeys(pages) if official(u)][:6]:
         try: pics = page_pictures(u, name)
-        except Exception as e: log("page", u[:80], str(e)[:60]); continue
+        except Exception as e:
+            log("page", u[:80], str(e)[:60])
+            if "timed out" in str(e): SLOW.append(u)
+            continue
         host = urllib.parse.urlparse(u).hostname.removeprefix("www.")
         for p, sure in pics[:24]:
             take(p, host, sure)
@@ -218,6 +222,18 @@ def gather(name, n):
             if len(got) >= n: break
     except Exception as e: log("commons", str(e)[:80])
     return got
+
+
+def parts(im):
+    """one photo, several looks: the whole product, its upper and lower half and its most detailed corner (the camera, the ports), as far as the photo is large enough"""
+    t = trim(im); h, w = t.shape[:2]; out = [(im, False, 0)]
+    if h >= 500: out += [(im, True, 1), (im, True, 0)]
+    ch, cw = int(h * .46), int(min(w, h * .46 * 1.5))
+    if ch >= 320 and cw >= 320:
+        e = np.abs(cv2.Laplacian(cv2.GaussianBlur(cv2.cvtColor(t, cv2.COLOR_BGR2GRAY), (0, 0), 2), cv2.CV_32F)); s = cv2.integral(e); ys = range(0, h - ch + 1, max(1, ch // 8)); xs = range(0, w - cw + 1, max(1, cw // 8))
+        y, x = max(((y, x) for y in ys for x in xs), key=lambda p: s[p[0] + ch, p[1] + cw] - s[p[0], p[1] + cw] - s[p[0] + ch, p[1]] + s[p[0], p[1]])
+        k = max(W / cw, H / ch); r = cv2.resize(t[y:y + ch, x:x + cw], (int(cw * k + .5), int(ch * k + .5)), interpolation=cv2.INTER_LANCZOS4); a, b = (r.shape[0] - H) // 2, (r.shape[1] - W) // 2; out.append((r[a:a + H, b:b + W], None, 0))
+    return out
 
 
 def canvas(im, seed, close=False):
@@ -307,15 +323,17 @@ def dress(proj, topic, find=None, still=None):
     find = find or product_photos; still = still or stills; pr, m = subjects(proj, topic); seen = used(); credits, shots = [], {}
     if not pr and about_products(topic, proj["title"]): raise Missing("the script names no exact model")
     for k, name in enumerate(pr):
-        ph = find(name); log(name, len(ph), "real photos")
-        if not ph: raise Missing(f"no real photo of {name}")
-        views = [(im, False) for im, _ in ph] + [(im, True) for im, _ in ph]; shots[k] = [keep(canvas(im, j + k, c)) for j, (im, c) in enumerate(views)]
+        SLOW.clear(); ph = find(name); log(name, len(ph), "real photos")
+        if not ph: raise (Later if SLOW else Missing)(f"no real photo of {name}")
+        if len(ph) < 4: looks = [parts(im) for im, _ in ph]; views = [l[j] for j in range(4) for l in looks if j < len(l)]; shots[k] = [keep(im if c is None else canvas(im, s_, c)) for im, c, s_ in views]
+        else: views = [(im, False) for im, _ in ph] + [(im, True) for im, _ in ph]; shots[k] = [keep(canvas(im, j + k, c)) for j, (im, c) in enumerate(views)]
         credits += [f"{name}: {c}" for c in dict.fromkeys(c for _, c in ph)]
     turn = {k: 0 for k in shots}; things = {}; last = -1; n_real = 0
     for i, s in enumerate(proj["scenes"]):
         p, thing = m.get(i, (-1, "")); general = p < 0
         if p < 0 and pr and (not thing or s["kind"] != "scene"): p = last if last >= 0 else i % len(pr)  # title, card, closing line: still the video's own products
-        if p >= 0: s["art"] = shots[p][turn[p] % len(shots[p])]; turn[p] += 1; last = p; n_real += 1; continue
+        few = p >= 0 and len(shots[p]) < 6 and turn[p] % 3 == 2 and thing and not re.search(r"phone|laptop|tablet|device", thing, re.I)  # few photos of the model: every third line shows the thing it speaks about (charger, SIM card)
+        if p >= 0 and not few: s["art"] = shots[p][turn[p] % len(shots[p])]; turn[p] += 1; last = p; n_real += 1; continue
         if not thing: thing = "smartphone" if not pr else pr[0]
         if re.search(r"\bqr\b", thing, re.I): thing = "payment stand on a shop counter"  # never show a stranger's working QR code
         if thing not in things:
@@ -333,9 +351,10 @@ def dress(proj, topic, find=None, still=None):
                     things[thing].append(keep(canvas(im, i))); seen[u.split('?')[0]] = time.time(); credits.append(c)
                     if len(things[thing]) >= 3: break
             except Exception as e: log("thing", thing, str(e)[:80])
-        if things[thing]: s["art"] = things[thing].pop(0); n_real += 1
+        if things[thing]: s["art"] = things[thing].pop(0); n_real += 1; turn[p] = turn.get(p, 0) + 1
+        elif p >= 0: s["art"] = shots[p][turn[p] % len(shots[p])]; turn[p] += 1; n_real += 1
         elif s["kind"] == "scene" or not s.get("art"): s["art"] = f"{thing}, {['seen from above', 'seen from the side', 'seen from the front', 'three-quarter view'][i % 4]}, {THING}"
-    proj["style"] = "object"; proj["look"] = int(hashlib.md5(topic.encode()).hexdigest()[:4], 16) % 6
+    proj["style"] = "object"; proj["views"] = 2; proj["look"] = int(hashlib.md5(topic.encode()).hexdigest()[:4], 16) % 6
     os.makedirs(os.path.dirname(USED), exist_ok=True); json.dump(seen, open(USED, "w"))
     if credits: proj["desc"] = proj["desc"][:3600] + "\n\nफ़ोटो: " + "; ".join(dict.fromkeys(credits))[:800]
     log("dressed", proj["title"][:50], "|", len(pr), "products,", n_real, "of", len(proj["scenes"]), "scenes with real photos"); return proj

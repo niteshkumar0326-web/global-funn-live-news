@@ -94,3 +94,14 @@ def test_a_busy_photo_site_is_asked_again_and_one_bad_photo_does_not_stop_the_re
 def test_only_gadget_topics_get_their_photos_again(P):
     import inspect, runner
     s = inspect.getsource(runner.redress_waiting); assert 'kind.get(i, "gf") != "gf"' in s
+
+
+def test_one_photo_gives_several_different_looks_and_a_slow_site_drops_nothing(P, monkeypatch):
+    im = np.full((1400, 1000, 3), 245, np.uint8); rng = np.random.default_rng(1); im[200:1200, 300:700] = (60, 40, 30); im[260:420, 340:500] = rng.integers(0, 255, (160, 160, 3))
+    v = P.parts(im); pics = [x if c is None else P.canvas(x, s, c) for x, c, s in v]; assert len(v) == 4 and all(p.shape == (P.H, P.W, 3) for p in pics)
+    assert all(np.abs(a.astype(int) - b).mean() > 4 for i, a in enumerate(pics) for b in pics[i + 1:])
+    import llm
+    t = "Samsung Galaxy M17 5G vs OPPO K14x 5G"; monkeypatch.setattr(llm, "ask_json", lambda *a, **k: {"products": P.versus(t), "scenes": [{"i": i, "p": 0} for i in range(4)]})
+    def find(name): P.SLOW.append("samsung.com"); return []
+    with pytest.raises(P.Later): P.dress(proj(4, t), t, find=find, still=lambda *a: [])
+    with pytest.raises(P.Missing): P.dress(proj(4, t), t, find=lambda n: [], still=lambda *a: [])
