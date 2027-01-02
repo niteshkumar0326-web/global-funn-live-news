@@ -328,8 +328,8 @@ def dress(proj, topic, find=None, still=None):
         if len(ph) < 4: looks = [parts(im) for im, _ in ph]; views = [l[j] for j in range(4) for l in looks if j < len(l)]; shots[k] = [keep(im if c is None else canvas(im, s_, c)) for im, c, s_ in views]
         else: views = [(im, False) for im, _ in ph] + [(im, True) for im, _ in ph]; shots[k] = [keep(canvas(im, j + k, c)) for j, (im, c) in enumerate(views)]
         credits += [f"{name}: {c}" for c in dict.fromkeys(c for _, c in ph)]
-    turn = {k: 0 for k in shots}; refused = {}; things = {};  # a site that said no twice is left alone for this video
-     last = -1; n_real = 0
+    turn = {k: 0 for k in shots}; refused = {}; things = {}  # a site that said no twice is left alone for this video
+    last = -1; n_real = 0
     for i, s in enumerate(proj["scenes"]):
         p, thing = m.get(i, (-1, "")); general = p < 0
         if p < 0 and pr and (not thing or s["kind"] != "scene"): p = last if last >= 0 else i % len(pr)  # title, card, closing line: still the video's own products
