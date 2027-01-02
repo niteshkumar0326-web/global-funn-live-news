@@ -12,9 +12,7 @@ for q in ["SIM card", "wireless earbuds", "USB-C charger", "smartwatch", "laptop
     need = q.lower().replace("-", " ").split(); hit = lambda t: all(w.rstrip("s") in t.lower().replace("-", " ") for w in need); strip = np.full((230, 1700, 3), 60, np.uint8)
     try: got = P.commons(q, hit, 5)
     except Exception as e: got = []; print(q, e)
-    import json as J, urllib.parse as U
-    pg = (J.loads(P._get("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=size|mime|extmetadata&gsrsearch=" + U.quote(q + " filetype:bitmap"))).get("query") or {}).get("pages", {}).values()
-    print(q, len(got), [(p["title"][5:40], p["imageinfo"][0]["width"], (p["imageinfo"][0].get("extmetadata") or {}).get("LicenseShortName", {}).get("value")) for p in list(pg)[:6]], flush=True); cv2.putText(strip, q, (8, 20), 0, .6, (255, 255, 255), 1); k = 0
+    print(q, len(got), flush=True); cv2.putText(strip, q, (8, 20), 0, .6, (255, 255, 255), 1); k = 0
     for u, c in got:
         try: im = P.picture(P._get(u))
         except Exception as e: print(str(e)[:60]); continue

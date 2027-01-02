@@ -24,7 +24,7 @@ class Missing(Exception): pass
 
 def log(*a): print("[photos]", *a, flush=True)
 def _get(u, n=12_000_000, timeout=30, ua=None):
-    with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": ua or UA, "Accept-Language": "en-IN,en"}), timeout=timeout) as r: return r.read(n)
+    with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(u, safe="%/:=&?~#+!$,;'@()*[]"), headers={"User-Agent": ua or UA, "Accept-Language": "en-IN,en"}), timeout=timeout) as r: return r.read(n)
 def words(name): return [w for w in re.findall(r"[a-z]*\d+[a-z+]*|[a-z]+\+?", name.lower()) if w != "5g"]
 def squash(t): return re.sub(r"[^a-z0-9+]", "", urllib.parse.unquote(t).lower().replace("plus", "+"))
 
@@ -64,7 +64,7 @@ def page_pictures(url, name):
         alt = html.unescape((re.search(r'alt=["\']([^"\']*)', tag) or [0, ""])[1])
         for u in re.findall(r'(?:src|data-src|srcset|data-srcset|data-original)=["\']([^"\']+)', tag):
             u = u.split(",")[-1].strip().split(" ")[0] if " " in u else u
-            if names(name, u) or names(name, alt): out.append(u)
+            if names(name, u.split('?')[0].rsplit('/', 1)[-1]) or (names(name, alt) and len(alt) < 90): out.append(u)  # the file's own name, not the folder: a product page also holds slogans and mood pictures
     return [urllib.parse.urljoin(url, html.unescape(u)) for u in dict.fromkeys(out) if not u.startswith("data:") and not BAD.search(u.split("?")[0].rsplit("/", 1)[-1])]
 
 
@@ -87,7 +87,13 @@ def commons(query, ok, n=3, least=900):
     """[(picture, credit, address)] from Wikimedia Commons with a free licence; ok(title) decides whether it is the right thing"""
     out = []; api = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600&gsrsearch="
                      + urllib.parse.quote(query + " filetype:bitmap"))
-    pages = sorted((json.loads(_get(api)).get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+    for wait in (0, 6, 20, 45):  # Commons answers quick questions with an error and no pages
+        time.sleep(wait or 1.2)
+        try: d = json.loads(_get(api))
+        except Exception as e: d = {"error": str(e)[:60]}
+        if "error" not in d: break
+    if "error" in d: log("commons", query, str(d["error"])[:80])
+    pages = sorted((d.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     strip = lambda x: re.sub(r"\s+", " ", html.unescape(re.sub("<[^>]+>", "", x or ""))).strip()
     for p in pages:
         ii = (p.get("imageinfo") or [{}])[0]; md = ii.get("extmetadata") or {}; lic = strip((md.get("LicenseShortName") or {}).get("value"))
@@ -111,7 +117,30 @@ def stills(thing, ok, n=12):
     return out
 
 
+def seen_by_ai(name, ims):
+    """second look by Gemini (when its key works): numbers of the pictures that really show this device. None = nobody could look"""
+    key = (pulse.settings().get("gemini_key") or "").strip()
+    if not key or not ims: return None
+    import base64
+    sheet = np.vstack([np.hstack([cv2.copyMakeBorder(cv2.resize(canvas(im, 0), (448, 256)), 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=(0, 0, 255)) for im in (ims[i:i + 2] + [np.full((300, 500, 3), 128, np.uint8)])[:2]]) for i in range(0, len(ims), 2)])
+    body = {"contents": [{"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(cv2.imencode(".jpg", sheet)[1].tobytes()).decode()}},
+            {"text": f"{len(ims)} pictures in reading order, two per row, numbered from 1, from the maker's page of the {name}. Which ones clearly show the device itself (whole or a recognisable part)? Not slogans, graphics, mood pictures or other devices. JSON: {{\"ok\": [1, 2]}}"}]}], "generationConfig": {"responseMimeType": "application/json"}}
+    for m in ("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"):
+        try:
+            r = pulse.req(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={key}", "POST", body, timeout=60)
+            return [int(x) - 1 for x in json.loads(r["candidates"][0]["content"]["parts"][0]["text"])["ok"] if 1 <= int(x) <= len(ims)]
+        except Exception as e: log("second look", m, type(e).__name__)
+    return None
+
+
 def product_photos(name, n=5):
+    """pictures of the model, checked: clear product shots first, then a second look where possible"""
+    got = gather(name, n + 3); rim = lambda im: np.concatenate([im[:4].reshape(-1, 3), im[-4:].reshape(-1, 3)]).std(0).mean()
+    got.sort(key=lambda x: rim(x[0]) > 14); ok = seen_by_ai(name, [im for im, _ in got])
+    return ([got[i] for i in ok] if ok is not None else got)[:n]
+
+
+def gather(name, n):
     """[(picture, credit)] of exactly this model: the maker's pages first, then Commons"""
     import funncut
     got, marks = [], []
@@ -149,12 +178,12 @@ def canvas(im, seed, close=False):
     h, w = im.shape[:2]; rim = np.concatenate([im[:4].reshape(-1, 3), im[-4:].reshape(-1, 3), im[:, :4].reshape(-1, 3), im[:, -4:].reshape(-1, 3)]); base = np.median(rim, 0); plain = np.abs(rim - base).mean() < 9
     if close:  # upper or lower part of the product
         ch = int(h * .62); y = 0 if seed % 2 else h - ch; cw = min(w, int(ch * W / H)); x = (w - cw) // 2; im = im[y:y + ch, x:x + cw]; h, w = im.shape[:2]
-    if not plain and w / h > 1.45:
+    if not plain and w / h > 1.2:
         k = max(W / w, H / h); r = cv2.resize(im, (int(w * k + .5), int(h * k + .5)), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LANCZOS4); y, x = (r.shape[0] - H) // 2, (r.shape[1] - W) // 2; return r[y:y + H, x:x + W]
     k = min(W * (.9 if close else .8) / w, H * (.98 if close else .84) / h); nw, nh = int(w * k), int(h * k); r = cv2.resize(im, (nw, nh), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LANCZOS4)
     gx, gy = np.meshgrid(np.linspace(-1, 1, W, dtype=np.float32), np.linspace(-1, 1, H, dtype=np.float32)); g = np.clip(gx ** 2 * .5 + gy ** 2 * .5, 0, 1)[..., None]
     col = base.astype(np.float32) if plain else np.array([(70, 52, 30), (40, 30, 60), (60, 60, 24), (34, 44, 66)][seed % 4], np.float32)
-    out = np.clip(col * (1 - .16 * g), 0, 255).astype(np.uint8); y, x = (H - nh) // 2, (W - nw) // 2
+    out = np.clip(col * (1 if plain else 1 - .16 * g) * np.ones((H, W, 1), np.float32), 0, 255).astype(np.uint8); y, x = (H - nh) // 2, (W - nw) // 2
     if plain:  # soft edge, so the photo's ground melts into ours
         a = np.zeros((nh, nw), np.float32); e = max(3, int(min(nh, nw) * .03)); a[e:-e, e:-e] = 1; a = cv2.GaussianBlur(a, (0, 0), e * .5)[..., None]
         out[y:y + nh, x:x + nw] = (r * a + out[y:y + nh, x:x + nw] * (1 - a)).astype(np.uint8)
