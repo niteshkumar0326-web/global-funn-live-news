@@ -14,6 +14,9 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg libcairo2 >/dev/null
           pip install -q numpy opencv-python-headless pillow soundfile kokoro-onnx==0.6.1 cairocffi json-repair
+      - run: |
+          mkdir -p /tmp/gf/models; R=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -sL -o /tmp/gf/models/kokoro.onnx $R/kokoro-v1.0.int8.onnx; curl -sL -o /tmp/gf/models/voices.bin $R/voices-v1.0.bin
       - run: python -u tools/gfstudio/tests/live_check.py
         env: {GF_DATA: /tmp/gf, GF_APP: "${{ github.workspace }}/tools/gfstudio", GF_TOPICS: "${{ github.workspace }}/tools/gfstudio/topics"}
       - if: always()

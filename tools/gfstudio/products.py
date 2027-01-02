@@ -87,7 +87,21 @@ def device_like(im):
     fg = (np.abs(s_.astype(np.float32) - base).max(2) > 18).astype(np.uint8); fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)); n, _, st, _ = cv2.connectedComponentsWithStats(fg)
     if n < 2: return False
     big = st[1:, cv2.CC_STAT_AREA].max(); k = 1 + int(st[1:, cv2.CC_STAT_AREA].argmax()); solid = big / max(1, st[k, cv2.CC_STAT_WIDTH] * st[k, cv2.CC_STAT_HEIGHT])
+    x, y, w, h = st[k, :4]; H_, W_ = fg.shape
+    if (x <= 1) + (y <= 1) + (x + w >= W_ - 1) + (y + h >= H_ - 1) >= 2: return False  # an ornament in a corner
     return .05 < big / fg.size < .85 and big > .6 * fg.sum() and solid > .45 and s_[fg > 0].std() > 24
+
+
+def plain_rim(im):
+    rim = np.concatenate([im[:4].reshape(-1, 3), im[-4:].reshape(-1, 3), im[:, :4].reshape(-1, 3), im[:, -4:].reshape(-1, 3)]).astype(np.float32); return np.abs(rim - np.median(rim, 0)).mean() < 9
+
+
+def trim(im):
+    """the empty ground around a product goes, so the product is large on the screen"""
+    if not plain_rim(im): return im
+    d = (np.abs(im.astype(np.int16) - np.median(np.concatenate([im[0], im[-1]]), 0)).max(2) > 14); ys, xs = np.where(d.any(1))[0], np.where(d.any(0))[0]
+    if len(ys) < 50 or len(xs) < 50: return im
+    m = int(.05 * max(len(ys), len(xs))) + 4; return im[max(0, ys[0] - m):ys[-1] + m, max(0, xs[0] - m):xs[-1] + m]
 
 
 def finger(im):
@@ -146,7 +160,8 @@ def seen_by_ai(name, ims):
 
 def product_photos(name, n=5):
     """pictures of the model, checked: clear product shots first, then a second look where possible"""
-    got = gather(name, n + 3); best = [x for x in got if device_like(x[0])]; got = best if len(best) >= 3 else best + [x for x in got if not any(x is b for b in best)]
+    got = gather(name, n + 3); best = [x for x in got if device_like(x[0])]; rest = [x for x in got if not device_like(x[0])]
+    got = best if len(best) >= 3 else (best + [x for x in rest if not plain_rim(x[0])]) or rest
     ok = seen_by_ai(name, [im for im, _ in got])
     return ([got[i] for i in ok] if ok is not None else got)[:n]
 
@@ -186,6 +201,7 @@ def gather(name, n):
 
 def canvas(im, seed, close=False):
     """the whole product, large, on a clean ground of its own colour (a second view goes closer); real photos fill the picture"""
+    im = trim(im)
     h, w = im.shape[:2]; rim = np.concatenate([im[:4].reshape(-1, 3), im[-4:].reshape(-1, 3), im[:, :4].reshape(-1, 3), im[:, -4:].reshape(-1, 3)]); base = np.median(rim, 0); plain = np.abs(rim - base).mean() < 9
     if close:  # upper or lower part of the product
         ch = int(h * .62); y = 0 if seed % 2 else h - ch; cw = min(w, int(ch * W / H)); x = (w - cw) // 2; im = im[y:y + ch, x:x + cw]; h, w = im.shape[:2]
