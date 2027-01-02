@@ -443,19 +443,20 @@ def redress_waiting():
             for p in pulse.posts():
                 if p["slot"] == "gf" and p["status"] in ("scheduled", "due") and str(p.get("src", "")).startswith(f"fc-{i}/"): pulse.del_post(p["id"])
             log("not a gadget video, taken off GLOBAL FUNN:", i)
-    later = False
-    for i in ids:
+    later = False; done = STATE.setdefault("redressed_ids", ["auto199e6c59"]); tries = STATE["redress_tries"] = STATE.get("redress_tries", 0) + 1
+    for i in [i for i in ids if i not in done]:
         try: d = json.load(open(f"{FC_DIR}/{i}.json", encoding="utf-8"))["project"]
         except (OSError, ValueError, KeyError): continue
-        if d.get("views"): continue
+        if d.get("views"): done.append(i); continue
         try: new = funncut.clean_project(products.dress(d, d["title"]))
         except products.Missing as e: new = None; log("dropped, no real photos:", d["title"][:60], e)
         except Exception as e: later = True; log("redress", i, str(e)[:160]); continue
         with LOCK: STATE.get("remote", {}).pop("fc:" + i, None); save_state(STATE)
         for p in planned:
             if p["src"].startswith(f"fc-{i}/"): pulse.del_post(p["id"])
+        done.append(i); save_state(STATE)  # once is enough, whatever happens to the others
         if new: queue_project(new, ["gf"]); log("real photos, rendered again:", new["title"][:60])
-    if not later: STATE["redressed"] = 4; save_state(STATE)  # else once more at the next start
+    if not later or tries >= 3: STATE["redressed"] = 4; save_state(STATE)  # else once more at the next start
 
 
 def fc_autopilot(today, only_new=False):
